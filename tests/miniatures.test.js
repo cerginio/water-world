@@ -69,11 +69,12 @@ describe('miniature layout', () => {
 
 // A field of two frames, each one instanced 4 × 2 m tile, enough for TileMiniatures: the
 // registry, the rest parts, moveFrame and the meshes it hides and shows.
-function fakeField() {
+function fakeField(width = 4) {
+  const footprint = () => [new THREE.Vector3(-width / 2, 0, -1), new THREE.Vector3(width / 2, 0, 1)];
   const tiles = { count: 2, x: new Float32Array([0, 30]), z: new Float32Array([0, 0]), y0: new Float32Array([0.1, 0.1]),
     thickness: new Float32Array([0.2, 0.2]), surfaceOffset: new Float32Array(2),
-    footprints: [[new THREE.Vector3(-2, 0, -1), new THREE.Vector3(2, 0, 1)], [new THREE.Vector3(-2, 0, -1), new THREE.Vector3(2, 0, 1)]] };
-  const matrix = (x) => new THREE.Matrix4().makeTranslation(x, 0.1, 0).multiply(new THREE.Matrix4().makeScale(4, 0.2, 2)).toArray();
+    footprints: [footprint(), footprint()] };
+  const matrix = (x) => new THREE.Matrix4().makeTranslation(x, 0.1, 0).multiply(new THREE.Matrix4().makeScale(width, 0.2, 2)).toArray();
   const polygon = ['a', 'b'].map((frameId, i) => ({ frameId, tile: [i], count: 1, matrices: Float32Array.from(matrix(tiles.x[i])),
     geometry: new THREE.BoxGeometry(1, 1, 1), colors: null }));
   const rest = { tiles, polygon, polyline: [] };
@@ -90,8 +91,8 @@ function fakeField() {
 }
 
 describe('miniatures', () => {
-  const setup = () => {
-    const field = fakeField(), scene = new THREE.Scene();
+  const setup = (width) => {
+    const field = fakeField(width), scene = new THREE.Scene();
     const minis = new TileMiniatures(field, { ground: island, scene });
     minis.layout('story', { x: 0, z: 0 });
     return { field, minis };
@@ -116,13 +117,24 @@ describe('miniatures', () => {
     const a = minis.items[0], p = a.root.position;
     const holder = { x: p.x + 1, y: island(p.x + 1, p.z).height, z: p.z, yaw: 0, pitch: 0 };
     expect(minis.nearest(holder.x, holder.z)?.frameId).toBe('a');
-    expect(minis.nearest(p.x + MINI.reach + 0.1, p.z)).toBe(null);
+    expect(minis.nearest(p.x + MINI.reach + a.radius + 0.1, p.z)).toBe(null);
     minis.take('a', holder);
     minis.update(1 / 60, holder);
     expect(a.root.position.y).toBeGreaterThan(holder.y + 1);   // in front of the eyes
     expect(minis.put(holder)).toBe('ground');
     expect(a.state).toBe('ground');
     expect(minis.counts().found).toBe(1);
+  });
+
+  test('a large rotated frame is capped and can be taken from outside its footprint', () => {
+    const { minis } = setup(64);
+    const a = minis.get('a');
+    minis.lay(a, 0, 0, Math.PI / 4);
+    expect(a.root.scale.x * 64).toBeCloseTo(MINI.maxSide);
+    const tip = new THREE.Vector3(1, 0, 0).applyQuaternion(a.root.quaternion);
+    const target = (distance) => minis.nearest(tip.x * distance, tip.z * distance);
+    expect(target(MINI.reach + 0.5)).toBe(a);
+    expect(target(MINI.reach + 0.9)).toBe(null);
   });
 
   test('put where the ground is under the sea: it unfolds to the rest size over deep water', () => {
@@ -173,11 +185,13 @@ describe('miniatures', () => {
   });
 
   test('Q10: a frame on the water folds back into the hands — the way back of hydration', () => {
-    const { field, minis } = setup();
+    const { field, minis } = setup(64);
     const events = [];
     for (const type of ['lift', 'pack']) minis.addEventListener(type, (e) => events.push([type, e.detail.frameId]));
     const holder = { x: 100, y: 0, z: 0, yaw: Math.PI / 2, pitch: 0 };
     minis.take('b', holder);
+    minis.update(1 / 60, holder);
+    expect(minis.carried.root.scale.x).toBeCloseTo(MINI.maxSide / 64);
     minis.put(holder);
     for (let t = 0; t < MINI.unfold + 0.1; t += 1 / 30) minis.update(1 / 30, holder);
     expect(minis.lift('a', holder)).toBe(null);   // not on the water
@@ -190,9 +204,9 @@ describe('miniatures', () => {
     expect(item.root.position.x).toBeCloseTo(at.x);
     minis.update(MINI.unfold / 2, holder);
     expect(item.root.scale.x).toBeLessThan(1);
-    expect(item.root.scale.x).toBeGreaterThan(MINI.scale);
+    expect(item.root.scale.x).toBeGreaterThan(MINI.maxSide / 64);
     for (let t = 0; t < MINI.unfold; t += 1 / 30) minis.update(1 / 30, holder);
-    expect(item.root.scale.x).toBeCloseTo(MINI.scale);          // in the hands
+    expect(item.root.scale.x).toBeCloseTo(MINI.maxSide / 64);  // in the hands
     expect(item.fold).toBe(null);
     expect(minis.counts()).toEqual({ total: 2, found: 2, water: 0 });
     expect(events).toEqual([['pack', 'a'], ['lift', 'b']]);

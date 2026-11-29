@@ -33,10 +33,25 @@ focused `embed/products/quests` **65/65**, 245 мс. Повторного browse
 Драфт `story-quest--edge-of-elements.netlify.app` оновлено тим самим dist (`6b083ead5d50ac0e3313b676`), зв'язка PASS.
 Поточний контракт зовнішньої оболонки й команди квестів — `quest-demo-qa.md` → «Зовнішній embed продукту».
 
-Локальний стенд: `http://localhost:5199/`; правило стенду — `AGENTS.md` →
-«Локальний стенд». Телефон — лише драфт Netlify
-`https://story-quest--edge-of-elements.netlify.app/`; кожна фаза деплоїть його перед
-рев'ю рядком «Деплой» з QA.md. Tilecraft (`TILECRAFT_ROOT`) лише читається.
+Локальний стенд працює на `http://localhost:5199/` за правилом «Локальний стенд»
+у `AGENTS.md`. Tilecraft (`TILECRAFT_ROOT`) лише читається.
+
+## QA-середовище в Netlify
+
+- Для перевірок на телефоні використовуємо [QA-адресу Story Quest](https://story-quest--edge-of-elements.netlify.app/products/story-quest/).
+  Перед рев’ю кожної фази оновлюємо збірку за сталою адресою
+  `https://story-quest--edge-of-elements.netlify.app/` командою
+  `node scripts/deploy-netlify.mjs --alias story-quest` із [QA.md](QA.md).
+  Netlify формує її з аліаса `story-quest` та внутрішньої назви проєкту `edge-of-elements`.
+- У команді `StoryTileCraft@MH&G` список **Projects** показує цей проєкт за доменом
+  `water.storytilecraft.space`, а `netlify sites:list` — за назвою `edge-of-elements`
+  (Site ID `2a006d8a-c00b-48e1-b2f1-241af4c0c95d`). QA-адреса належить записам
+  у вкладці [Deploys](https://app.netlify.com/projects/edge-of-elements/deploys)
+  цього проєкту.
+- `water.storytilecraft.space` і `edge-of-elements.netlify.app` віддають
+  опубліковану production-збірку. QA-адреса віддає останню збірку під аліасом
+  `story-quest`. Для посилання на конкретну збірку використовуй її запис у Deploys,
+  наприклад [QA-деплой від 27 листопада 2026](https://app.netlify.com/projects/edge-of-elements/deploys/6b0956011419f87fc57e6d00).
 
 ## Відкриті питання й правила наступної фази
 

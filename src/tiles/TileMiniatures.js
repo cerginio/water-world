@@ -4,7 +4,7 @@ import { layoutMiniatures } from './miniatureLayout.js';
 
 // A story's frames as miniatures on the island (STORY-QUEST-SPEC §2 п.3–4, §4.1 «Мініатюра й
 // гідратація»; story-quest Q3). A miniature is a rigid copy of the frame's tiles at their
-// rest pose, scaled by MINI.scale, lying on the drawn terrain; the walker takes it and
+// rest pose, scaled down to at most MINI.maxSide, lying on the drawn terrain; the walker takes it and
 // carries it; put down where the ground is under the sea, it unfolds to the frame's rest
 // size on the water and the frame of the field takes over (moveFrame → 'placed').
 //
@@ -22,8 +22,9 @@ import { layoutMiniatures } from './miniatureLayout.js';
 // Events (EventTarget): 'take', 'put', 'unfold', 'hydrate', 'pack', 'unpack', 'lift' — detail { frameId, x, z }.
 
 export const MINI = Object.freeze({
-  scale: 1 / 8,      // of the rest size; the starting value, tuned on the owner's phone
-  reach: 2.5,        // m from the walker's feet to a miniature's centre to take it
+  scale: 1 / 8,      // of the rest size, before applying the size limit
+  maxSide: 1.5,      // m along the longest side of the miniature's footprint
+  reach: 2.5,        // m from the walker's feet to the ground footprint to take it
   unfold: 1.2,       // s from the hands to the rest size on the water
   sea: 0,            // m: ground under this is under the sea, a miniature put there unfolds
   depth: 1,          // m of water wanted under the unfolded frame's centre…
@@ -37,7 +38,25 @@ export const MINI = Object.freeze({
 export const THUMB = Object.freeze({ width: 128, height: 96, margin: 0.08 });
 
 const UP = new THREE.Vector3(0, 1, 0);
+const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+
+/** Distance to a miniature's ground footprint, zero from inside. */
+function footprintDistance(x, z, corners) {
+  let distance = Infinity, inside = true;
+  for (let i = 0; i < corners.length; i++) {
+    const a = corners[i], b = corners[(i + 1) % corners.length];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const lengthSq = dx * dx + dz * dz;
+    const px = x - a.x, pz = z - a.z;
+    inside &&= dx * pz - dz * px >= 0;
+    const t = lengthSq ? THREE.MathUtils.clamp((dx * px + dz * pz) / lengthSq, 0, 1) : 0;
+    distance = Math.min(distance, Math.hypot(px - t * dx, pz - t * dz));
+  }
+  const [a, b, , d] = corners;
+  const area = (b.x - a.x) * (d.z - a.z) - (b.z - a.z) * (d.x - a.x);
+  return inside && area > 0 ? 0 : distance;
+}
 
 /**
  * @param {any} field a TileField
@@ -83,10 +102,12 @@ export class TileMiniatures extends EventTarget {
     frames.forEach((frame, i) => {
       const p = points[i];
       if (!p) return;
-      const item = { frameId: frame.id, state: 'ground', found: false, home: p, yaw: p.yaw, relYaw: 0, packedAt: 0,
-        root: new THREE.Group(), body: new THREE.Group(), radius: 0, fullRadius: 0, half: new THREE.Vector2(),
+      const item = { frameId: frame.id, state: 'ground', found: false, yaw: p.yaw, relYaw: 0, packedAt: 0,
+        root: new THREE.Group(), body: new THREE.Group(), radius: 0, fullRadius: 0,
+        half: new THREE.Vector2(), center: new THREE.Vector2(), scale: this.scale, corners: [],
         unfold: null, fold: null, contactGap: 0 };
       item.root.name = `miniature-f${String(frame.id)}`;
+      item.root.position.set(p.x, 0, p.z);
       item.root.add(item.body);
       this.group.add(item.root);
       this.items.push(item);
@@ -94,7 +115,6 @@ export class TileMiniatures extends EventTarget {
     });
     this.rest = null;
     this.ensureMeshes();
-    for (const item of this.items) this.lay(item, item.home.x, item.home.z, item.home.yaw);
     this.syncFrames();
     return this.items;
   }
@@ -120,8 +140,8 @@ export class TileMiniatures extends EventTarget {
   nearest(x, z, reach = MINI.reach) {
     let best = null, bd = reach;
     for (const item of this.items) {
-      if (item.state !== 'ground') continue;
-      const d = Math.hypot(item.root.position.x - x, item.root.position.z - z);
+      if (item.state !== 'ground' || !item.root.visible) continue;
+      const d = footprintDistance(x - item.root.position.x, z - item.root.position.z, item.corners);
       if (d <= bd) { best = item; bd = d; }
     }
     return best;
@@ -264,8 +284,10 @@ export class TileMiniatures extends EventTarget {
     const q = new THREE.Quaternion().setFromUnitVectors(UP, n)
       .multiply(new THREE.Quaternion().setFromAxisAngle(UP, yaw));
     let y = g?.height ?? 0, lowest = Infinity;
-    const corners = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sx, sz]) =>
-      new THREE.Vector3(sx * item.half.x * this.scale, 0, sz * item.half.y * this.scale).applyQuaternion(q));
+    const corners = CORNERS.map(([sx, sz]) => new THREE.Vector3(
+      (item.center.x + sx * item.half.x) * item.scale, 0,
+      (item.center.y + sz * item.half.y) * item.scale,
+    ).applyQuaternion(q));
     // the plane through (x, y, z) with normal n must stay over the ground at every corner
     for (const c of corners) {
       const h = this.ground(x + c.x, z + c.z)?.height;
@@ -280,20 +302,21 @@ export class TileMiniatures extends EventTarget {
     item.yaw = yaw;
     item.root.position.set(x, y, z);
     item.root.quaternion.copy(q);
-    item.root.scale.setScalar(this.scale);
+    item.root.scale.setScalar(item.scale);
+    item.corners = corners;
   }
 
   /** In front of the eyes, below the line of sight, leaning towards them. */
   hold(item, holder) {
     const pitch = (holder.pitch ?? 0) - MINI.below;
-    const d = Math.max(1, 2.4 * item.radius);   // a 1/8 frame (~1–1.5 m across) fills the lower third
+    const d = Math.max(1, 2.4 * item.radius);
     const cp = Math.cos(pitch);
     item.root.position.set(holder.x + Math.sin(holder.yaw) * cp * d, holder.y + this.eye + Math.sin(pitch) * d,
       holder.z + Math.cos(holder.yaw) * cp * d);
     item.root.quaternion.setFromAxisAngle(UP, holder.yaw)
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -MINI.tilt))
       .multiply(new THREE.Quaternion().setFromAxisAngle(UP, item.relYaw));
-    item.root.scale.setScalar(this.scale);
+    item.root.scale.setScalar(item.scale);
     item.yaw = holder.yaw + item.relYaw;
     // Q10: lifted off the water, it shrinks from the frame's place into the hands
     const fold = item.fold;
@@ -301,7 +324,7 @@ export class TileMiniatures extends EventTarget {
       const k = smoother(fold.t);
       item.root.position.lerpVectors(fold.from.p, item.root.position, k);
       item.root.quaternion.slerpQuaternions(fold.from.q, item.root.quaternion.clone(), k);
-      item.root.scale.setScalar(fold.from.s + (this.scale - fold.from.s) * k);
+      item.root.scale.setScalar(fold.from.s + (item.scale - fold.from.s) * k);
     }
   }
 
@@ -411,8 +434,11 @@ export class TileMiniatures extends EventTarget {
       const cx = (b.min.x + b.max.x) / 2, cz = (b.min.y + b.max.y) / 2;
       // the body's origin: the frame's pivot at the bottom of its lowest tile
       item.body.position.set(-frame.pivot.x, -bottom, -frame.pivot.z);
-      item.fullRadius = Math.max(item.half.length() + Math.hypot(cx - frame.pivot.x, cz - frame.pivot.z), 0.5);
-      item.radius = item.fullRadius * this.scale;
+      item.center.set(cx - frame.pivot.x, cz - frame.pivot.z);
+      item.fullRadius = Math.max(item.half.length() + item.center.length(), 0.5);
+      item.scale = Math.min(this.scale, MINI.maxSide / (2 * Math.max(item.half.x, item.half.y)));
+      item.radius = item.fullRadius * item.scale;
+      if (item.state === 'ground') this.lay(item, item.root.position.x, item.root.position.z, item.yaw);
       item.root.visible = item.state !== 'water' && item.state !== 'packed';
     }
   }
