@@ -38,6 +38,7 @@ import { TerrainContact } from './scene/TerrainContact.js';
 import { createWalkerHost } from './walker/index.js';
 import { deckAtHand, deckClear, liftAtHand } from './walker/deck.js';
 import { createWalkerStick, LABELS as STICK_LABELS } from './walker/stick.js';
+import { createDesktopHints } from './walker/desktopHints.js';
 import { islandRadius, islandPose, shorePose, storyPose } from './scene/stationPoses.js';
 import { createFrameFocus } from './scene/frameFocus.js';
 import { createStationRail, railLanguage } from './ui/stationRail.js';
@@ -299,7 +300,7 @@ function placeTiles() {
 // Built on first use: ~11 ms on a desktop (Q2a), a scene without the walker never pays it.
 let groundContact = null;
 const walkGround = (x, z) => (groundContact ??= new TerrainContact(terrain.geometry, terrain.geometry.parameters.width)).at(x, z);
-let walkerHost = null, walkerLoading = null, walkerStick = null;
+let walkerHost = null, walkerLoading = null, walkerStick = null, desktopHints = null;
 // the words of the walker's buttons: ?lang=uk|en (a product passes its own), else the browser's
 let sceneLocale = ['uk', 'en'].includes(args.get('lang') ?? '') ? args.get('lang')
   : (navigator.language ?? '').toLowerCase().startsWith('uk') ? 'uk' : 'en';
@@ -308,6 +309,7 @@ function setLocale(locale) {
   if (!STICK_LABELS[locale]) return sceneLocale;
   sceneLocale = locale;
   walkerStick?.setLabels(STICK_LABELS[locale]);
+  desktopHints?.setLocale(locale);
   return sceneLocale;
 }
 const OVERVIEW_HOLD = 1200;   // ms on the island overview before the descent
@@ -341,6 +343,10 @@ async function walkerReady() {
         unpack: (id) => minis?.unpack(id) ?? null, actions: menuActions, fates: fateHints, run: runMenu },
       labels: STICK_LABELS[sceneLocale] });
     document.body.classList.add('walker-controls');
+  }
+  if (!mobile && !walkerStick && !desktopHints) {
+    desktopHints = createDesktopHints({ mode: () => walkerHost.mode, actions: desktopActions,
+      locale: sceneLocale, toggleCode: WALK_KEYS.view });
   }
   return walkerHost;
 }
@@ -560,36 +566,32 @@ function runFate(name) {
   if (kind) return fateAction(kind);
   return name === 'keep' ? keepFate() : undoFate();
 }
-const FATE_KEYS = { KeyZ: () => fateAction('release'), KeyX: () => fateAction('sink'), KeyC: () => fateAction('break'),
-  KeyH: undoFate, KeyL: keepFate };
+const WALK_KEYS = { mini: 'KeyG', pack: 'KeyB', lift: 'KeyU', kite: 'KeyK', flight: 'Space', view: 'KeyV',
+  release: 'KeyZ', sink: 'KeyX', break: 'KeyC', undo: 'KeyH', keep: 'KeyL' };
+const WALK_ACTIONS = {
+  [WALK_KEYS.mini]: miniAction, [WALK_KEYS.pack]: packAction, [WALK_KEYS.lift]: liftAction,
+  [WALK_KEYS.kite]: kiteAction, [WALK_KEYS.flight]: flyAction,
+  [WALK_KEYS.release]: () => fateAction('release'), [WALK_KEYS.sink]: () => fateAction('sink'),
+  [WALK_KEYS.break]: () => fateAction('break'), [WALK_KEYS.undo]: undoFate, [WALK_KEYS.keep]: keepFate,
+  [WALK_KEYS.view]: () => { walk().catch((err) => console.error('[walker]', err)); },
+};
+
+function desktopActions() {
+  const hints = [];
+  const add = (code, name) => { if (name) hints.push({ code, name }); };
+  add(WALK_KEYS.mini, miniHint());
+  add(WALK_KEYS.pack, minis?.packed.length ? 'unpack' : minis?.carried ? 'pack' : null);
+  add(WALK_KEYS.lift, liftTarget() !== null ? 'lift' : null);
+  add(WALK_KEYS.kite, kiteHint());
+  add(WALK_KEYS.flight, flyHint());
+  for (const name of fateHints()) add(WALK_KEYS[name] ?? WALK_KEYS.undo, name);
+  return hints;
+}
+
 addEventListener('keydown', (e) => {
-  const run = FATE_KEYS[e.code];
+  const run = WALK_ACTIONS[e.code];
   if (!run || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditing(e.target)) return;
   if (run()) e.preventDefault();
-});
-addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditing(e.target)) return;
-  if (flyAction()) e.preventDefault();
-});
-addEventListener('keydown', (e) => {
-  if (e.code !== 'KeyK' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditing(e.target)) return;
-  if (kiteAction()) e.preventDefault();
-});
-addEventListener('keydown', (e) => {
-  if (e.code !== 'KeyG' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditing(e.target)) return;
-  if (miniAction()) e.preventDefault();
-});
-addEventListener('keydown', (e) => {
-  if (e.code !== 'KeyB' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditing(e.target)) return;
-  if (packAction()) e.preventDefault();
-});
-addEventListener('keydown', (e) => {
-  if (e.code !== 'KeyU' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditing(e.target)) return;
-  if (liftAction()) e.preventDefault();
-});
-addEventListener('keydown', (e) => {
-  if (e.code !== 'KeyV' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditing(e.target)) return;
-  walk().catch((err) => console.error('[walker]', err));
 });
 
 // --- station rail (SCENE-UI-SPEC §4) -------------------------------------------------
@@ -1341,6 +1343,7 @@ function tick(now) {
   raft?.pose(dt, walkerHost && walkerHost.mode !== 'off' ? walkerHost.state : null);
   minis?.update(dt, walkerHost?.mode === 'off' ? null : walkerHost?.state);
   walkerStick?.update();
+  desktopHints?.update();
   rig.update(dt);
   stations.update();
   renderFrame(dt);

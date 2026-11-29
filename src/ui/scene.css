@@ -207,6 +207,34 @@ canvas { display: block; width: 100%; height: 100%; }
 .walker-controls.mobile #perf { bottom: calc(var(--rail-top) + 224px); }
 .walker-controls.tech-strip.mobile #perf { bottom: calc(var(--rail-top) + 288px); }
 
+#walkerKeyboard {
+  position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(var(--rail-top) + 12px); z-index: 5;
+  display: grid; gap: 5px; justify-items: end; max-width: calc(100% - 32px);
+  font: 500 13px/1.35 system-ui, sans-serif; color: #f1f6fb; pointer-events: none;
+}
+#walkerKeyboard[hidden], #walkerKeyboard ul[hidden] { display: none; }
+#walkerKeyboard ul { margin: 0; padding: 0; list-style: none; }
+#walkerKeyboard li {
+  display: flex; align-items: center; gap: 7px; padding: 5px 8px;
+  border-radius: 7px; background: #101b27ed;
+}
+#walkerKeyboard kbd {
+  flex: none; padding: 1px 5px; border: 1px solid #a0b3c8; border-radius: 4px;
+  background: #e8f4ff; color: #142333; font: 650 11px/1.4 system-ui, sans-serif;
+}
+#walkerKeyboard .walker-key-actions, #walkerKeyboard .walker-key-basics {
+  display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 5px;
+}
+#walkerKeyboard .walker-key-actions { max-width: min(420px, 100%); }
+#walkerKeyboard .walker-key-actions kbd { background: #ffe296; border-color: #ffe296; }
+#walkerKeyboard details { position: relative; border-radius: 7px; background: #101b27ed; pointer-events: auto; }
+#walkerKeyboard summary { padding: 5px 9px; cursor: pointer; }
+#walkerKeyboard details ul {
+  position: absolute; right: 0; bottom: calc(100% + 5px); min-width: min(260px, 85vw);
+  padding: 4px; border-radius: 7px; background: #101b27;
+}
+#walkerKeyboard details li { background: transparent; }
+
 /* in a product's iframe (&embed, STORY-QUEST-SPEC §4.4): the product's panel has the weather and
    the story, so the mood pad and the station rail step aside; the walker's controls stay */
 body.embed :is(#moodPad, #moodPanel, #stationRail, #stationFade) { display: none !important; }

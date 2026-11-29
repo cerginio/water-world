@@ -56,12 +56,14 @@ const PASS = ['stick', 'mobile', 'desktop', 'fps', 'controls', 'debug'];
 
 const params = new URLSearchParams(location.search);
 let story = params.get('story');
+let focusOnFirstReady = !!story;
 // the map (ISLAND-MAPS-SPEC §2): stays in the product's URL as given; only a known id reaches the
 // iframe, an unknown one opens the default island there
 const map = () => knownMap(new URLSearchParams(location.search).get('map'));
 // the map the choice «Місце» shows: the scene's own word in scene.ready, until then what was asked
 let shownMap = map() ?? DEFAULT_SCENE_MAP;
 const passed = PASS.filter((f) => params.has(f));
+const desktop = !params.has('mobile') && (params.has('desktop') || !matchMedia('(pointer: coarse)').matches);
 // without a story the scene is only the island behind the choice: no walker, no stick yet
 const flags = () => [...(story ? ROUTE : []), ...passed];
 let catalogState = story ? { state: 'pending', story, error: null } : { state: 'idle', story: null, error: null };
@@ -74,6 +76,11 @@ const host = createSceneHost({ iframe: shell.iframe });
 // the quest layer (spec §3): facts from the scene's events, the log and the cards on this device
 const quests = createQuestLayer({ host, store: openQuestStore('story-quest'), data: questData, locale: () => shell.locale });
 
+function resumeScene() {
+  shell.yieldToScene();
+  if (desktop && story) shell.iframe.focus();
+}
+
 function open(id) {
   story = id;
   const q = new URLSearchParams(location.search);
@@ -81,9 +88,9 @@ function open(id) {
   history.replaceState(null, '', `${location.pathname}?${q.toString().replace(/%2F/gi, '/')}`);
   catalogState = { state: 'pending', story: id, error: null };
   host.load({ story, flags: flags(), lang: shell.locale, map: map() });
-  shell.yieldToScene();
   draw();
   words();
+  resumeScene();
 }
 
 // «Місце» (ISLAND-MAPS-SPEC §2): the id into the product's URL, the scene reloaded with the same
@@ -95,9 +102,9 @@ function place(id) {
   if (story) catalogState = { state: 'pending', story, error: null };
   document.body.dataset.storyState = catalogState.state;
   host.load({ story, flags: flags(), lang: shell.locale, map: map() });
-  shell.yieldToScene();
   draw();
   words();
+  resumeScene();
 }
 
 // the stories to offer over the scene: no story, or it failed
@@ -140,6 +147,8 @@ host.on((name, detail) => {
   else if (name === 'scene.ready') {
     catalogState = { ...catalogState, state: 'ready' };
     if (detail?.map && detail.map !== shownMap) { shownMap = detail.map; draw(); }
+    if (focusOnFirstReady && desktop && document.activeElement === document.body) shell.iframe.focus();
+    focusOnFirstReady = false;
   }
   else if (name === 'scene.failed' && catalogState.state !== 'failed') catalogState = { ...catalogState, state: 'failed', error: { code: detail?.reason ?? 'unknown' } };
   else return;
@@ -171,7 +180,7 @@ const calm = document.createElement('nav');
 calm.id = 'calmBar';
 const shore = Object.assign(document.createElement('button'), { type: 'button', id: 'toShore' });
 const quiet = Object.assign(document.createElement('button'), { type: 'button', id: 'quietDown' });
-shore.addEventListener('click', () => { if (story) host.call('walker.shore', {}, { timeout: 20000 }); shell.yieldToScene(); });
+shore.addEventListener('click', () => { if (story) host.call('walker.shore', {}, { timeout: 20000 }); resumeScene(); });
 quiet.addEventListener('click', () => { host.call('mood.quiet', {}, { timeout: 5000 }); weather.mark('calm'); });
 calm.append(shore, quiet);
 document.body.append(calm);
