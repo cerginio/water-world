@@ -14,6 +14,7 @@ import questData from '../shared/quests.json';
 import { checkCards, runCard } from './cards.js';
 import uiMap from './ui-map.json';
 import data from './states.json';
+import es from './i18n/es/main.js';
 
 const TEXT = {
   uk: { run: 'Зібрати', load: 'чиста сцена й історія', expect: 'очікування (state.read)', covers: 'скорочує',
@@ -23,6 +24,7 @@ const TEXT = {
     wait: 'waiting', running: 'running', done: 'done', failed: 'refused', controls: 'Controls panel', fps: 'FPS panel',
     rate: (n) => `${n ?? '–'} fps`, story: (id) => `Story: ${id}`, bad: 'states.json has problems:' },
 };
+const textByLocale = { ...TEXT, es };
 const DEFAULT_FLAGS = ['walk', 'minis'];
 
 const params = new URLSearchParams(location.search);
@@ -80,7 +82,7 @@ async function run(card) {
 let statesBody = null;
 function drawCards() {
   if (!statesBody) return;
-  const locale = shell.locale, w = TEXT[locale];
+  const locale = shell.locale, w = textByLocale[locale];
   statesBody.replaceChildren(
     ...(problems.length ? [el('p', { className: 'zone-error', textContent: `${w.bad} ${problems.join('; ')}` })] : []),
     ...data.groups.map((g) => el('div', { className: 'card-group' },
@@ -103,7 +105,7 @@ function drawCards() {
 function drawSteps() {
   const list = document.getElementById('cardSteps');
   if (!list || !active) return;
-  const w = TEXT[shell.locale];
+  const w = textByLocale[shell.locale];
   list.replaceChildren(...active.plan.map((p) => {
     const name = p.kind === 'load' ? w.load : p.kind === 'expect' ? w.expect : `${p.cmd} ${Object.keys(p.args).length ? JSON.stringify(p.args) : ''}`;
     const word = { wait: w.wait, run: w.running, done: w.done, failed: w.failed }[p.status];
@@ -115,7 +117,7 @@ function drawSteps() {
 }
 
 function techZone(body, locale) {
-  const w = TEXT[locale];
+  const w = textByLocale[locale];
   const box = (label, key) => {
     const input = el('input', { type: 'checkbox' });
     input.dataset.tech = key;

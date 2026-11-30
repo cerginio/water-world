@@ -193,6 +193,15 @@ describe('panel zones', () => {
     expect(t('plain', 'uk')).toBe('plain');
   });
 
+  it('accepts Spanish preferences only when Spanish is available', () => {
+    const available = ['uk', 'en', 'es'];
+    expect(pickLocale(['es-MX'], 'es')).toBe('en');
+    expect(pickLocale(['uk-UA'], 'es', available)).toBe('es');
+    expect(pickLocale(['ES-MX', 'uk-UA'], null, available)).toBe('es');
+    expect(pickLocale(['uk-UA', 'es'], null, available)).toBe('uk');
+    expect(pickLocale(['est'], null, available)).toBe('en');
+  });
+
   it('stories by folder, in the catalog\'s order', () => {
     const groups = byFolder([{ id: 'a/1', folder: 'a' }, { id: 'b/1', folder: 'b' }, { id: 'a/2', folder: 'a' }]);
     expect(groups.map((g) => [g.folder, g.stories.map((s) => s.id)])).toEqual([['a', ['a/1', 'a/2']], ['b', ['b/1']]]);
@@ -202,6 +211,16 @@ describe('panel zones', () => {
     expect(storyMeta({ credit: 'Ann', frameCount: 8 }, 'uk')).toBe('автор: Ann · 8 кадр.');
     expect(storyMeta({ frameCount: 3 }, 'en')).toBe('3 frames');
     expect(storyMeta({}, 'en')).toBe('');
+  });
+
+  it('formats Spanish frame counts with their author and quantity', () => {
+    const plural = new Intl.PluralRules('es');
+    expect([0, 1, 2, 1.5, 1000000, 2000000].map(n => plural.select(n))).toEqual([
+      'other', 'one', 'other', 'other', 'many', 'many',
+    ]);
+    expect(storyMeta({ credit: 'Ana', frameCount: 1 }, 'es')).toBe('de Ana · 1 cuadro');
+    expect(storyMeta({ frameCount: 3 }, 'es')).toBe('3 cuadros');
+    expect(storyMeta({ frameCount: 1000000 }, 'es')).toBe('1000000 cuadros');
   });
 
   it('the backpack zone: the hands and the backpack from state.read; no miniatures — none', () => {

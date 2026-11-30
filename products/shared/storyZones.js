@@ -2,6 +2,7 @@
 // through the contract's catalog.list — the product reads no catalog of its own) and the weather
 // (the mood map's nine anchors and the time of day, through mood.set).
 import { t } from './zones.js';
+import es from './i18n/es/storyZones.js';
 
 const TEXT = {
   uk: { loading: 'Читаємо каталог…', failed: 'Каталог недоступний', fallback: 'Каталог R2 недоступний — локальні історії для розробки:',
@@ -9,6 +10,7 @@ const TEXT = {
   en: { loading: 'Reading the catalog…', failed: 'The catalog is unreachable', fallback: 'The R2 catalog is unreachable — local stories for development:',
     frames: (n) => `${n} frames`, by: (c) => `by ${c}`, day: 'Time of day', folderDown: (f, c) => `${f}/: ${c}` },
 };
+const textByLocale = { ...TEXT, es };
 
 /** The mood map's anchors (MOOD-WEATHER, src/environment/mood.js MOOD_MAP_V1): valence, arousal. */
 export const WEATHER = Object.freeze([
@@ -26,7 +28,7 @@ export const weatherOf = (id) => WEATHER.find((w) => w.id === id) ?? null;
 
 /** A story's line under its title: the author and the frames, as there are. */
 export function storyMeta(story, locale) {
-  const w = TEXT[locale] ?? TEXT.en;
+  const w = textByLocale[locale] ?? textByLocale.en;
   return [story.credit ? w.by(story.credit) : '', story.frameCount ? w.frames(story.frameCount) : ''].filter(Boolean).join(' · ');
 }
 
@@ -53,7 +55,7 @@ const el = (tag, props = {}, ...children) => {
 export function storyZone({ host, current, pick, local = false }) {
   let listed = null;   // the catalog changes rarely: one list per page
   return (body, locale) => {
-    const w = TEXT[locale];
+    const w = textByLocale[locale];
     const draw = (res) => {
       if (!res.ok) { body.replaceChildren(el('p', { className: 'zone-error', textContent: `${w.failed}: ${res.message}` })); return; }
       const { stories, errors, fallback } = res.value;
@@ -104,7 +106,7 @@ export function weatherZone({ host }) {
     }));
     const day = el('input', { type: 'range', min: '0', max: '1', step: '0.01', value: String(state.t) });
     day.addEventListener('change', () => { state.t = Number(day.value); apply(); });
-    body.replaceChildren(grid, el('label', { className: 'weather-day' }, TEXT[locale].day, ' ', day));
+    body.replaceChildren(grid, el('label', { className: 'weather-day' }, textByLocale[locale].day, ' ', day));
   };
   return Object.assign(render, {
     mark(id) {

@@ -2,11 +2,13 @@
 // the scene's <iframe> fills the screen, a side panel slides it aside (or lies over it), ☰ opens the
 // panel. Built here so the stand and the product have the same chrome; each page brings its zones.
 import { LOCALES, pickLocale } from './zones.js';
+import es from './i18n/es/shell.js';
 
 const TEXT = {
   uk: { open: 'Відкрити панель', close: 'Закрити панель', layout: 'Панель', slide: 'Ковзна', overlay: 'Накладна', language: 'Мова' },
   en: { open: 'Open the panel', close: 'Close the panel', layout: 'Panel', slide: 'Sliding', overlay: 'Overlay', language: 'Language' },
 };
+const textByLocale = { ...TEXT, es };
 const NARROW = '(max-width: 760px)';
 
 const el = (tag, props = {}, ...children) => {
@@ -61,7 +63,7 @@ export function mountShell({ key, title, onLocale }) {
     setOpen(document.body.dataset.panelOpen === 'true');
   }
   function words() {
-    const w = TEXT[locale];
+    const w = textByLocale[locale];
     document.documentElement.lang = locale;
     openBtn.setAttribute('aria-label', w.open);
     closeBtn.setAttribute('aria-label', w.close);

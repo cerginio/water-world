@@ -4,7 +4,7 @@
 > попередні сценарії Q0–Q9 — [_archive/QA-phases-Q0-Q9.md](_archive/QA-phases-Q0-Q9.md).
 > Архівовано 2026-11-26; контракти й виміряні факти нижче залишаються актуальними.
 
-Стан на 2026-11-26. Фази з [STORY-QUEST-SPEC.md](../../STORY-QUEST-SPEC.md)
+Стан на 2026-11-30. Фази з [STORY-QUEST-SPEC.md](../../STORY-QUEST-SPEC.md)
 (далі — «спека»). Q0–Q5b, QDa, QDb, Q6, Q7, Q8, Q9 і Q10 закрито й закомічено: каталог R2, `?story=`,
 оболонка `products/story-quest/`, персонаж ходить островом «очима», старт «огляд →
 очі», «поза тілом», стік, мініатюри на суші (`&minis`) і гідратація у воді, пліт і
@@ -19,8 +19,46 @@ Q9 — дошка на воді й гірки (сидить / глісер / п�
 Q10 — меню «Малюнок»: слоти з ескізами, «Покласти» й «Взяти в руки» (кадр з води) скрізь, долі з води.
 QA — [QA.md](QA.md).
 
-> **Далі:** не визначено — усі фази плану закрито. Наступну задає власник (`handoff:spec story-quest`);
-> відкриті питання без фази — п.8 (висота палуби на CPU) і два пункти «Свідомо не зроблено в Q10» (QA.md).
+> **Далі:** ES-WA-2 — аудит джерел і підготовка активації `es` у сцені, продуктах та embed.
+
+## НЕЗАКРИТЕ — почни звідси
+
+Фазування ES додано 2026-11-30. Джерело — [L10N-water-PLAN.md](../../../../../js-games/localize/plans/es/water/L10N-water-PLAN.md)
+у `js-games/localize/plans/es/water/` (коміт `2a585129bea2dc334365196b9bda17dc61bb3b6c`).
+Ultra-Water володіє каталогами, споживачами, runtime і збіркою. У `js-games` живуть реєстр
+`localize/projects.json`, scanner і початкові diff/scope. `story-quest` координує зміни
+оболонки й embed, [scene-ui](../scene-ui/HANDOFF.md) — рейки станцій,
+[mood-weather](../mood-weather/HANDOFF.md) — віджета погоди. Для стіка вихідна точка — `src/walker/stick.js`.
+
+~~1. **ES-WA-1 — 11 каталогів ES з англійського джерела.**~~ — ЗАКРИТО 2026-11-30.
+   [Карта ключів](ES-WA-1-source-map.md), [приймання й перевірки](QA.md#es-wa-1-каталоги-іспанською).
+   Дескриптори Water закомічено в `js-games` (`97d17169`). Вибір мови обома продуктами поки використовує en/uk.
+
+2. **ES-WA-2 — активація `es` у сцені, продуктах та embed.** Почати з аудиту English source
+   для `words()`, story/quest/place JSON, метаданих історій та інших [виявлених каналів UI](ES-WA-1-source-map.md#канали-до-ввімкнення-es).
+   `desktopHints.js` потребує 12 ключів до ввімкнення `es`, бо читає `TEXT[locale]` без fallback.
+   Зафіксувати, які з них входять у приймання, і погодити зміни scope до активації.
+   Під’єднати `Español`, browser preference і збережений вибір до обох продуктових оболонок,
+   URL сцени й нормалізатора `scene.locale`. Перевірити `html.lang` та доступні назви, включно
+   з ARIA/title/alt, у затвердженому обсязі. Повне іспаномовне проходження залежить від окремого
+   приймання авторського контенту. `docs/story-quest/c-kite-redesign.html` лишається прототипом
+   поза runtime-прийманням.
+
+   **Закриття.** Guard → focused для продукту, embed та en/uk → одна локальна браузерна проба
+   до 60 с. Повторити scoped scan, `npm run build` і `npm run verify:dist`. У прийнятому UI
+   0 неочікуваних en/uk fallback, 0 регресій en/uk і 0 пропущених assets у dist.
+
+   **Чернетка QA ES-WA-2**
+
+   **qa:mode:** browser
+
+   **qa:open:** `http://localhost:5199/products/story-quest/`
+
+   **qa:action:** вибрати `Español`, дочекатися готовності сцени, перезавантажити сторінку й знову дочекатися готовності сцени.
+
+   **qa:inspect:** перемикач мови, `html.lang` оболонки та iframe, локалізовані елементи й доступні назви з карти ключів.
+
+   **qa:expected:** після reload вибрано `Español`, обидва документи мають `lang="es"`, у перевірених елементах 0 неочікуваних en/uk fallback.
 
 **Крос-репо explore-ux EX-6a — ЗАКРИТО, прийнято власником `handoff:next` 2026-11-26:** цей коміт містить правки
 `src/main.js`, `src/embed/index.js`, `products/shared/` (контракт, квести, lifecycle), `products/story-quest/main.js`,
@@ -55,8 +93,8 @@ focused `embed/products/quests` **65/65**, 245 мс. Повторного browse
 
 ## Відкриті питання й правила наступної фази
 
-Усі планові фази Q0–Q10 закрито (Q10 — `e2930b3`). Нової фази немає;
-архів не є підтвердженням перевірок на телефоні власника.
+Усі планові фази Q0–Q10 закрито (Q10 — `e2930b3`). Перевірки на телефоні власника
+перелічено нижче та в QA. Фази ES починаються з розділу «НЕЗАКРИТЕ».
 
 8. **Висота палуби без читання з GPU.** `TileFrameQuery` режим 3 (async readback):
    при читанні 1–2 с ноги осідають сходинками 0.2–0.3 м. Кандидат — висота води
@@ -69,8 +107,8 @@ focused `embed/products/quests` **65/65**, 245 мс. Повторного browse
   та [QA.md](QA.md#відкриті-перевірки-попередніх-фаз).
 - **Q10:** два продуктові питання — місткість рюкзака й ескізи в зоні продукту;
   подробиці — [QA.md](QA.md#свідомо-не-зроблено-в-q10).
-- **Відомі baseline-падіння:** `probe-tiles` (`worldQuery.maxError`) і
-  `npm run lint` (`probe-story-q5.mjs:118`), див. baseline нижче. Архів їх не виправляє.
+- **Відомі падіння з Q10:** `probe-tiles` (`worldQuery.maxError`) і
+  `npm run lint` (`probe-story-q5.mjs:118`).
 
 ### Тестовий набір і guard
 
@@ -92,11 +130,12 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
 
 ## Що зроблено і працює
 
-Baseline (Q10, 2026-11-26): guard зелений 0.29 с (BOUNDARY-1…5, OWNER-1…5, TEX-1, BUDGET-1, SECURITY-1, TYPES-1 0; SIM-1 — проба); `npm test` 374 passed; `probe-story-q10` PASS 33.5 с; `probe-story-q9` PASS 112.7 с; `probe-story-q4b` PASS 107.1 с; `probe-story-q5` PASS 89 с; `probe-story-q3` PASS 186.9 с; `probe-story-embed` PASS 66.4 с; `probe-story-product` PASS 34.9 с; `probe-story-states` PASS 195 с (`-q8`, `-q5b`, `-q2a` — з Q9, Q10 їх не зачіпала); `probe-tiles` падає й на HEAD (`worldQuery.maxError`); `npm run lint` падає на HEAD (`probe-story-q5.mjs:118`).
+Baseline (ES-WA-1, 2026-11-30) — guard PASS 0.35 с, typecheck 0, focused 121/121, 22 виміряні каталоги Water, build і verify-dist PASS. [QA](QA.md#es-wa-1-каталоги-іспанською).
 
 | підсистема | де (файли, символи) | контракт | перевірка |
 | --- | --- | --- | --- |
 | Каталог історій | `src/catalog/index.js` (`createStoryCatalog`), `catalog.js` (`createCatalog`, `parseStoryId`, `errorCode`, `fingerprintOf` — FNV-1a над JSON моделі, `catalog.fingerprint`), Tilecraft-вхід `tilecraftCatalog.js` (`lib/story-catalog.js`); `app.catalog`, `app.loadStory` у `main.js` | спека §4.1; стани `idle/pending/ready/failed`, подія `change`, помилка `{ code, message }`; папки `public-test`, `test-2025`, у dev `local` | `tests/catalog.test.js`, `scripts/probe-story-q1.mjs` |
+| Каталоги інтерфейсу | `i18n/es/` біля відповідних споживачів, [карта](ES-WA-1-source-map.md); `products/shared/zones.js` (`pickLocale`) | Окремий namespace на каталог, en — джерело для es. `pickLocale` враховує `es` зі списку доступних мов | Скан Water і `tests/products.test.js` |
 | Історія = видимі кадри | `src/tiles/storyFrames.js` (`toStoryFrames`), виклик у `tilecraftLoader.js` → `fetchTileSource` для фікстури, файлу й payload каталогу | HANDOFF Q1; тайли без видимого кадру й `hid`-кадри відкидаються до компіляції | `tests/storyFrames.test.js`, `probe-story-q1` (`contentOffset` < 1 м) |
 | Рамка виділення кадру | `TileFrames.setQuads` (`entry.quad` з `frame.points`), `TileInteraction.updateHighlight`; без `points` — `entry.bounds` | FRAME-DRAG FD4 + рев'ю Q1: рамка = авторський кадр, нерухома | `tests/frameQuad.test.js`, `probe-frame-land.mjs` |
 | Контракт сцени для продуктів | `src/embed/`: `protocol.js` (`CHANNEL`, `createEmbedServer`, `EmbedError`, `until`), `commands.js` (`createCommands`, `WAIT`, `catalogState`; 29 команд з `catalog.list/read` (+`credit`), `scene.tech`, `scene.locale`, `minis.stow/unpack/put/lift`, `walker.shore`, `mood.quiet`), `anchors.js` (`resolveAnchor`, `ANCHOR`), `state.js` (`readState`, з `fingerprint`, `pack`, `walker.board`), `world.js` (`worldFromApp` — фасад над `app`), `index.js` (`startEmbed`, подія `catalog.change`, `scene.ready` з `story` і `fingerprint`); у `main.js` — гілка `&embed` (`body.embed`), `app.embed`, `app.fps` | спека §4.4, [quest-demo-qa.md](quest-demo-qa.md) «Контракт сцени»; лише `parent` того самого origin; команди викликають ті самі функції, що клавіші | `tests/embed.test.js`, `scripts/probe-story-embed.mjs` |
@@ -116,6 +155,9 @@ Baseline (Q10, 2026-11-26): guard зелений 0.29 с (BOUNDARY-1…5, OWNER-
 ## Головні виміряні факти
 
 ### Стенд і інструменти
+
+- [scanner Water, вибірка під час рев’ю] новий файл у робочому каталозі з’являється в інвентарі після додавання до Git-індексу → для скану до коміту використовувати окрему копію, для скану після коміту — звичайний checkout. (ES-WA-1)
+- [language-first дескриптори, імпортований `es`] `es` як новий член старого об’єкта дає `unregistered-locale` → зберегти статичні en/uk під наявним селектором, для runtime зібрати об’єкт з окремо зареєстрованим ES-імпортом. (ES-WA-1)
 
 - [CORS R2 `stories`] з 2026-11-24 у правилі `localhost:5199`, `127.0.0.1:5199`, `127.0.0.1:4173`, `edge-of-elements.netlify.app`, `story-quest--edge-of-elements.netlify.app` → `curl` з `Origin` на `cdn.` і `r2.dev` дає заголовок 15/15; новий origin — у правило до деплою, перевірка — `curl -D - -H "Origin: …"`, не вкладка. (Q0)
 - [`npx vitest` з Git Bash (`/d/…`)] усі 16 файлів падають «failed to find the current suite»: регістр диска дає дві копії vitest → юніти з PowerShell (`D:\…`). (Q4)

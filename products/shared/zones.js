@@ -4,10 +4,19 @@
 
 export const LOCALES = Object.freeze(['uk', 'en']);
 
-/** @param {readonly string[]} languages navigator.languages @param {string | null} [stored] */
-export function pickLocale(languages, stored = null) {
-  if (stored && LOCALES.includes(stored)) return stored;
-  return languages.some((l) => String(l).toLowerCase().startsWith('uk')) ? 'uk' : 'en';
+/**
+ * @param {readonly string[]} languages navigator.languages
+ * @param {string | null} [stored]
+ * @param {readonly string[]} [availableLocales] Locales available in the product, including English as the default.
+ */
+export function pickLocale(languages, stored = null, availableLocales = LOCALES) {
+  if (stored && availableLocales.includes(stored)) return stored;
+  for (const language of languages) {
+    const tag = String(language).toLowerCase();
+    if (availableLocales.includes('uk') && tag.startsWith('uk')) return 'uk';
+    if (availableLocales.includes('es') && /^es(?:-|$)/.test(tag)) return 'es';
+  }
+  return 'en';
 }
 
 /** A text of the map or the data: { uk, en } or a plain string. */

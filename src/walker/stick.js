@@ -29,6 +29,7 @@
 // dead zone it is 0; past it the length starts at 0 again, so there is no jump at the
 // rim of the dead zone. The head turns by a drag on the scene (keyboard.js), not here.
 import { iconOf } from './icons.js';
+import es from './i18n/es/stick.js';
 
 export const STICK = Object.freeze({
   radius: 56,    // CSS px from the centre to the rim, where the deflection is 1
@@ -53,7 +54,7 @@ export function stickVector(dx, dy, radius = STICK.radius, dead = STICK.dead) {
  *   flight?: { hint: () => 'fly' | 'land' | 'water' | 'dive' | 'rise' | null, run: () => unknown },
  *   menu?: Menu }} options
  */
-export function createWalkerStick({ parent = document.body, host, onToggle, labels: words = LABELS.en, action, flight, menu }) {
+export function createWalkerStick({ parent = document.body, host, onToggle, labels: words = labelsByLocale.en, action, flight, menu }) {
   let labels = words;
   const root = document.createElement('div');
   root.id = 'walkerControls';
@@ -271,7 +272,7 @@ export const MENU = Object.freeze({ slots: 3 });
 /** «Frame n» of the frame at `index` (0-based). */
 const frameWord = (labels, index) => labels.frameN.replace('{n}', String(index + 1));
 
-export const LABELS = Object.freeze({
+const LABELS = {
   en: { stick: 'Walk', leave: 'Out of the body', enter: 'Eyes', take: 'Take', put: 'Put down',
     kite: 'Kite', unkite: 'Let go of the kite', fly: 'Onto the board', land: 'Land',
     water: 'Into the water', dive: 'Dive', rise: 'Surface',
@@ -286,4 +287,7 @@ export const LABELS = Object.freeze({
     call: 'Покликати', raise: 'Підняти', gather: 'Зібрати', keep: 'Залишити так',
     keepNote: 'Світ запам’ятає це.',
     menu: 'Малюнок', lift: 'Взяти в руки', frameN: 'Кадр {n}', inHands: 'у руках', inPack: 'у рюкзаку' },
-});
+};
+
+const labelsByLocale = Object.freeze({ ...LABELS, es });
+export { labelsByLocale as LABELS };

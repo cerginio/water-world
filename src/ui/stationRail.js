@@ -14,6 +14,7 @@
 // camera owner (cameraRig.js).
 import { isEditing } from './techPanels.js';
 import { stepFrame } from '../scene/frameFocus.js';
+import es from './i18n/es/stationRail.js';
 
 export const STATIONS = ['island', 'shore', 'story', 'frame'];
 
@@ -23,6 +24,7 @@ const LABELS = {
   en: { island: 'Island', shore: 'Shore', story: 'Story', frame: 'Moment', rail: 'Camera stations',
     noStory: 'Story not loaded' },
 };
+const labelsByLocale = { ...LABELS, es };
 
 export const railLanguage = (languages) => (languages.some((l) => /^uk\b/i.test(l)) ? 'uk' : 'en');
 
@@ -55,8 +57,8 @@ export function onStation(camera, target, pose) {
 export function createStationRail({ rig, poseOf, frames, isActive,
   reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches,
   language = railLanguage([...navigator.languages, navigator.language]) }) {
-  const lang = LABELS[language] ? language : 'en';
-  const text = LABELS[lang];
+  const lang = labelsByLocale[language] ? language : 'en';
+  const text = labelsByLocale[lang];
   const state = { arrived: null, flying: null, from: null, progress: 0, fading: null, seq: 0, focus: null, request: 0 };
 
   const rail = document.createElement('nav');

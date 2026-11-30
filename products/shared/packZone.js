@@ -3,6 +3,7 @@
 // zone words them and moves one between the hands and the backpack through the contract
 // (minis.stow / minis.unpack). It redraws on the scene's miniature events.
 import { sayWithIcon } from './icons.js';
+import es from './i18n/es/packZone.js';
 
 const TEXT = {
   uk: { hands: 'У руках', free: 'Руки вільні', pack: 'У рюкзаку', empty: 'Рюкзак порожній',
@@ -12,6 +13,7 @@ const TEXT = {
     frame: (n) => `Frame ${n}`, stow: 'Into the backpack', unpack: 'Into the hands', none: 'No miniatures in this scene',
     note: 'Take another and the one in the hands goes into the backpack. Only the one in the hands is put down.' },
 };
+const textByLocale = { ...TEXT, es };
 const REDRAW = new Set(['scene.ready', 'minis.take', 'minis.put', 'minis.unfold', 'minis.pack', 'minis.unpack', 'minis.lift']);
 
 /**
@@ -40,7 +42,7 @@ export function packZone({ host }) {
     if (!body) return;
     const mine = ++seq, res = await host.call('state.read', {}, { timeout: 5000 });
     if (mine !== seq || !body) return;
-    const w = TEXT[locale], v = packView(res.ok ? res.value : null);
+    const w = textByLocale[locale], v = packView(res.ok ? res.value : null);
     body.dataset.hands = v.hands === null ? '' : String(v.hands);
     body.dataset.pack = v.pack.join(' ');
     if (!v.minis) { body.replaceChildren(el('p', { className: 'zone-empty', textContent: w.none })); return; }

@@ -5,6 +5,9 @@
 // tick, the two weigh the same; a task can be put aside or taken off the list, and nothing says
 // «skipped». The words — task titles, facts, card prompts — are data (quests.json), uk + en.
 
+import bindingEs from './i18n/es/questBinding.js';
+import markdownEs from './i18n/es/questMarkdown.js';
+
 export const QUEST_LOG_VERSION = 1;
 export const TASK_IDS = Object.freeze(['find', 'water', 'sea', 'fate', 'note']);
 export const FATE_KINDS = Object.freeze(['release', 'sink', 'break']);
@@ -190,10 +193,11 @@ const BIND_WORDS = {
   uk: { none: 'Без прив’язки', place: (x, z) => `Місце (${x}, ${z})`, frame: (i) => `Кадр ${i}`, task: (t) => `Задача: ${t}` },
   en: { none: 'Not bound', place: (x, z) => `A place (${x}, ${z})`, frame: (i) => `Frame ${i}`, task: (t) => `Task: ${t}` },
 };
+const bindingByLocale = { ...BIND_WORDS, es: bindingEs };
 
 /** @param {Binding} bind @param {any} data @param {string} locale */
 export function bindingLabel(bind, data, locale) {
-  const w = BIND_WORDS[locale] ?? BIND_WORDS.en;
+  const w = bindingByLocale[locale] ?? bindingByLocale.en;
   if (bind.kind === 'place') return w.place(bind.x, bind.z);
   if (bind.kind === 'frame') return w.frame(bind.index >= 0 ? bind.index + 1 : '?');
   if (bind.kind === 'task') return w.task(words(data.tasks.find((t) => t.id === bind.task)?.title, locale));
@@ -224,10 +228,11 @@ const MD = {
   uk: { tasks: 'Задачі', cards: 'Картки', card: 'Картка', put: 'відкладено', off: 'прибрано', none: 'Карток немає.', exported: 'Експортовано' },
   en: { tasks: 'Tasks', cards: 'Cards', card: 'Card', put: 'put aside', off: 'taken off the list', none: 'No cards.', exported: 'Exported' },
 };
+const markdownByLocale = { ...MD, es: markdownEs };
 
 /** @param {QuestLog} log @param {any} data @param {string} locale @param {Date} [at] */
 export function exportMarkdown(log, data, locale, at = new Date()) {
-  const w = MD[locale] ?? MD.en;
+  const w = markdownByLocale[locale] ?? markdownByLocale.en;
   const lines = [`# ${log.story}`, '', `${w.exported}: ${at.toISOString()} · \`${log.fingerprint ?? '–'}\``, '', `## ${w.tasks}`, ''];
   for (const t of tasksView(log, data, locale)) {
     const note = t.status === 'deferred' ? ` _(${w.put})_` : t.status === 'removed' ? ` _(${w.off})_` : '';

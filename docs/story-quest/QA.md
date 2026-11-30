@@ -19,6 +19,38 @@
 (рядок «Деплой» вище; рішення власника 2026-11-25). Сценарії для телефона — лише
 дотики: стік, кнопки, провести пальцем по сцені.
 
+## ES-WA-1. Каталоги іспанською
+
+**Прийнято власником через `handoff:next` 2026-11-30.** Підключено 11 ES-каталогів за [картою 160 ключів](ES-WA-1-source-map.md).
+Ввімкнення іспанської у перемикачі, сцені та embed заплановане на ES-WA-2.
+
+- Guard PASS, 0.35 с у прогоні перед комітом, typecheck 0 помилок. Focused 121/121 у 5 файлах, 0.48 с.
+- У Water scanner виміряв 22 каталоги. В усіх 11 namespace ключі en/es збігаються. Результати en/uk збігаються зі сканом до фази. Для ES по 0 пропущених, порожніх, зайвих і дубльованих ключів, розбіжностей плейсхолдерів і відсутніх форм. За Water лишилося 10 попередніх `unregistered-executable`. Покриття всього UI невиміряне.
+- 14 прямих викликів форматерів пройшли, зокрема відсутній FPS, аргументи прив’язки картки та форми лічби. Перевірено підстановку `{n}` та довжини 5 масивів погоди.
+- `npm run build` і `npm run verify:dist` пройшли. Репрезентативні рядки з усіх 11 каталогів є в JS-бандлах. Локальний стенд відповів HTTP 200 для сцени й обох продуктових сторінок.
+- Чернетка Netlify відповіла HTTP 200 для тих самих трьох маршрутів. У розгорнутому бандлі підтверджено текст ES оболонки. [Запис деплою](https://app.netlify.com/projects/edge-of-elements/deploys/6b0d445fc6e83ce12a7ccb56).
+
+Скан до коміту запущено з `js-games` через `scan --project water --format json --repo-root water=<тимчасова копія>`.
+Копія містила поточні файли споживачів і 11 нових каталогів у власному індексі. Scanner враховує лише шляхи з Git-індексу.
+Коли нові шляхи будуть у Git Ultra-Water, команду можна повторити з `js-games` без параметра `--repo-root`.
+У JSON дивитися `projects[id=water].catalogRefs` і `.locales`. Загальний `summary.catalogs` включає інші проєкти.
+
+### QA-ES-WA-1-1. Вибір мови й іспанські форматери
+
+**qa:mode:** cli
+**qa:open:** термінал у корені Ultra-Water.
+**qa:action:** `npm test -- tests/products.test.js tests/embed.test.js tests/quests.test.js tests/moodPad.test.js tests/walker.test.js`
+**qa:inspect:** результати п’яти цільових наборів, зокрема тести `accepts Spanish preferences only when Spanish is available` і `formats Spanish frame counts with their author and quantity`.
+**qa:expected:** 121 passed. `es-MX` із типовим списком дає `en`; з доступною `es` дає `es`; `1 cuadro`, `3 cuadros`, `1000000 cuadros`.
+
+### QA-ES-WA-1-2. Збірка сцени й продуктів
+
+**qa:mode:** cli
+**qa:open:** термінал у корені Ultra-Water.
+**qa:action:** `npm run build`, далі `npm run verify:dist`.
+**qa:inspect:** коди завершення і результат перевірки `dist` після збірки.
+**qa:expected:** обидві команди повертають 0, `dist verified: original JSON bytes, licenses, no local runtime paths.`
+
 ## Q10. Меню малюнку
 
 **Прийнято власником через `handoff:next` 2026-11-26** (телефон, QA-Q10-9, — за власником). Спека §4.2a «Меню малюнку», §4.1 «Персонаж» (зауваження власника

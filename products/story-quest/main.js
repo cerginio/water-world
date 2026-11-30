@@ -16,6 +16,7 @@ import { mountProductEmbed } from '../shared/productEmbed.js';
 import questData from '../shared/quests.json';
 import uiMap from './ui-map.json';
 import { placeChoice, placeSearch } from './place.js';
+import es from './i18n/es/main.js';
 
 const TEXT = {
   uk: {
@@ -49,6 +50,7 @@ const TEXT = {
     shore: 'To the shore', quiet: 'Quiet down', calm: 'Calm',
   },
 };
+const textByLocale = { ...TEXT, es };
 // the route of §2 is the product: the walker and the miniatures always (Q7)
 const ROUTE = ['walk', 'minis'];
 // the scene's own switches a product link may carry through
@@ -117,7 +119,7 @@ async function offer() {
 }
 
 async function words() {
-  const w = TEXT[shell.locale], { state, error } = catalogState;
+  const w = textByLocale[shell.locale], { state, error } = catalogState;
   if (state === 'ready') { shell.say(null); return; }
   if (state === 'pending') { shell.say(w.pending(catalogState.story), 'pending'); return; }
   const lines = state === 'failed' ? [w.failed[error?.code] ?? w.failed.unknown] : [w.none];
@@ -185,7 +187,7 @@ quiet.addEventListener('click', () => { host.call('mood.quiet', {}, { timeout: 5
 calm.append(shore, quiet);
 document.body.append(calm);
 function calmWords() {
-  const w = TEXT[shell.locale];
+  const w = textByLocale[shell.locale];
   calm.setAttribute('aria-label', w.calm);
   sayWithIcon(shore, 'toShore', w.shore);
   quiet.textContent = w.quiet;

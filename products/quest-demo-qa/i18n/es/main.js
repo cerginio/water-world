@@ -1,0 +1,15 @@
+export default {
+  run: 'Preparar',
+  load: 'una escena limpia y la historia',
+  expect: 'resultado esperado (state.read)',
+  covers: 'acorta',
+  wait: 'en espera',
+  running: 'en ejecución',
+  done: 'completado',
+  failed: 'rechazado',
+  controls: 'Panel de controles',
+  fps: 'Panel de FPS',
+  rate: (n) => `${n ?? '–'} fps`,
+  story: (id) => `Historia: ${id}`,
+  bad: 'Se encontraron errores en states.json:',
+};

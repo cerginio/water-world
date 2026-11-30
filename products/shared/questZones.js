@@ -6,6 +6,7 @@ import {
   applyEvent, bindingLabel, deleteCard, exportJson, exportMarkdown, exportName, logKey, promptText,
   restoreLog, saveCard, setStatus, tasksView, tick, words,
 } from './quests.js';
+import es from './i18n/es/questZones.js';
 
 const TEXT = {
   uk: {
@@ -31,6 +32,7 @@ const TEXT = {
     memory: 'The device storage is unavailable: the notes live while the page is open.',
   },
 };
+const textByLocale = { ...TEXT, es };
 
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -101,7 +103,7 @@ export function createQuestLayer({ host, store, data, locale }) {
     // the renderer runs before renderZones puts the zone into the page: no isConnected test
     const body = bodies.quests;
     if (!body) return;
-    const loc = locale(), w = TEXT[loc];
+    const loc = locale(), w = textByLocale[loc];
     if (!log) { body.replaceChildren(el('p', { className: 'zone-note', textContent: w.wait })); return; }
     const rows = tasksView(log, data, loc);
     const row = (t) => {
@@ -165,7 +167,7 @@ export function createQuestLayer({ host, store, data, locale }) {
   function drawEditor() {
     if (!editorBox) return;
     if (!editing || !log) { editorBox.replaceChildren(); editorBox.hidden = true; return; }
-    const loc = locale(), w = TEXT[loc];
+    const loc = locale(), w = textByLocale[loc];
     editorBox.hidden = false;
     const prompts = [...data.prompts, ...(editing.prompt === data.manualPrompt.id ? [data.manualPrompt] : [])];
     const promptSel = el('select', { id: 'cardPrompt' }, el('option', { value: '', textContent: w.noPrompt }),
@@ -208,7 +210,7 @@ export function createQuestLayer({ host, store, data, locale }) {
 
   function drawCardList() {
     if (!cardsList) return;
-    const loc = locale(), w = TEXT[loc];
+    const loc = locale(), w = textByLocale[loc];
     if (!log) { cardsList.replaceChildren(); return; }
     if (!log.cards.length) { cardsList.replaceChildren(el('p', { className: 'zone-note', textContent: w.none })); return; }
     cardsList.replaceChildren(el('ul', { className: 'cards', id: 'cardList' }, ...[...log.cards].reverse().map((c) => {
@@ -240,7 +242,7 @@ export function createQuestLayer({ host, store, data, locale }) {
   function drawCards() {
     const body = bodies.cards;
     if (!body) return;
-    const loc = locale(), w = TEXT[loc];
+    const loc = locale(), w = textByLocale[loc];
     if (!log) { body.replaceChildren(el('p', { className: 'zone-note', textContent: w.wait })); cardsList = editorBox = null; return; }
     editorBox = el('div', { className: 'card-editor', id: 'cardEditor' });
     cardsList = el('div');

@@ -25,6 +25,7 @@
 //
 // Portable like the rest of src/environment/ (guard BOUNDARY-2): imports only its own folder.
 import { MOOD_MAP_V1 } from '../mood.js';
+import es from './i18n/es/moodPad.js';
 
 /** the arc's SVG box; the window's width equals ARC_W in the same units; the words sit under the arc */
 export const ARC_W = 240, ARC_H = 84;
@@ -187,8 +188,8 @@ const LOCALES = {
       distant: 'distant', tiredness: 'tiredness', pensiveness: 'pensiveness', calm: 'calm', peace: 'peace' },
   },
 };
-/** the strings of both locales, for the unit test that every key of the map has its words */
-export const MOOD_LOCALES = LOCALES;
+/** The strings for each locale, for the test that every key of the map has its words. */
+export const MOOD_LOCALES = { ...LOCALES, es };
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svgEl = (/** @type {string} */ tag, /** @type {Record<string, string | number>} */ attrs = {}) => {
@@ -247,8 +248,8 @@ const MOTIF_AT = [48, 150, 252];
  *   language?: string, parent?: HTMLElement }} options
  */
 export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, language = 'en', parent = document.body }) {
-  const lang = LOCALES[language] ? language : 'en';
-  const text = LOCALES[lang];
+  const lang = MOOD_LOCALES[language] ? language : 'en';
+  const text = MOOD_LOCALES[lang];
   const anchorAt = (/** @type {{ row: number, col: number }} */ c) => MOOD_MAP_V1.grid[c.row][c.col];
   const root = document.createElement('div');
   root.id = 'moodPad';
