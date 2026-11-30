@@ -1,18 +1,18 @@
 {
   "zones": [
-    { "id": "story", "title": { "uk": "Історія", "en": "Story" }, "open": false,
+    { "id": "story", "title": { "uk": "Історія", "en": "Story", "es": "Historia" }, "open": false,
       "place": {
-        "title": { "uk": "Місце", "en": "Place" },
+        "title": { "uk": "Місце", "en": "Place", "es": "Lugar" },
         "note": { "uk": "Зміна місця почне маршрут спочатку: огляд, спуск, мініатюри на березі. Картки й квести лишаються.",
-                  "en": "Changing the place starts the route over: the overview, the descent, the miniatures on the shore. Cards and quests stay." },
+                  "en": "Changing the place starts the route over: the overview, the descent, the miniatures on the shore. Cards and quests stay.", "es": "Al cambiar de lugar, la ruta vuelve a empezar: la vista panorámica, el descenso y las miniaturas en la orilla. Se conservan las tarjetas y las misiones." },
         "maps": [
-          { "id": "island", "title": { "uk": "Острів", "en": "Island" } },
-          { "id": "lagoon", "title": { "uk": "Бухта", "en": "Lagoon" } }
+          { "id": "island", "title": { "uk": "Острів", "en": "Island", "es": "Isla" } },
+          { "id": "lagoon", "title": { "uk": "Бухта", "en": "Lagoon", "es": "Laguna" } }
         ]
       } },
-    { "id": "pack", "title": { "uk": "Рюкзак", "en": "Backpack" } },
-    { "id": "quests", "title": { "uk": "Квести", "en": "Quests" } },
-    { "id": "cards", "title": { "uk": "Картки", "en": "Cards" } },
-    { "id": "weather", "title": { "uk": "Погода", "en": "Weather" }, "open": false }
+    { "id": "pack", "title": { "uk": "Рюкзак", "en": "Backpack", "es": "Mochila" } },
+    { "id": "quests", "title": { "uk": "Квести", "en": "Quests", "es": "Misiones" } },
+    { "id": "cards", "title": { "uk": "Картки", "en": "Cards", "es": "Tarjetas" } },
+    { "id": "weather", "title": { "uk": "Погода", "en": "Weather", "es": "Tiempo" }, "open": false }
   ]
 }

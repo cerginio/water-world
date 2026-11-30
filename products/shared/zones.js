@@ -2,7 +2,7 @@
 // differ only by which zones their map lists. The map is data; what a zone holds is the page's
 // renderer for that zone id. zonesOf is DOM-free (unit-tested), renderZones builds the <details>.
 
-export const LOCALES = Object.freeze(['uk', 'en']);
+export const LOCALES = Object.freeze(['uk', 'en', 'es']);
 
 /**
  * @param {readonly string[]} languages navigator.languages
@@ -19,7 +19,7 @@ export function pickLocale(languages, stored = null, availableLocales = LOCALES)
   return 'en';
 }
 
-/** A text of the map or the data: { uk, en } or a plain string. */
+/** A text of the map or the data in supported locales, or a plain string. */
 export function t(text, locale) {
   if (text === null || text === undefined) return '';
   if (typeof text !== 'object') return String(text);

@@ -41,7 +41,8 @@ import { createWalkerStick, LABELS as STICK_LABELS } from './walker/stick.js';
 import { createDesktopHints } from './walker/desktopHints.js';
 import { islandRadius, islandPose, shorePose, storyPose } from './scene/stationPoses.js';
 import { createFrameFocus } from './scene/frameFocus.js';
-import { createStationRail, railLanguage } from './ui/stationRail.js';
+import { createStationRail } from './ui/stationRail.js';
+import { SCENE_LOCALES, sceneLocaleOf } from './embed/locale.js';
 import { createMoodPad } from './environment/ui/moodPad.js';
 
 const REFLECT_LAYER = 1;
@@ -301,15 +302,17 @@ function placeTiles() {
 let groundContact = null;
 const walkGround = (x, z) => (groundContact ??= new TerrainContact(terrain.geometry, terrain.geometry.parameters.width)).at(x, z);
 let walkerHost = null, walkerLoading = null, walkerStick = null, desktopHints = null;
-// the words of the walker's buttons: ?lang=uk|en (a product passes its own), else the browser's
-let sceneLocale = ['uk', 'en'].includes(args.get('lang') ?? '') ? args.get('lang')
-  : (navigator.language ?? '').toLowerCase().startsWith('uk') ? 'uk' : 'en';
-/** The product's language changed (contract scene.locale): the buttons say it at once. */
+let sceneLocale = sceneLocaleOf(args.get('lang'), navigator.language);
+document.documentElement.lang = sceneLocale;
+/** Change the scene's language in place, without reloading the current story. */
 function setLocale(locale) {
-  if (!STICK_LABELS[locale]) return sceneLocale;
+  if (!SCENE_LOCALES.includes(locale)) return sceneLocale;
   sceneLocale = locale;
+  document.documentElement.lang = locale;
   walkerStick?.setLabels(STICK_LABELS[locale]);
   desktopHints?.setLocale(locale);
+  stations.setLocale(locale);
+  moodPad.setLocale(locale);
   return sceneLocale;
 }
 const OVERVIEW_HOLD = 1200;   // ms on the island overview before the descent
@@ -625,6 +628,7 @@ const storyFrames = createFrameFocus({ tiles, camera, locate: (entry) => {
 } });
 const stations = createStationRail({
   rig,
+  language: sceneLocale,
   poseOf: (id) => stationPoses[id]?.() ?? null,
   frames: storyFrames,
   isActive: (id) => (id === 'story' ? tiles.loaded : id === 'frame' ? storyFrames.count() > 0 : true),
@@ -1024,7 +1028,7 @@ const moodPad = createMoodPad({
   },
   quiet: () => moodApi.quiet(),
   flow: (on) => moodApi.flow(on),
-  language: railLanguage([...navigator.languages, navigator.language]),
+  language: sceneLocale,
 });
 // the folders the mood writes, and the dev shots (they set the sun): a hand change there is «custom»
 const moodFolders = new Set([fSun, fWave, fShore, fWater, fPost]);

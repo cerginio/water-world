@@ -6,6 +6,7 @@
 import { EmbedError, until } from './protocol.js';
 import { frameOf, resolveAnchor } from './anchors.js';
 import { readState } from './state.js';
+import { SCENE_LOCALES } from './locale.js';
 
 export const WAIT = Object.freeze({
   ready: 90000,   // ms for the story to load and the scene to be up
@@ -345,9 +346,9 @@ export function createCommands(world, { wait = {} } = {}) {
 
     /** «Затихнути» (Edge §7, always in sight): the weather slowly to the calm, the day stays. */
     'mood.quiet': async () => world.mood.quiet(),
-    /** The walker's buttons in the product's language: 'uk' or 'en'. */
+    /** Put the scene interface in the product's language. */
     'scene.locale': async ({ locale }) => {
-      if (!['uk', 'en'].includes(locale)) throw new EmbedError('bad-args', 'locale is uk or en');
+      if (!SCENE_LOCALES.includes(locale)) throw new EmbedError('bad-args', 'locale is uk, en or es');
       return { locale: world.setLocale(locale) };
     },
 

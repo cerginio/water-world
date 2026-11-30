@@ -248,17 +248,14 @@ const MOTIF_AT = [48, 150, 252];
  *   language?: string, parent?: HTMLElement }} options
  */
 export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, language = 'en', parent = document.body }) {
-  const lang = MOOD_LOCALES[language] ? language : 'en';
-  const text = MOOD_LOCALES[lang];
+  let text = MOOD_LOCALES.en;
   const anchorAt = (/** @type {{ row: number, col: number }} */ c) => MOOD_MAP_V1.grid[c.row][c.col];
   const root = document.createElement('div');
   root.id = 'moodPad';
-  root.lang = lang;
 
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'mood-button';
-  button.setAttribute('aria-label', text.button);
   button.setAttribute('aria-expanded', 'false');
   button.setAttribute('aria-controls', 'moodPanel');
   const thumb = document.createElement('span');
@@ -279,17 +276,14 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
   invite.type = 'button';
   invite.className = 'mood-invite';
   invite.setAttribute('aria-expanded', 'true');
-  const [first, ...rest] = text.invite;
   const inviteFirst = document.createElement('span'), inviteRest = document.createElement('span');
-  inviteFirst.textContent = first;
   inviteRest.className = 'mood-invite-rest';
-  inviteRest.textContent = ' ' + rest.join(' ');
   invite.append(inviteFirst, inviteRest);
 
   // the sun's arc: warm at the ends, white at the top; dawn · noon · sunset under it (spec §4.2)
   // the arc is the first of the three sliders (spec §4.6); the day as words, never a number on screen
   const arc = svgEl('svg', { class: 'mood-arc', viewBox: `0 0 ${ARC_W} ${ARC_H}`, role: 'slider', tabindex: 0,
-    'aria-label': text.arc, 'aria-valuemin': 0, 'aria-valuemax': 1, 'aria-orientation': 'horizontal' });
+    'aria-valuemin': 0, 'aria-valuemax': 1, 'aria-orientation': 'horizontal' });
   const grad = svgEl('linearGradient', { id: 'moodArcGrad', x1: 0, x2: 1, y1: 0, y2: 0 });
   for (const [offset, color] of [[0, '#ffad66'], [0.5, '#ffffff'], [1, '#ff9457']]) {
     grad.append(svgEl('stop', { offset, 'stop-color': color }));
@@ -300,9 +294,8 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
   const path = svgEl('path', { class: 'mood-arc-path', d: `M ${cx - rx} ${cy} A ${rx} ${ry} 0 0 1 ${cx + rx} ${cy}`,
     fill: 'none', stroke: 'url(#moodArcGrad)', 'stroke-width': 3, 'stroke-linecap': 'round' });
   const dayWords = svgEl('g', { class: 'mood-day-words' });
-  for (const [i, anchor, x] of /** @type {[number, string, number][]} */ ([[0, 'start', 2], [1, 'middle', ARC_W / 2], [2, 'end', ARC_W - 2]])) {
+  for (const [anchor, x] of /** @type {[string, number][]} */ ([['start', 2], ['middle', ARC_W / 2], ['end', ARC_W - 2]])) {
     const w = svgEl('text', { x, y: ARC_H - 4, 'text-anchor': anchor });
-    w.textContent = text.day[i];
     dayWords.append(w);
   }
   const sunDot = svgEl('circle', { class: 'mood-sun', r: 9 });
@@ -311,8 +304,6 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
   const flowBtn = document.createElement('button');
   flowBtn.type = 'button';
   flowBtn.className = 'mood-flow';
-  flowBtn.setAttribute('aria-label', text.flow);
-  flowBtn.title = text.flow;
   flowBtn.setAttribute('aria-pressed', 'false');
   const flowIcon = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
   flowIcon.append(svgEl('path', { d: 'M 4 17 A 8.5 8.5 0 0 1 20 17', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8,
@@ -328,7 +319,6 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
   const pad = document.createElement('div');
   pad.className = 'mood-window';
   pad.setAttribute('role', 'group');
-  pad.setAttribute('aria-label', text.pad);
   pad.tabIndex = 0;
   // the window's two sliders (spec §4.6): the focus stays on the window, which points at the one
   // its last arrow moved (aria-activedescendant), so the arrows work in two dimensions
@@ -337,7 +327,6 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
     el.id = axis === 'v' ? 'moodSliderV' : 'moodSliderA';
     el.className = 'mood-sr';
     el.setAttribute('role', 'slider');
-    el.setAttribute('aria-label', axis === 'v' ? text.sliderV : text.sliderA);
     el.setAttribute('aria-valuemin', '-1');
     el.setAttribute('aria-valuemax', '1');
     el.setAttribute('aria-orientation', axis === 'v' ? 'horizontal' : 'vertical');
@@ -363,18 +352,17 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
     motifs.append(g);
   }));
   art.append(motifs);
-  const edges = Object.entries(text.edges).map(([where, word]) => {
+  const edges = Object.keys(text.edges).map((where) => {
     const e = document.createElement('span');
     e.className = `mood-edge ${where}`;
-    e.textContent = word;
-    return e;
+    return { where, element: e };
   });
   const name = document.createElement('span');
   name.className = 'mood-name';
   name.setAttribute('aria-hidden', 'true');
   const pebble = document.createElement('span');
   pebble.className = 'mood-pebble';
-  pad.append(art, ...edges, pebble, name, ...sliders);
+  pad.append(art, ...edges.map(({ element }) => element), pebble, name, ...sliders);
 
   // the emotional words (spec §4.2): two layers, the new words fade in over the old
   const words = document.createElement('div');
@@ -393,7 +381,6 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
   const quietBtn = document.createElement('button');
   quietBtn.type = 'button';
   quietBtn.className = 'mood-quiet';
-  quietBtn.textContent = text.quiet;
   const foot = document.createElement('div');
   foot.className = 'mood-foot';
   foot.append(words, quietBtn);
@@ -567,9 +554,30 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
   });
 
   let progressShown = 1;
-  place();
+  function setLocale(locale) {
+    const lang = Object.hasOwn(MOOD_LOCALES, locale) ? locale : 'en';
+    text = MOOD_LOCALES[lang];
+    root.lang = lang;
+    button.setAttribute('aria-label', text.button);
+    const [first, ...rest] = text.invite;
+    inviteFirst.textContent = first;
+    inviteRest.textContent = ' ' + rest.join(' ');
+    arc.setAttribute('aria-label', text.arc);
+    Array.from(dayWords.children, (node, i) => { node.textContent = text.day[i]; });
+    flowBtn.setAttribute('aria-label', text.flow);
+    flowBtn.title = text.flow;
+    pad.setAttribute('aria-label', text.pad);
+    sliders[0].setAttribute('aria-label', text.sliderV);
+    sliders[1].setAttribute('aria-label', text.sliderA);
+    for (const { where, element } of edges) element.textContent = text.edges[where];
+    if (name.dataset.anchor) name.textContent = text.names[name.dataset.anchor] ?? name.dataset.anchor;
+    quietBtn.textContent = text.quiet;
+    place();
+  }
+  setLocale(language);
   return {
     element: root,
+    setLocale,
     sync,
     open: () => setOpen(true),
     close: () => setOpen(false),

@@ -5,4 +5,5 @@ export default {
   slide: 'Desplazable',
   overlay: 'Superpuesto',
   language: 'Idioma',
+  scene: 'Escena — {name}',
 };

@@ -20,6 +20,15 @@ describe('quest data', () => {
     for (const t of data.tasks) for (const l of ['uk', 'en']) expect(words(t.title, l)).not.toBe('');
     for (const p of [...data.prompts, data.manualPrompt]) { expect(p.uk).toBeTruthy(); expect(p.en).toBeTruthy(); }
   });
+
+  it('formats Spanish quest plurals and keeps the count through the task view', () => {
+    const water = data.tasks.find(({ id }) => id === 'water');
+    expect([1, 2, 1000000].map((n) => words(water.fact, 'es', n))).toEqual([
+      '1 parte en el agua', '2 partes en el agua', '1000000 partes en el agua',
+    ]);
+    const log = applyEvent(createLog(scene), 'minis.hydrate', { frameId: 'b' });
+    expect(view(log, 'es').find.fact).toBe('1 de 3 encontradas');
+  });
 });
 
 describe('events → facts', () => {

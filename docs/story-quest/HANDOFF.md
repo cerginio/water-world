@@ -19,7 +19,7 @@ Q9 — дошка на воді й гірки (сидить / глісер / п�
 Q10 — меню «Малюнок»: слоти з ескізами, «Покласти» й «Взяти в руки» (кадр з води) скрізь, долі з води.
 QA — [QA.md](QA.md).
 
-> **Далі:** ES-WA-2 — аудит джерел і підготовка активації `es` у сцені, продуктах та embed.
+> **Далі:** усі заплановані фази Q0–Q10 та ES-WA-1–ES-WA-2 закрито.
 
 ## НЕЗАКРИТЕ — почни звідси
 
@@ -32,33 +32,11 @@ Ultra-Water володіє каталогами, споживачами, runtime
 
 ~~1. **ES-WA-1 — 11 каталогів ES з англійського джерела.**~~ — ЗАКРИТО 2026-11-30.
    [Карта ключів](ES-WA-1-source-map.md), [приймання й перевірки](QA.md#es-wa-1-каталоги-іспанською).
-   Дескриптори Water закомічено в `js-games` (`97d17169`). Вибір мови обома продуктами поки використовує en/uk.
+   Дескриптори Water закомічено в `js-games` (`97d17169`).
 
-2. **ES-WA-2 — активація `es` у сцені, продуктах та embed.** Почати з аудиту English source
-   для `words()`, story/quest/place JSON, метаданих історій та інших [виявлених каналів UI](ES-WA-1-source-map.md#канали-до-ввімкнення-es).
-   `desktopHints.js` потребує 12 ключів до ввімкнення `es`, бо читає `TEXT[locale]` без fallback.
-   Зафіксувати, які з них входять у приймання, і погодити зміни scope до активації.
-   Під’єднати `Español`, browser preference і збережений вибір до обох продуктових оболонок,
-   URL сцени й нормалізатора `scene.locale`. Перевірити `html.lang` та доступні назви, включно
-   з ARIA/title/alt, у затвердженому обсязі. Повне іспаномовне проходження залежить від окремого
-   приймання авторського контенту. `docs/story-quest/c-kite-redesign.html` лишається прототипом
-   поза runtime-прийманням.
-
-   **Закриття.** Guard → focused для продукту, embed та en/uk → одна локальна браузерна проба
-   до 60 с. Повторити scoped scan, `npm run build` і `npm run verify:dist`. У прийнятому UI
-   0 неочікуваних en/uk fallback, 0 регресій en/uk і 0 пропущених assets у dist.
-
-   **Чернетка QA ES-WA-2**
-
-   **qa:mode:** browser
-
-   **qa:open:** `http://localhost:5199/products/story-quest/`
-
-   **qa:action:** вибрати `Español`, дочекатися готовності сцени, перезавантажити сторінку й знову дочекатися готовності сцени.
-
-   **qa:inspect:** перемикач мови, `html.lang` оболонки та iframe, локалізовані елементи й доступні назви з карти ключів.
-
-   **qa:expected:** після reload вибрано `Español`, обидва документи мають `lang="es"`, у перевірених елементах 0 неочікуваних en/uk fallback.
+~~2. **ES-WA-2 — активація `es` у сцені, продуктах та embed.**~~ — ЗАКРИТО 2026-11-30.
+   [Межа й карта джерел](ES-WA-2-source-map.md), [приймання й перевірки](QA.md#es-wa-2-активація-іспанської).
+   Реєстр і план Water оновлено в `js-games` (`4d485e5f`). Авторський контент потребує окремого приймання.
 
 **Крос-репо explore-ux EX-6a — ЗАКРИТО, прийнято власником `handoff:next` 2026-11-26:** цей коміт містить правки
 `src/main.js`, `src/embed/index.js`, `products/shared/` (контракт, квести, lifecycle), `products/story-quest/main.js`,
@@ -94,7 +72,7 @@ focused `embed/products/quests` **65/65**, 245 мс. Повторного browse
 ## Відкриті питання й правила наступної фази
 
 Усі планові фази Q0–Q10 закрито (Q10 — `e2930b3`). Перевірки на телефоні власника
-перелічено нижче та в QA. Фази ES починаються з розділу «НЕЗАКРИТЕ».
+перелічено нижче та в QA. Фази іспанського інтерфейсу ES-WA-1–ES-WA-2 також закрито.
 
 8. **Висота палуби без читання з GPU.** `TileFrameQuery` режим 3 (async readback):
    при читанні 1–2 с ноги осідають сходинками 0.2–0.3 м. Кандидат — висота води
@@ -130,19 +108,19 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
 
 ## Що зроблено і працює
 
-Baseline (ES-WA-1, 2026-11-30) — guard PASS 0.35 с, typecheck 0, focused 121/121, 22 виміряні каталоги Water, build і verify-dist PASS. [QA](QA.md#es-wa-1-каталоги-іспанською).
+Baseline (ES-WA-2, 2026-11-30) — guard PASS 0.44 с, typecheck 0, focused 161/161, повний прогін 410/410, браузерна проба 26.61 с, скан 26 каталогів, build і verify-dist PASS. [QA](QA.md#es-wa-2-активація-іспанської).
 
 | підсистема | де (файли, символи) | контракт | перевірка |
 | --- | --- | --- | --- |
 | Каталог історій | `src/catalog/index.js` (`createStoryCatalog`), `catalog.js` (`createCatalog`, `parseStoryId`, `errorCode`, `fingerprintOf` — FNV-1a над JSON моделі, `catalog.fingerprint`), Tilecraft-вхід `tilecraftCatalog.js` (`lib/story-catalog.js`); `app.catalog`, `app.loadStory` у `main.js` | спека §4.1; стани `idle/pending/ready/failed`, подія `change`, помилка `{ code, message }`; папки `public-test`, `test-2025`, у dev `local` | `tests/catalog.test.js`, `scripts/probe-story-q1.mjs` |
-| Каталоги інтерфейсу | `i18n/es/` біля відповідних споживачів, [карта](ES-WA-1-source-map.md); `products/shared/zones.js` (`pickLocale`) | Окремий namespace на каталог, en — джерело для es. `pickLocale` враховує `es` зі списку доступних мов | Скан Water і `tests/products.test.js` |
+| Каталоги інтерфейсу | `i18n/es/` біля споживачів, [карта](ES-WA-2-source-map.md); `products/shared/zones.js` (`pickLocale`), JSON квестів, станів і мап | en — джерело для es. Збережений вибір переважає мову браузера. | Скан Water і `tests/products.test.js` |
 | Історія = видимі кадри | `src/tiles/storyFrames.js` (`toStoryFrames`), виклик у `tilecraftLoader.js` → `fetchTileSource` для фікстури, файлу й payload каталогу | HANDOFF Q1; тайли без видимого кадру й `hid`-кадри відкидаються до компіляції | `tests/storyFrames.test.js`, `probe-story-q1` (`contentOffset` < 1 м) |
 | Рамка виділення кадру | `TileFrames.setQuads` (`entry.quad` з `frame.points`), `TileInteraction.updateHighlight`; без `points` — `entry.bounds` | FRAME-DRAG FD4 + рев'ю Q1: рамка = авторський кадр, нерухома | `tests/frameQuad.test.js`, `probe-frame-land.mjs` |
-| Контракт сцени для продуктів | `src/embed/`: `protocol.js` (`CHANNEL`, `createEmbedServer`, `EmbedError`, `until`), `commands.js` (`createCommands`, `WAIT`, `catalogState`; 29 команд з `catalog.list/read` (+`credit`), `scene.tech`, `scene.locale`, `minis.stow/unpack/put/lift`, `walker.shore`, `mood.quiet`), `anchors.js` (`resolveAnchor`, `ANCHOR`), `state.js` (`readState`, з `fingerprint`, `pack`, `walker.board`), `world.js` (`worldFromApp` — фасад над `app`), `index.js` (`startEmbed`, подія `catalog.change`, `scene.ready` з `story` і `fingerprint`); у `main.js` — гілка `&embed` (`body.embed`), `app.embed`, `app.fps` | спека §4.4, [quest-demo-qa.md](quest-demo-qa.md) «Контракт сцени»; лише `parent` того самого origin; команди викликають ті самі функції, що клавіші | `tests/embed.test.js`, `scripts/probe-story-embed.mjs` |
+| Контракт сцени для продуктів | `src/embed/`: `protocol.js` (`CHANNEL`, `createEmbedServer`, `EmbedError`, `until`), `commands.js` (`createCommands`, `WAIT`, `catalogState`; 29 команд з `catalog.list/read` (+`credit`), `scene.tech`, `scene.locale`, `minis.stow/unpack/put/lift`, `walker.shore`, `mood.quiet`), `anchors.js` (`resolveAnchor`, `ANCHOR`), `state.js` (`readState`, з `fingerprint`, `pack`, `walker.board`), `world.js` (`worldFromApp` — фасад над `app`), `index.js` (`startEmbed`, подія `catalog.change`, `scene.ready` з `story` і `fingerprint`); у `main.js` — гілка `&embed`, `setLocale` оновлює `html.lang`, стік, клавіатурні підказки, рейку й віджет настрою | спека §4.4, [quest-demo-qa.md](quest-demo-qa.md) «Контракт сцени»; лише `parent` того самого origin; команди викликають ті самі функції, що клавіші | `tests/embed.test.js`, `scripts/probe-story-embed.mjs` |
 | Спільна оболонка продуктів | `products/shared/`: `contract.js` (`createSceneClient`, `sceneUrl` з `lang`), `sceneHost.js` (`createSceneHost`: один iframe, hello після `load`), `shell.js` (`mountShell`, `yieldToScene`), `zones.js` (`zonesOf`, `renderZones`, `pickLocale`), `storyZones.js` (`storyZone`, `storyMeta`, `weatherZone` + `mark`, `WEATHER`), `packZone.js` (`packZone`, `packView`), `icons.js` (`sayWithIcon`; копія малюнків `src/walker/icons.js`, рівність — юніт), `shell.css` | спека §4.4; INVARIANTS BOUNDARY-5: `products/**` ↛ `src/**`, без `contentWindow.app` | `tests/products.test.js`, `probe-story-states` |
-| Стенд станів | `products/quest-demo-qa/`: `states.json` (14 карток, 6 груп), `cards.js` (`runCard`, `planOf`, `mismatches`, `checkCards`), `main.js` (зони, `?card=`, `window.questDemo` для проби), `ui-map.json` | [quest-demo-qa.md](quest-demo-qa.md) «Картка стану»; чистий старт — перезавантаження iframe; історія стенду перекриває історію картки | `tests/products.test.js`, `scripts/probe-story-states.mjs` |
+| Стенд станів | `products/quest-demo-qa/`: `states.json` (14 карток, 6 груп), `cards.js` (`runCard`, `planOf`, `mismatches`, `checkCards`), `main.js` (зони, `?card=`, `window.questDemo` для проби), `ui-map.json` | [quest-demo-qa.md](quest-demo-qa.md) «Картка стану»; чистий старт — перезавантаження iframe з поточною мовою; історія стенду перекриває історію картки | `tests/products.test.js`, `scripts/probe-story-states.mjs` |
 | Шар квестів і картки | `products/shared/`: `quests.js` (`applyEvent`, `tick`, `setStatus`, `saveCard`, `tasksView`, `exportJson`/`exportMarkdown`, `logKey`), `quests.json` (задачі, факти, підказки uk + en), `questStore.js` (`openQuestStore` — IndexedDB, `memoryStore`), `questZones.js` (`createQuestLayer`: зони `quests`, `cards`) | спека §3; DECISIONS «Квести й картки»; факти — події `minis.take/hydrate`, `raft.sea`, `fate.change`; ключ — історія + fingerprint | `tests/quests.test.js`, `scripts/probe-story-quests.mjs` |
-| Оболонка продукту | `products/story-quest/main.js` (`ROUTE` = `walk`+`minis` з історією, `PASS` технічних прапорців, вибір історії `story-choice`, `#calmBar`: `#toShore`, `#quietDown`; uk/en → `scene.locale`; `window.storyQuest` для проби), `ui-map.json` (Історія, Рюкзак, Квести, Картки, Погода), `story-quest.css`; `src/ui/scene.css` — CSS сцени | спека §2, §4; DECISIONS «Продукт…»; «готово» — `scene.ready`, не готовність каталогу | `scripts/probe-story-product.mjs`, `probe-story-states`, `probe-story-quests` |
+| Оболонка продукту | `products/story-quest/main.js` (`ROUTE` = `walk`+`minis` з історією, `PASS` технічних прапорців, вибір історії `story-choice`, `#calmBar`: `#toShore`, `#quietDown`; uk/en/es → `scene.locale`; `window.storyQuest` для проби), `ui-map.json` (Історія, Рюкзак, Квести, Картки, Погода), `story-quest.css`; `src/ui/scene.css` — CSS сцени | спека §2, §4; DECISIONS «Продукт…»; «готово» — `scene.ready`, не готовність каталогу | `scripts/probe-story-product.mjs`, `probe-story-states`, `probe-story-quests` |
 | Персонаж | `src/walker/`: `groundWalk.js` (`walkOnGround`, `clearOfWater`, `WALK`), `walker.js` (`createWalker`, `PACE` 4.2 / 12 м/с; з берега у воду — `WADE_IN`; палуби: `ride`, `board`, `direction`, `DECK_JUMP` 4 м, `JUMP_CONE` 45°; дошка: `takeOff` («На дошку» — на воду), `fly`, `land`, `landing`, `boardPhase`, `state.flight` ≠ null весь час на дошці), `flight.js` (`FLIGHT`: × = 8 м/с, стеля 7×; фази `sit/plane/rise/air/fall`, `boardOn`, `boardState`, `stepFlight` з `water`/`calm`/`limit`, `landing` → `ground/deck/water`), вода `swim.js` (`SWIM`, `stepSwim`, `eyeLevel`; у `walker.js` — `state.swim`, `jumpIn`, `dive`, `rise`, `under`), `deck.js` (`deckClear`, `nearestOnDeck`, `deckAtHand` — і з води, `liftAtHand`), `keyboard.js`, вхід Tilecraft `tilecraftWalker.js`, хост `index.js` (`createWalkerHost`, режими `off/boarding/eyes/standing`, `setStick`, `decks`, `pull`, `board` — кайтборд `kiteboard.js`: `createKiteboard`, `KITEBOARD`); у `main.js` — `walk()` (V), `startWalk()` (`?walk`), `flyAction`/`flyHint` (Пробіл: зліт, посадка, у воду, пірнути / випливти), `kiteFromWater` (K у воді), `walkerWater` (слот 1 `WaterQuery`), `calm` = `prefers-reduced-motion`, `app.walker`, `app.ground` | спека §4.1, §4.2 v1.6; DECISIONS «Дошка на воді й гірки…»; DECISIONS «Плавання й пірнання»; ноги на `TerrainContact`; тіло ≥ 0.255 м від лінії броду −0.5 м; на палубі — у її (u, v) | `tests/walker.test.js`, `raft.test.js`, `flight.test.js`, `swim.test.js`, `kiteboard.test.js`, `probe-story-q2a`, `-q4b`, `-q5b`, `-q8`, `-q9` |
 | Камера «очима» й «поза тілом» | `CameraRig.ride(eye, { approach, onArrive, onEnd })`, `boarding`, `dismount()`, lock `eyes`; `steer(forward, strafe)` — стік поза тілом; старт `startWalk`: `flyTo(island)` → 1.2 с → спуск 4 с | OWNER-3; DECISIONS «Персонаж: камери й телефон»; спуск — smootherstep + slerp, підлога до останніх 30 % | `tests/walker.test.js`, `probe-story-q2b.mjs` |
 | Стік і кнопки телефона | `src/walker/stick.js` (`createWalkerStick`, `stickVector`, `STICK`, `LABELS`, `setLabels` — мова з `scene.locale`; опція `action { hint, run }` — «Взяти»/«Покласти»/«Кайт»/«Відпустити кайт»; `flight` — «На дошку»/«Сісти»/«У воду»/«Пірнути»/«Випливти»; `menu` — кнопка «Малюнок» і панель `.walker-menu`: слоти (`MENU.slots` 3, ескізи `thumb`), дії `put`/`lift`, долі; у `main.js` — `menuSlots`, `menuActions`, `runMenu`; кожна кнопка — `say(button, name, text)` з іконкою суб'єкта з `icons.js` (`ICONS`, `SUBJECTS`, `NO_SUBJECT`, `iconOf`)), CSS `#walkerControls` у `src/ui/scene.css`; монтує `walkerReady()` у `main.js` на `mobile` / `?stick` | UI-вхід, як `moodPad`; хост DOM не знає; спека §4.2a — кнопка без суб'єкта ловиться тестом | `tests/walker.test.js` («stickVector», «subject icons»), `probe-story-q10`, `probe-story-q9` (крок 5), `probe-story-q5` (крок 7), `probe-story-q2b` (крок 3), `probe-story-q3` (кнопка), `probe-story-q4b` (крок 7) |

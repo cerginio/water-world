@@ -3,6 +3,7 @@
 // (the mood map's nine anchors and the time of day, through mood.set).
 import { t } from './zones.js';
 import es from './i18n/es/storyZones.js';
+import weatherEs from './i18n/es/weatherNames.js';
 
 const TEXT = {
   uk: { loading: 'Читаємо каталог…', failed: 'Каталог недоступний', fallback: 'Каталог R2 недоступний — локальні історії для розробки:',
@@ -12,18 +13,34 @@ const TEXT = {
 };
 const textByLocale = { ...TEXT, es };
 
+const WEATHER_NAMES = {
+  uk: {
+    calm: 'Штиль', 'warm-sun': 'Тепле сонце', breeze: 'Бриз', 'quiet-cloudy': 'Тиха хмарність',
+    'sun-through-clouds': 'Сонце крізь хмари', 'torn-clouds': 'Рвані хмари', fog: 'Туман',
+    overcast: 'Похмуро', storm: 'Шторм',
+  },
+  en: {
+    calm: 'Calm', 'warm-sun': 'Warm sun', breeze: 'Breeze', 'quiet-cloudy': 'Quiet cloudy',
+    'sun-through-clouds': 'Sun through clouds', 'torn-clouds': 'Torn clouds', fog: 'Fog',
+    overcast: 'Overcast', storm: 'Storm',
+  },
+};
+
 /** The mood map's anchors (MOOD-WEATHER, src/environment/mood.js MOOD_MAP_V1): valence, arousal. */
 export const WEATHER = Object.freeze([
-  { id: 'calm', v: 1, a: -1, title: { uk: 'Штиль', en: 'Calm' } },
-  { id: 'warm-sun', v: 1, a: 0, title: { uk: 'Тепле сонце', en: 'Warm sun' } },
-  { id: 'breeze', v: 1, a: 1, title: { uk: 'Бриз', en: 'Breeze' } },
-  { id: 'quiet-cloudy', v: 0, a: -1, title: { uk: 'Тиха хмарність', en: 'Quiet cloudy' } },
-  { id: 'sun-through-clouds', v: 0, a: 0, title: { uk: 'Сонце крізь хмари', en: 'Sun through clouds' } },
-  { id: 'torn-clouds', v: 0, a: 1, title: { uk: 'Рвані хмари', en: 'Torn clouds' } },
-  { id: 'fog', v: -1, a: -1, title: { uk: 'Туман', en: 'Fog' } },
-  { id: 'overcast', v: -1, a: 0, title: { uk: 'Похмуро', en: 'Overcast' } },
-  { id: 'storm', v: -1, a: 1, title: { uk: 'Шторм', en: 'Storm' } },
-]);
+  { id: 'calm', v: 1, a: -1 },
+  { id: 'warm-sun', v: 1, a: 0 },
+  { id: 'breeze', v: 1, a: 1 },
+  { id: 'quiet-cloudy', v: 0, a: -1 },
+  { id: 'sun-through-clouds', v: 0, a: 0 },
+  { id: 'torn-clouds', v: 0, a: 1 },
+  { id: 'fog', v: -1, a: -1 },
+  { id: 'overcast', v: -1, a: 0 },
+  { id: 'storm', v: -1, a: 1 },
+].map((weather) => ({
+  ...weather,
+  title: { uk: WEATHER_NAMES.uk[weather.id], en: WEATHER_NAMES.en[weather.id], es: weatherEs[weather.id] },
+})));
 export const weatherOf = (id) => WEATHER.find((w) => w.id === id) ?? null;
 
 /** A story's line under its title: the author and the frames, as there are. */

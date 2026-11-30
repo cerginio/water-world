@@ -5,10 +5,11 @@ import { LOCALES, pickLocale } from './zones.js';
 import es from './i18n/es/shell.js';
 
 const TEXT = {
-  uk: { open: 'Відкрити панель', close: 'Закрити панель', layout: 'Панель', slide: 'Ковзна', overlay: 'Накладна', language: 'Мова' },
-  en: { open: 'Open the panel', close: 'Close the panel', layout: 'Panel', slide: 'Sliding', overlay: 'Overlay', language: 'Language' },
+  uk: { open: 'Відкрити панель', close: 'Закрити панель', layout: 'Панель', slide: 'Ковзна', overlay: 'Накладна', language: 'Мова', scene: 'Сцена — {name}' },
+  en: { open: 'Open the panel', close: 'Close the panel', layout: 'Panel', slide: 'Sliding', overlay: 'Overlay', language: 'Language', scene: 'Scene — {name}' },
 };
 const textByLocale = { ...TEXT, es };
+const LOCALE_NAMES = { uk: 'Українська', en: 'English', es: 'Español' };
 const NARROW = '(max-width: 760px)';
 
 const el = (tag, props = {}, ...children) => {
@@ -65,6 +66,7 @@ export function mountShell({ key, title, onLocale }) {
   function words() {
     const w = textByLocale[locale];
     document.documentElement.lang = locale;
+    iframe.title = w.scene.replace('{name}', () => title);
     openBtn.setAttribute('aria-label', w.open);
     closeBtn.setAttribute('aria-label', w.close);
     dismiss.setAttribute('aria-label', w.close);
@@ -72,7 +74,7 @@ export function mountShell({ key, title, onLocale }) {
     localeLabel.textContent = w.language;
     layoutSel.replaceChildren(el('option', { value: 'slide', textContent: w.slide }), el('option', { value: 'overlay', textContent: w.overlay }));
     layoutSel.value = document.body.dataset.layout ?? 'slide';
-    localeSel.replaceChildren(...LOCALES.map((l) => el('option', { value: l, textContent: l === 'uk' ? 'Українська' : 'English' })));
+    localeSel.replaceChildren(...LOCALES.map((l) => el('option', { value: l, lang: l, textContent: LOCALE_NAMES[l] })));
     localeSel.value = locale;
   }
 

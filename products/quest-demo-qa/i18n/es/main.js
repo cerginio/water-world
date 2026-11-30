@@ -12,4 +12,5 @@ export default {
   rate: (n) => `${n ?? '–'} fps`,
   story: (id) => `Historia: ${id}`,
   bad: 'Se encontraron errores en states.json:',
+  page: 'estados de la escena',
 };

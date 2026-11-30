@@ -1,11 +1,11 @@
 {
   "zones": [
-    { "id": "story", "title": { "uk": "Історія", "en": "Story" }, "open": false },
-    { "id": "states", "title": { "uk": "Стани", "en": "States" } },
-    { "id": "pack", "title": { "uk": "Рюкзак", "en": "Backpack" }, "open": false },
-    { "id": "weather", "title": { "uk": "Погода", "en": "Weather" }, "open": false },
-    { "id": "quests", "title": { "uk": "Квести", "en": "Quests" }, "open": false },
-    { "id": "cards", "title": { "uk": "Картки", "en": "Cards" }, "open": false },
-    { "id": "tech", "title": { "uk": "Тех", "en": "Tech" }, "open": false }
+    { "id": "story", "title": { "uk": "Історія", "en": "Story", "es": "Historia" }, "open": false },
+    { "id": "states", "title": { "uk": "Стани", "en": "States", "es": "Estados" } },
+    { "id": "pack", "title": { "uk": "Рюкзак", "en": "Backpack", "es": "Mochila" }, "open": false },
+    { "id": "weather", "title": { "uk": "Погода", "en": "Weather", "es": "Tiempo" }, "open": false },
+    { "id": "quests", "title": { "uk": "Квести", "en": "Quests", "es": "Misiones" }, "open": false },
+    { "id": "cards", "title": { "uk": "Картки", "en": "Cards", "es": "Tarjetas" }, "open": false },
+    { "id": "tech", "title": { "uk": "Тех", "en": "Tech", "es": "Panel técnico" }, "open": false }
   ]
 }

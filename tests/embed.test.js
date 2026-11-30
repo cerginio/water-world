@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CHANNEL, createEmbedServer, EmbedError, until, VERSION } from '../src/embed/protocol.js';
 import { ANCHOR, resolveAnchor, shallowPoint } from '../src/embed/anchors.js';
 import { createCommands } from '../src/embed/commands.js';
+import { sceneLocaleOf } from '../src/embed/locale.js';
 import { acceptsParent, parentOrigin } from '../shared/embed-origin.js';
 
 describe('embed parent boundary', () => {
@@ -173,12 +174,20 @@ describe('embed commands', () => {
     await expect(c['scene.tech']({})).resolves.toEqual({ controls: true, fps: true, rate: 60 });
   });
 
-  it('scene.locale: uk or en to the scene, anything else refused untouched', async () => {
+  it('scene.locale: supported languages reach the scene, anything else is refused untouched', async () => {
     const seen = [];
     const c = createCommands(world({ setLocale: (l) => { seen.push(l); return l; } }));
-    await expect(c['scene.locale']({ locale: 'en' })).resolves.toEqual({ locale: 'en' });
+    for (const locale of ['en', 'uk', 'es']) await expect(c['scene.locale']({ locale })).resolves.toEqual({ locale });
     await expect(c['scene.locale']({ locale: 'de' })).rejects.toMatchObject({ reason: 'bad-args' });
-    expect(seen).toEqual(['en']);
+    expect(seen).toEqual(['en', 'uk', 'es']);
+  });
+
+  it('scene language: URL before browser, and English as the fallback', () => {
+    expect(sceneLocaleOf('es', 'en-US')).toBe('es');
+    expect(sceneLocaleOf('en', 'es-MX')).toBe('en');
+    expect(sceneLocaleOf(null, 'es-MX')).toBe('es');
+    expect(sceneLocaleOf(null, 'uk-UA')).toBe('uk');
+    expect(sceneLocaleOf('de', 'est')).toBe('en');
   });
 
   it('the backpack: stow with empty hands and unpack of one not packed are refused', async () => {

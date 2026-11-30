@@ -1,4 +1,5 @@
 import { LABELS } from './stick.js';
+import es from './i18n/es/desktopHints.js';
 
 const TEXT = {
   uk: { help: 'Керування', actions: 'Доступні дії', move: 'Рух', run: 'Біг', turn: 'Повернутися', look: 'Дивитися вгору / вниз',
@@ -6,6 +7,7 @@ const TEXT = {
   en: { help: 'Controls', actions: 'Available actions', move: 'Move', run: 'Run', turn: 'Turn', look: 'Look up / down',
     drag: 'Mouse drag', mouseLook: 'Look around', space: 'Space', kite: 'Raise the kite', pack: 'Stow in the backpack', unpack: 'Take out of the backpack' },
 };
+const textByLocale = { ...TEXT, es };
 
 /** @typedef {{ code: string, name: string }} Shortcut */
 
@@ -36,12 +38,12 @@ export function createDesktopHints({ mode, actions, locale, toggleCode }) {
   document.body.append(root);
 
   let currentMode = '', currentActions = '';
-  const keyName = (code) => code === 'Space' ? TEXT[locale].space : code.replace(/^Key/, '');
+  const keyName = (code) => code === 'Space' ? textByLocale[locale].space : code.replace(/^Key/, '');
   function update() {
     const state = mode();
     root.hidden = state !== 'eyes' && state !== 'standing';
     if (root.hidden) return;
-    const words = TEXT[locale];
+    const words = textByLocale[locale];
     const labels = LABELS[locale];
     if (state !== currentMode) {
       currentMode = state;
@@ -58,7 +60,7 @@ export function createDesktopHints({ mode, actions, locale, toggleCode }) {
 
   function setLocale(next) {
     locale = next;
-    const words = TEXT[locale];
+    const words = textByLocale[locale];
     root.setAttribute('aria-label', words.help);
     contextual.setAttribute('aria-label', words.actions);
     title.textContent = words.help;

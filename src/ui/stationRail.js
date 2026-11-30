@@ -57,14 +57,11 @@ export function onStation(camera, target, pose) {
 export function createStationRail({ rig, poseOf, frames, isActive,
   reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches,
   language = railLanguage([...navigator.languages, navigator.language]) }) {
-  const lang = labelsByLocale[language] ? language : 'en';
-  const text = labelsByLocale[lang];
+  let text = labelsByLocale.en;
   const state = { arrived: null, flying: null, from: null, progress: 0, fading: null, seq: 0, focus: null, request: 0 };
 
   const rail = document.createElement('nav');
   rail.id = 'stationRail';
-  rail.lang = lang;   // a screen reader reads «Острів» in Ukrainian on an English page
-  rail.setAttribute('aria-label', text.rail);
   const track = document.createElement('div');
   track.className = 'track';
   const bead = document.createElement('span');
@@ -79,7 +76,6 @@ export function createStationRail({ rig, poseOf, frames, isActive,
     button.className = 'station';
     button.dataset.station = id;
     button.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="label"></span>';
-    button.querySelector('.label').textContent = text[id];
     button.setAttribute('aria-keyshortcuts', id === 'frame' ? '4 ArrowLeft ArrowRight' : String(i + 1));
     button.addEventListener('click', () => { if (!swiped) go(id); swiped = false; });
     rail.append(button);
@@ -235,9 +231,18 @@ export function createStationRail({ rig, poseOf, frames, isActive,
     e.preventDefault();
   });
 
-  render();
+  function setLocale(locale) {
+    const lang = Object.hasOwn(labelsByLocale, locale) ? locale : 'en';
+    text = labelsByLocale[lang];
+    rail.lang = lang;
+    rail.setAttribute('aria-label', text.rail);
+    render();
+  }
+
+  setLocale(language);
   return {
     go,
+    setLocale,
     nextFrame: () => stepTo(1),
     prevFrame: () => stepTo(-1),
     /** Index of the frame in focus (0-based), null before the first visit. */

@@ -13,6 +13,8 @@ import { checkCards, mismatches, planOf, readPath, runCard } from '../products/q
 import { CHANNEL as SCENE_CHANNEL } from '../src/embed/protocol.js';
 import { createCommands } from '../src/embed/commands.js';
 import { MOOD_MAP_V1 } from '../src/environment/mood.js';
+import moodEs from '../src/environment/ui/i18n/es/moodPad.js';
+import questData from '../products/shared/quests.json';
 import states from '../products/quest-demo-qa/states.json';
 import standMap from '../products/quest-demo-qa/ui-map.json';
 import productMap from '../products/story-quest/ui-map.json';
@@ -193,13 +195,34 @@ describe('panel zones', () => {
     expect(t('plain', 'uk')).toBe('plain');
   });
 
-  it('accepts Spanish preferences only when Spanish is available', () => {
-    const available = ['uk', 'en', 'es'];
-    expect(pickLocale(['es-MX'], 'es')).toBe('en');
-    expect(pickLocale(['uk-UA'], 'es', available)).toBe('es');
-    expect(pickLocale(['ES-MX', 'uk-UA'], null, available)).toBe('es');
-    expect(pickLocale(['uk-UA', 'es'], null, available)).toBe('uk');
-    expect(pickLocale(['est'], null, available)).toBe('en');
+  it('accepts Spanish browser and stored preferences in both products', () => {
+    expect(pickLocale(['es-MX'], 'en')).toBe('en');
+    expect(pickLocale(['uk-UA'], 'es')).toBe('es');
+    expect(pickLocale(['ES-MX', 'uk-UA'])).toBe('es');
+    expect(pickLocale(['uk-UA', 'es'])).toBe('uk');
+    expect(pickLocale(['est'])).toBe('en');
+  });
+
+  it('provides Spanish for every localized map, quest and state record', () => {
+    const placeholders = (text) => [...text.matchAll(/\{\w+\}/g)].map(([key]) => key).sort();
+    function match(source, translation) {
+      expect(typeof translation).toBe('string');
+      expect(translation.trim()).not.toBe('');
+      expect(placeholders(translation)).toEqual(placeholders(source));
+    }
+    function check(value) {
+      if (!value || typeof value !== 'object') return;
+      if (!Object.hasOwn(value, 'en')) {
+        Object.values(value).forEach(check);
+        return;
+      }
+      if (typeof value.en === 'string') match(value.en, value.es);
+      else {
+        expect(Object.keys(value.es).sort()).toEqual(['many', 'one', 'other']);
+        for (const [form, text] of Object.entries(value.es)) match(value.en[form] ?? value.en.other, text);
+      }
+    }
+    [productMap, standMap, questData, states].forEach(check);
   });
 
   it('stories by folder, in the catalog\'s order', () => {
@@ -232,7 +255,10 @@ describe('panel zones', () => {
 
   it('the weather buttons are the mood map\'s nine anchors at their (v, a)', () => {
     const grid = MOOD_MAP_V1.grid;   // rows a = −1, 0, 1; columns v = −1, 0, 1
-    for (const w of WEATHER) expect(grid[w.a + 1][w.v + 1].name).toBe(w.id);
+    for (const w of WEATHER) {
+      expect(grid[w.a + 1][w.v + 1].name).toBe(w.id);
+      expect(w.title.es).toBe(moodEs.names[w.id]);
+    }
     expect(WEATHER).toHaveLength(9);
   });
 });

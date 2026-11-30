@@ -4,42 +4,48 @@
       "id": "island",
       "title": {
         "uk": "Острів",
-        "en": "Island"
+        "en": "Island",
+        "es": "Isla"
       }
     },
     {
       "id": "minis",
       "title": {
         "uk": "Мініатюри",
-        "en": "Miniatures"
+        "en": "Miniatures",
+        "es": "Miniaturas"
       }
     },
     {
       "id": "raft",
       "title": {
         "uk": "Пліт і кайт",
-        "en": "Raft and kite"
+        "en": "Raft and kite",
+        "es": "Balsa y cometa"
       }
     },
     {
       "id": "flight",
       "title": {
         "uk": "Політ",
-        "en": "Flight"
+        "en": "Flight",
+        "es": "Vuelo"
       }
     },
     {
       "id": "fates",
       "title": {
         "uk": "Долі",
-        "en": "Fates"
+        "en": "Fates",
+        "es": "Destinos"
       }
     },
     {
       "id": "water",
       "title": {
         "uk": "Вода",
-        "en": "Water"
+        "en": "Water",
+        "es": "Agua"
       }
     }
   ],
@@ -49,7 +55,8 @@
       "group": "island",
       "title": {
         "uk": "На пляжі «очима»",
-        "en": "On the beach, in the eyes"
+        "en": "On the beach, in the eyes",
+        "es": "En la playa, en primera persona"
       },
       "covers": [
         "QA-Q2a-1",
@@ -84,7 +91,8 @@
       "group": "island",
       "title": {
         "uk": "«Поза тілом» на пляжі",
-        "en": "Out of the body on the beach"
+        "en": "Out of the body on the beach",
+        "es": "Fuera del cuerpo en la playa"
       },
       "covers": [
         "QA-Q2a-6",
@@ -119,7 +127,8 @@
       "group": "minis",
       "title": {
         "uk": "Мініатюра в руках",
-        "en": "A miniature in the hands"
+        "en": "A miniature in the hands",
+        "es": "Una miniatura en las manos"
       },
       "covers": [
         "QA-Q3-3",
@@ -149,7 +158,8 @@
       "group": "minis",
       "title": {
         "uk": "Мініатюра у воді — кадр на воді",
-        "en": "The miniature in the water — a frame afloat"
+        "en": "The miniature in the water — a frame afloat",
+        "es": "La miniatura en el agua: un cuadro a flote"
       },
       "covers": [
         "QA-Q3-5",
@@ -186,7 +196,8 @@
       "group": "raft",
       "title": {
         "uk": "На плоті без кайта",
-        "en": "On the raft, no kite"
+        "en": "On the raft, no kite",
+        "es": "En la balsa sin cometa"
       },
       "covers": [
         "QA-Q4-1",
@@ -223,7 +234,8 @@
       "group": "raft",
       "title": {
         "uk": "Пліт під кайтом біля берега",
-        "en": "Raft under the kite by the shore"
+        "en": "Raft under the kite by the shore",
+        "es": "Balsa con cometa junto a la orilla"
       },
       "covers": [
         "QA-Q4-3",
@@ -270,7 +282,8 @@
       "group": "raft",
       "title": {
         "uk": "Пліт під кайтом у відкритому морі",
-        "en": "Raft under the kite, open sea"
+        "en": "Raft under the kite, open sea",
+        "es": "Balsa con cometa en mar abierto"
       },
       "covers": [
         "QA-Q4-4",
@@ -322,7 +335,8 @@
       "group": "flight",
       "title": {
         "uk": "На дошці над глибиною",
-        "en": "On the board over deep water"
+        "en": "On the board over deep water",
+        "es": "Sobre la tabla en aguas profundas"
       },
       "covers": [
         "QA-Q4b-2",
@@ -383,7 +397,8 @@
       "group": "flight",
       "title": {
         "uk": "На дошці до острова",
-        "en": "On the board, heading for the island"
+        "en": "On the board, heading for the island",
+        "es": "Sobre la tabla rumbo a la isla"
       },
       "covers": [
         "QA-Q4b-5",
@@ -433,7 +448,8 @@
       "group": "fates",
       "title": {
         "uk": "Кадр втоплено",
-        "en": "The frame sunk"
+        "en": "The frame sunk",
+        "es": "Cuadro hundido"
       },
       "covers": [
         "QA-Q5-1",
@@ -493,7 +509,8 @@
       "group": "fates",
       "title": {
         "uk": "Кадр відпущено",
-        "en": "The frame let go"
+        "en": "The frame let go",
+        "es": "Cuadro soltado"
       },
       "covers": [
         "QA-Q5-3",
@@ -551,7 +568,8 @@
       "group": "fates",
       "title": {
         "uk": "Кадр розпався",
-        "en": "The frame come apart"
+        "en": "The frame come apart",
+        "es": "Cuadro deshecho"
       },
       "covers": [
         "QA-Q5-4"
@@ -608,7 +626,8 @@
       "group": "water",
       "title": {
         "uk": "У воді на поверхні",
-        "en": "In the water, at the surface"
+        "en": "In the water, at the surface",
+        "es": "En la superficie del agua"
       },
       "covers": [
         "QA-Q5b-2",
@@ -655,7 +674,8 @@
       "group": "water",
       "title": {
         "uk": "Під водою біля втопленого кадру",
-        "en": "Under the water by a sunk frame"
+        "en": "Under the water by a sunk frame",
+        "es": "Bajo el agua junto a un cuadro hundido"
       },
       "covers": [
         "QA-Q5b-4",

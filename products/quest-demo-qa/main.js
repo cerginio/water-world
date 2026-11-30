@@ -19,20 +19,24 @@ import es from './i18n/es/main.js';
 const TEXT = {
   uk: { run: 'Зібрати', load: 'чиста сцена й історія', expect: 'очікування (state.read)', covers: 'скорочує',
     wait: 'чекає', running: 'виконується', done: 'виконано', failed: 'відмова', controls: 'Панель Controls', fps: 'Панель FPS',
-    rate: (n) => `${n ?? '–'} fps`, story: (id) => `Історія: ${id}`, bad: 'states.json має помилки:' },
+    rate: (n) => `${n ?? '–'} fps`, story: (id) => `Історія: ${id}`, bad: 'states.json має помилки:', page: 'стани сцени' },
   en: { run: 'Build', load: 'a clean scene and the story', expect: 'expectation (state.read)', covers: 'shortens',
     wait: 'waiting', running: 'running', done: 'done', failed: 'refused', controls: 'Controls panel', fps: 'FPS panel',
-    rate: (n) => `${n ?? '–'} fps`, story: (id) => `Story: ${id}`, bad: 'states.json has problems:' },
+    rate: (n) => `${n ?? '–'} fps`, story: (id) => `Story: ${id}`, bad: 'states.json has problems:', page: 'scene states' },
 };
 const textByLocale = { ...TEXT, es };
 const DEFAULT_FLAGS = ['walk', 'minis'];
+const TITLE = 'quest-demo-qa';
 
 const params = new URLSearchParams(location.search);
 let story = params.get('story');            // the stand's story; a card's own when none is chosen
 let active = null;                          // { card, plan, ok }
 let runId = 0;
 
-const shell = mountShell({ key: 'quest-demo-qa', title: 'quest-demo-qa', onLocale: () => draw() });
+const shell = mountShell({ key: TITLE, title: TITLE, onLocale: (locale) => {
+  draw();
+  host.call('scene.locale', { locale }, { timeout: 5000 });
+} });
 const host = createSceneHost({ iframe: shell.iframe });
 // the same quest layer as the product, its own database: a card's facts show up as the product's would
 const quests = createQuestLayer({ host, store: openQuestStore('quest-demo-qa'), data: questData, locale: () => shell.locale });
@@ -57,7 +61,7 @@ function openStory(id) {
   runId++;
   document.body.dataset.cardState = '';
   syncUrl();
-  host.load({ story, flags: DEFAULT_FLAGS });
+  host.load({ story, flags: DEFAULT_FLAGS, lang: shell.locale });
   draw();
 }
 
@@ -68,7 +72,7 @@ async function run(card) {
   document.body.dataset.cardState = 'running';
   syncUrl();
   shell.yieldToScene();
-  const result = await runCard(card, { load: (p) => host.load(p), call: (c, a, o) => host.call(c, a, o) }, {
+  const result = await runCard(card, { load: (p) => host.load({ ...p, lang: shell.locale }), call: (c, a, o) => host.call(c, a, o) }, {
     story,
     onChange: (plan) => { if (mine === runId) { active.plan = plan; drawSteps(); } },
   });
@@ -155,7 +159,10 @@ const zoneRender = {
   cards: quests.cards,
   tech: techZone,
 };
-function draw() { renderZones(shell.zones, uiMap, { locale: shell.locale, render: zoneRender }); }
+function draw() {
+  document.title = `${TITLE} — ${textByLocale[shell.locale].page}`;
+  renderZones(shell.zones, uiMap, { locale: shell.locale, render: zoneRender });
+}
 
 // the stand's own debugging handle for probe-story-states (the stand reads nothing of the scene's)
 Object.assign(window, { questDemo: { host, quests, cards: data.cards, run: (id) => run(data.cards.find((c) => c.id === id)) } });
@@ -163,5 +170,5 @@ Object.assign(window, { questDemo: { host, quests, cards: data.cards, run: (id) 
 // the scene first: the zones ask it (the catalog) as they are drawn
 const first = data.cards.find((c) => c.id === params.get('card'));
 if (first) run(first);
-else host.load({ story: story ?? data.cards[0].story, flags: DEFAULT_FLAGS });
+else host.load({ story: story ?? data.cards[0].story, flags: DEFAULT_FLAGS, lang: shell.locale });
 draw();
