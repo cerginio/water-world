@@ -107,7 +107,7 @@ function set(v = state.v, a = state.a, t = state.t) {
   Object.assign(state, { v, a, t });
   const { sky } = sampleMood(MOOD_MAP_V1, v, a);
   const { elevation, azimuth } = sunAt(SUN_PATH_V1, t);
-  env.set({ ...sky, elevation, azimuth, cloudSpeed: 0 });
+  env.set({ ...sky, elevation, azimuth });
   env.update(0);
   showState();
 }

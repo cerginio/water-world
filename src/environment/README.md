@@ -51,6 +51,9 @@ const env = createEnvironment(renderer, {
   повертає `{ sunChanged, cubeChanged, moving, faces, pmrem, drift }`. У русі
   куб перепікається по грані за кадр, IBL — після кожних шести граней; після
   `set()` усе в одному `update`.
+- **Дрейф хмар — лише з тлом `'sky'`.** З `'gradient'` хмари стоять при
+  будь-якому `cloudSpeed`, куб перепікається лише на зміну стану, у спокої
+  `env.active === false`; `cloudCoverage` далі сіріє градієнт і світло.
 - **Подія** `env.on('sun-changed', fn)` → функція відписки.
 - **Втрата контексту:** на `webglcontextrestored` — `env.restoreContext()`
   (наступний `update` перепікає все). Кликати не з мікрозадачі обробника
@@ -62,7 +65,7 @@ const env = createEnvironment(renderer, {
 ```js
 scene.add(env.background);                 // тло робить свою експозицію й AgX
 scene.environment = null;                  // або env.envMap — див. «Обмеження»
-env.set({ ...sampleMood(MOOD_MAP_V1, v, a).sky, ...sunAt(SUN_PATH_V1, t), cloudSpeed: 0 });
+env.set({ ...sampleMood(MOOD_MAP_V1, v, a).sky, ...sunAt(SUN_PATH_V1, t) });
 
 env.on('sun-changed', () => {
   const l = env.ldrLights();               // пишеться на місці; дорівнює світлу three у ясний полудень
@@ -94,9 +97,6 @@ const pad = createMoodPad({ get: () => ({ t, v, a, custom: false }), input: (s, 
 
 ## Обмеження версії 1.0
 
-- **Дрейф хмар перепікає куб** (6 граней кожні ~1/3 с при `cloudSpeed` 1)
-  навіть з тлом `'gradient'`, де хмар не видно. Хост без потреби в
-  русі хмар ставить `cloudSpeed: 0` — тоді куб перепікається лише на зміну стану.
 - **IBL у LDR калібровано лише на полудні** (`LDR_IBL_K`): у тумані на заході
   білий з IBL 0.32 — нижче підлоги 0.55. Хост без IBL (`scene.environment =
   null`) підлоги дотримується під усіма якорями.

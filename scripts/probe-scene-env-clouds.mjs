@@ -10,6 +10,8 @@
 //   - no clouds (cloudCoverage 0): the sky zone of two frames 1 s apart is the same (≤ GRAIN),
 //     env.active is false and update() is not called;
 //   - clouds that do not move (cloudSpeed 0): the same.
+// E5a: env-demo.html with the 'gradient' background does not drift at cloudSpeed 1 (no ticks of
+// work, no faces, the deck still); ?bg=sky drifts as in 1.0.
 // PROBE_BASE=<url> (default the local stand).
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -113,6 +115,48 @@ try {
     assert.equal(s.ticks, 0, `${label}: update() is not called`);
     assert.equal(s.active, false, `${label}: env.active false`);
   }
+  // E5a (spec §5.7 p.1, §7 p.7): the 'gradient' background does not drift. env-demo.html (LDR, its
+  // own render loop ticks update() only while env.active), clouds 0.38 at cloudSpeed 1, 10 s at rest:
+  // env.active stays false, no face is baked, the deck does not move. The same page with ?bg=sky
+  // drifts as in 1.0 (active, faces baked, the deck moved).
+  for (const bg of ['gradient', 'sky']) {
+    const demo = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    demo.on('pageerror', (e) => errors.push(`env-demo ${bg}: ${e.message}`));
+    await demo.goto(new URL(bg === 'sky' ? 'env-demo.html?bg=sky' : 'env-demo.html', BASE).href);
+    await demo.waitForFunction(() => window.envDemo?.ready, {}, { timeout: 120000 });
+    await demo.evaluate(() => {
+      const env = envDemo.env, update = env.update;
+      window.__faces = 0; window.__ticks = 0; window.__activeSeen = false;
+      env.update = (dt) => { const u = update(dt); window.__faces += u.faces; window.__ticks++; return u; };
+      env.set({ cloudCoverage: 0.38, cloudSpeed: 1 });
+    });
+    await demo.waitForFunction(() => !envDemo.env.dirty, {}, { timeout: 30000 });
+    await demo.waitForTimeout(500);   // a drift run started by the set() bake finishes (≤ 6 frames)
+    const s0 = await demo.evaluate(() => {
+      window.__faces = 0; window.__ticks = 0;
+      window.__watch = setInterval(() => { if (envDemo.env.active) window.__activeSeen = true; }, 50);
+      return { x: envDemo.env.clouds.offset.x, y: envDemo.env.clouds.offset.y };
+    });
+    await demo.waitForTimeout(10000);
+    const s = await demo.evaluate(() => {
+      clearInterval(window.__watch);
+      const o = envDemo.env.clouds.offset;
+      return { faces: window.__faces, ticks: window.__ticks, activeSeen: window.__activeSeen, active: envDemo.env.active, x: o.x, y: o.y };
+    });
+    const deck = Math.hypot(s.x - s0.x, s.y - s0.y);
+    report.push(`env-demo ${bg}, cloudSpeed 1, 10 s: ${s.ticks} ticks, ${s.faces} faces, active seen ${s.activeSeen}, deck moved ${deck.toExponential(2)}`);
+    if (bg === 'gradient') {
+      assert.equal(s.activeSeen, false, 'gradient: env.active stays false at rest');
+      assert.equal(s.faces, 0, 'gradient: no face re-baked for the drift');
+      assert.equal(deck, 0, 'gradient: the deck stands still');
+    } else {
+      assert.ok(s.active || s.activeSeen, 'sky: env.active while the clouds drift');
+      assert.ok(s.faces >= 6, `sky: drift runs bake faces: ${s.faces}`);
+      assert.ok(deck > 0, 'sky: the deck drifts');
+    }
+    await demo.close();
+  }
+
   assert.deepEqual(errors, [], 'no page errors');
   console.log(report.join('\n'));
   console.log(`probe-scene-env-clouds PASS ${((performance.now() - t0) / 1000).toFixed(1)} s`);

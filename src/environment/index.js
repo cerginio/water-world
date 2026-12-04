@@ -30,6 +30,8 @@ export { flowDay, MOOD_MAP_V1, MOOD_TAU, moodTau, QUIET, REDUCED_MOTION, SUN_PAT
 // are CLOUD_STEP away it re-bakes its six faces one a frame from the newest offset (a drift run),
 // the IBL only once they are CLOUD_IBL_STEP away. A drift run is not a sky change: env.dirty stays
 // false (the mood is at rest while its clouds move); env.active tells the host to keep ticking.
+// Only the 'sky' background drifts (spec §5.7 p.1): 'gradient' shows no deck, so its clouds stand
+// still at any cloudSpeed and the cube never re-bakes for them — env.active is false at rest.
 //
 // Output (spec §5.4, E3): 'hdr' — radiance for Ultra-Water's HDR target and PostFX; 'ldr' — for a
 // host on an sRGB canvas with NoToneMapping (three): the background does its own exposure and AgX,
@@ -118,7 +120,7 @@ export function createEnvironment(renderer, { cubeSize = 1024, envSize = 64, par
   let facesLeft = 0;      // faces of the 1024² cube still older than the current state
   let nextFace = 0;
   let driftRun = false;   // the faces left are a drift run, not a sky change
-  const drifting = () => p.cloudCoverage > 0 && p.cloudSpeed > 0;
+  const drifting = () => background === 'sky' && p.cloudCoverage > 0 && p.cloudSpeed > 0;
 
   const env = {
     /** the current (smoothed) sky params, read-only for the host: write through setState()/set() */

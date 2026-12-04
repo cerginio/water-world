@@ -9,6 +9,76 @@
 треба підняти з `--host` (`npm run dev -- --host`) і відкрити
 `http://<IP цього ПК в локальній мережі>:5199/` — телефон і ПК в одній мережі.
 
+## E5a. Дрейф хмар лише для тла `'sky'`
+
+**Прийнято власником через `handoff:next` 2026-12-04.**
+
+Спека §5.7 п.1, §7 п.7, §8 п.11. З тлом `'gradient'` (LDR, three) хмари не
+рухаються при будь-якому `cloudSpeed`: куб на дрейф не перепікається, у спокої
+`env.active === false` — хост не тікає небо взагалі. `cloudCoverage` далі сіріє
+градієнт і світло. Тло `'sky'` (Ultra-Water) — без змін.
+
+Зміни: `drifting()` в [src/environment/index.js](../../src/environment/index.js)
+перевіряє `background === 'sky'`; демо [demo/envDemo.js](../../demo/envDemo.js)
+більше не ставить `cloudSpeed: 0`; README модуля — дрейф у контракті, пункт
+обмежень 1.0 про дрейф прибрано. Версія модуля лишається `1.0` — `1.1` ставить E5b.
+
+Guard зелений (BOUNDARY-2 13 файлів, OWNER-4 0, TEX-1 17, typecheck 0); focused
+`envState`, `envLdr`, `envPackage`, `mood`, `moodPad` 95/95; `npm test` 410/410.
+Проби (AMD Radeon 890M, стенд 5199):
+
+| проба | результат |
+|---|---|
+| `probe-scene-env-identity` (еталон знято на коді до E5a) | Δ 0/255, куб і сонце Δ 0 у п'яти шотах, 23.1 с |
+| `probe-scene-env-clouds` (нова гілка E5a) | `env-demo` `'gradient'`, `cloudSpeed` 1, 10 с: 0 тіків, 0 граней, `active` жодного разу, зсув хмар 0; `?bg=sky`: 601 тік, 174 грані, зсув 0.030; Golden hour — як в E2b; PASS 49.6 с |
+| мутація: `drifting()` без `background === 'sky'` | `probe-scene-env-clouds` FAIL `gradient: env.active stays false at rest` (600 тіків, 174 грані) |
+| `probe-scene-env-ldr` | PASS 1.3 с, ΔE76 полудня 0.00…1.88, як в E3 |
+
+### QA-E5a-1. Градієнт: хмари стоять, небо не тікає
+
+**qa:mode:** browser
+**qa:open:** `http://localhost:5199/env-demo.html?mood=-1,1&day=0.5`
+**qa:action:** у DevTools → Console: `envDemo.env.set({ cloudSpeed: 1 })`, почекати 10 с, потім
+`({ active: envDemo.env.active, off: envDemo.env.clouds.offset.toArray() })`.
+**qa:inspect:** вивід консолі.
+**qa:expected:** `{ active: false, off: [0, 0] }`; тло — рівний сірий градієнт без руху.
+Проба `probe-scene-env-clouds` це перевіряє.
+
+### QA-E5a-2. Повне небо в демо дрейфує, як у 1.0
+
+**qa:mode:** browser
+**qa:open:** `http://localhost:5199/env-demo.html?mood=-1,1&day=0.5&bg=sky`
+**qa:action:** у Console: `envDemo.env.set({ cloudSpeed: 1 })`, почекати 10 с, потім
+`({ active: envDemo.env.active, off: envDemo.env.clouds.offset.toArray() })`.
+**qa:inspect:** хмари на тлі + вивід консолі.
+**qa:expected:** хмари помітно пливуть; `active: true`, `off` ≈ `[0.024, 0.018]` (довжина ≈ 0.030
+за 10 с). Проба це перевіряє.
+
+### QA-E5a-3. Ultra-Water: хмари над морем пливуть, як до фази
+
+**qa:mode:** browser
+**qa:open:** `http://localhost:5199/?controls`
+**qa:action:** Controls → `view` → `Golden hour`; не торкатися 10 с.
+**qa:inspect:** небо над горизонтом і його відбиток у воді.
+**qa:expected:** хмари повільно пливуть, відбиток іде за ними без стрибка — як після E2b.
+Кадр `probe-scene-env-identity` — Δ 0 до еталона, рух — `probe-scene-env-clouds`.
+
+### QA-E5a-4. Покриття хмар далі сіріє градієнт
+
+**qa:mode:** browser
+**qa:open:** `http://localhost:5199/env-demo.html?mood=1,0&day=0.5`, потім
+`http://localhost:5199/env-demo.html?mood=-1,1&day=0.5`
+**qa:action:** нічого; порівняти дві сторінки.
+**qa:inspect:** тло вгорі кадру.
+**qa:expected:** ясний полудень (`mood=1,0`) — блакитний градієнт; шторм (`mood=-1,1`) — майже
+сірий; обидва нерухомі, як в E3.
+
+### Свідомо не зроблено в E5a
+
+- Віджет без `click`, тексти від хоста, правило guard і версія `1.1` — фаза E5b.
+- Хмари в кубі тла `'gradient'` стоять на зсуві 0 — їхній вигляд у кубі
+  (видно лише з IBL, а IBL у three вимкнено, §8 п.7) не змінювався.
+
 ## E4. Пакет для three
 
 **Прийнято власником через `handoff:next` 2026-11-24.** Копію в Tilecraft не

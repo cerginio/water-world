@@ -1,12 +1,13 @@
 # Handoff: scene-environment — заміри неба й переносний модуль оточення
 
-Стан на 2026-11-24. Гілка `master`. Фази з
-[SCENE-ENVIRONMENT-SPEC.md](../../SCENE-ENVIRONMENT-SPEC.md) (далі — «спека»).
-E0, E1, E2, E2b, E3, E4 закрито — усі фази спеки §6; код теми — `src/environment/` (модуль) і
+Стан на 2026-12-04. Гілка `master`, E5a закомічено. Фази з
+[SCENE-ENVIRONMENT-SPEC.md](../../SCENE-ENVIRONMENT-SPEC.md) v1.1 (далі — «спека»).
+E0, E1, E2, E2b, E3, E4, E5a закрито; відкрито E5b, E6 (спека §5.7, §6; E5 спеки
+розділено на E5a і E5b — рішення власника 2026-12-04). Код теми — `src/environment/` (модуль) і
 `src/environment-bindings/hostBinding.js`, `applySun` і `renderFrame` у `main.js`;
 LDR-демо — `env-demo.html` + `demo/envDemo.js`; пакування — `scripts/pack-environment.mjs`.
 
-> **Далі:** фаз у спеці не лишилось — рішення власника: `handoff:spec scene-environment` (відставання спеки, версія 1.1 без дрейфу хмар для градієнта) або фаза в Tilecraft за [чернеткою](TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md).
+> **Далі:** E5b — віджет 1.1: ввід без `click`, тексти від хоста, правило guard, печатка 1.1 (спека §5.7 п.2–5, §7 п.8–9).
 
 Локальний стенд: `http://localhost:5199/`; правило стенду — `AGENTS.md` →
 «Локальний стенд».
@@ -91,6 +92,64 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
      зараз у LDR куб перепікається й при дрейфі, демо ставить `cloudSpeed 0`).~~ — ЗАКРИТО
      2026-11-24: [QA.md](QA.md) → E4; копію в Tilecraft не покладено (там лише читаємо).
 
+Версія 1.1 (спека §5.7, рішення власника 2026-12-03): пробна копія 1.0 у Tilecraft
+`a0c2318c` валить його guard правилами I4 (`click`) і I-C3 (i18n у `core/`) — обидва на
+`ui/moodPad.js`. Порядок: E5a → E5b → E6. E5a і E5b не змінюють видимого в Ultra-Water.
+
+~~7. **E5a — дрейф хмар лише для тла `'sky'`** (спека §5.7 п.1, §7 п.7, §8 п.11).
+   При `background: 'gradient'` хмари не рухаються, куб на дрейф не перепікається,
+   `env.active === false` у спокої при будь-якому `cloudSpeed`; `cloudCoverage` далі
+   впливає на світло й колір градієнта. Для `'sky'` — як у 1.0. Код: `index.js`
+   (`env.active`, `env.clouds`, гілка дрейфу в `update`); демо `demo/envDemo.js`
+   більше не потребує `cloudSpeed: 0`.
+   - еталон: `PROBE_MODE=capture` у `probe-scene-env-identity` **до** зміни коду.
+   - guard: усе як вище, без нових правил.
+   - проба: нова гілка в `probe-scene-env-clouds` (або `probe-scene-env-ldr`) — тло
+     `'gradient'`, `cloudSpeed: 1`, 10 с спокою: `env.active === false`, сума `faces`
+     з `update()` = 0; `'sky'` — дрейф і перепікання як у 1.0;
+     `probe-scene-env-identity` Δ 0 до еталона.
+   - QA (чернетка): `qa:open` `env-demo.html`; `qa:action` у консолі
+     `envDemo.env.set({ cloudSpeed: 1 })`, почекати 10 с; `qa:inspect`
+     `envDemo.env.active`, лічильник кадрів неба; `qa:expected` `false`, тло стоїть,
+     колір і світло як до фази. Друге: `qa:open` `/` (Ultra-Water) → хмари пливуть як у 1.0.~~ — ЗАКРИТО
+   2026-12-04: [QA.md](QA.md) → E5a; версія модуля ще `1.0` — `1.1` ставить E5b.
+
+8. **E5b — віджет 1.1: ввід без `click`, тексти від хоста, правило guard, печатка 1.1**
+   (спека §5.7 п.2–5, §7 п.8–9, §8 п.10). Зачіпає код теми mood-weather
+   (`src/environment/ui/moodPad.js`; mood-weather зараз стоїть на M4 — конфлікту немає).
+   - спершу правило guard (RED на коді 1.0: 4 `click` у `moodPad.js` + імпорт
+     `./i18n/es/…`): у `src/environment/**` немає `addEventListener('click' | 'mouse…')`
+     і збігів `/\bmessageKey\b|\bi18n\b|\.t\s*\(/`; запис у [INVARIANTS.md](../../INVARIANTS.md)
+     з походженням — інцидент 2026-12-03 (новий ID або розширення BOUNDARY-2 — вирішити у фазі,
+     за `invariant-guard`).
+   - кнопки (запрошення, «тихо», «плин», відкрити/закрити) — `pointerup` у межах кнопки,
+     Enter і Space з клавіатури; перетягування — як було.
+   - `createMoodPad({ …, text })`: у модулі лише англійський набір (форма
+     `MOOD_LOCALES.en` 1.0); uk і es — у `src/environment-bindings/`, передає `main.js`.
+   - `ENVIRONMENT_VERSION` 1.1, README модуля (ввід, `text`), `tests/envPackage.test.js` зелений.
+   - guard: новий рядок зелений; мутація — повернути один `click` у `moodPad.js` → FAIL;
+     повернути імпорт `./i18n/…` → FAIL.
+   - focused: `tests/moodPad.test.js`, `tests/mood.test.js` (перевірка, що кожен якір має слова,
+     тепер бере словники з bindings).
+   - проба: `probe-mood-m1b`, `-m3`, `-m3b` PASS (дотик, миша, клавіатура);
+     рядки віджета для uk / en / es збігаються зі знятими до фази.
+   - QA (чернетка): `qa:open` `/` на телефоні (Netlify draft); `qa:action` відкрити віджет
+     дотиком, «тихо», «плин», закрити; `qa:inspect` реакцію кнопок; `qa:expected` як у 1.0,
+     без подвійного спрацювання. Друге: клавіатура — Tab до кнопки, Enter і Space,
+     стрілки на дузі й вікні, Esc. Третє: `setLocale('uk'|'en'|'es')` через embed → ті
+     самі рядки, що до фази.
+
+9. **E6 — передача копії 1.1 у Tilecraft** (спека §5.5, §5.6, §6, §7 п.10). Виняток із
+   «Tilecraft лише читається» (рішення власника 2026-12-03). `scripts/pack-environment.mjs`
+   → `D:/work/js-games/ua-dream/tilecraft/viewer/engines/three/core/environment`;
+   [чернетка](TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md) → `viewer/engines/three/WEATHER-MOOD-SPEC.md`
+   з рядком у реєстрі тем Tilecraft. Плагін `weather-mood` і shell-власник — не тут.
+   - перевірка: `seal.json` копії збігається, печатка 1.1; у Tilecraft
+     `node scripts/audit/guard.mjs`, `npm run lint`, `npm run typecheck` зелені з копією.
+   - guard Ultra-Water: без змін (код тут не міняється).
+   - QA: очима нічого — копію ніхто не імпортує до теми Tilecraft; QA-запис — вивід трьох
+     команд Tilecraft і `seal.json`.
+
 ### Відкриті питання
 
 - **Спека відстає від рішень 2026-11-23:** §5.2 і §7 п.2 ще описують
@@ -111,10 +170,18 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
 - **IBL у LDR** (`LDR_IBL_K` 0.42 у `ldr.js`) підібрано на полудні: стоячий білий з IBL
   0.60 проти 0.62 з півсферою, а в тумані на заході 0.32 — нижче підлоги 0.55; проба
   лише звітує. E4: у пакеті є, для three за замовчуванням вимкнений (чернетка §4 п.9, §7 п.2).
-- **Ім'я capability в three** — `scene-presentation.setEnvironment('light'|'calm')` уже
-  займає «environment» і пише фон через `backgroundOf` (чернетка §7 п.1) — власник Tilecraft.
-- **Дрейф хмар з тлом `'gradient'`** перепікає куб без видимої користі — кандидат на 1.1
-  (чернетка §7 п.3).
+- ~~**Ім'я capability в three**~~ — ВІДПОВІДЖЕНО 2026-12-03 (спека §8 п.6): `weather-mood`.
+  ~~**IBL у three**~~ — вимкнено (§8 п.7). ~~**Дрейф хмар з тлом `'gradient'`**~~ — фаза E5a
+  (§8 п.11).
+- **E5b: зміна мови під час сесії.** Спека §5.7 п.3 дає лише `createMoodPad({ …, text })`,
+  а Ultra-Water перемикає мову наживо (`main.js` `setLocale` → `moodPad.setLocale`, embed
+  `setLocale`). Чим хост міняє тексти після створення — `setText(obj)` чи `setLocale` з
+  картою від хоста — спека не каже; спитати власника на старті E5b, не вгадувати.
+- **E5b: англійський набір у модулі.** Спека лишає в модулі лише en; чи uk зараз живе в
+  `LOCALES` усередині `moodPad.js` (не в `i18n/`) — переїжджає разом з es у bindings.
+- **E6: звірка guard Tilecraft.** Спеку звірено з Tilecraft `a0c2318c`, HEAD зараз
+  `276e5d9b` → на старті E6 перечитати правила I4 / I-C3 і формат реєстру тем Tilecraft.
+  Хто комітить у Tilecraft (агент у фазі чи власник) — питання власнику на старті E6.
 - **Спека §5.3** не має `background`, `ldrLights().iblExposure`; §5.4 каже «куб у тому
   самому LDR-діапазоні», а в коді куб має власну експозицію IBL — поправити разом із
   рештою відставань через `handoff:spec`.
@@ -128,15 +195,15 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
 
 ## Що зроблено і працює
 
-Baseline (E4, 2026-11-24): guard зелений (BOUNDARY-2 12 файлів, OWNER-4 0, TEX-1 16,
-TYPES-1 0); `npm test` 161/161; проби `probe-scene-env-identity` (еталон E3, Δ 0), `-env-ldr`,
-`-mobile`, `probe-mood-m1b`, `-m3`, `-m3b` PASS.
+Baseline (E5a, 2026-12-04): guard зелений (BOUNDARY-2 13 файлів, OWNER-4 0, TEX-1 17,
+typecheck 0); `npm test` 410/410; проби `probe-scene-env-identity` (еталон до E5a, Δ 0),
+`-env-clouds`, `-env-ldr` PASS.
 
 | підсистема | де | контракт | перевірка |
 |---|---|---|---|
 | модуль оточення | [src/environment/index.js](../../src/environment/index.js) (`createEnvironment(renderer, { output, lowerHemisphere, background })` → `env`: `params`, `target`, `sun.{direction,color}`, `cube`, `envMap`, `background`, `update(dt)`, `on`, `restoreContext`, `dispose`; кроки замірів `updateSun`, `bakeLuts`, `bakeFace`, `bakeCube`, `bakeCubeInto`); `skyBake.js` (`bakeFaceInto`), `skyBackground.js` (небо попіксельно з LUT і хмарами), `sun.js`, `atmosphere.js`, копія `fullscreen.js` | спека §5; лише `three` і своя папка; `env.cube`/`env.envMap`/`env.sun.*` — сталі об'єкти: куб тримають [terrain.js:340](../../src/scene/terrain.js#L340), [OceanSurface.js:750](../../src/water/OceanSurface.js#L750), `envMap` — `scene.environment` | guard BOUNDARY-2, `probe-scene-env-identity` |
 | час неба | [src/environment/state.js](../../src/environment/state.js) (`createSkyState`: `setTarget`, `step`, `SKY_EPS`, з E2b і `cloudSpeed`); `env.setState(next, { tau })`, `env.set` = τ 0, `env.dirty`, `update(dt)` → `{ sunChanged, cubeChanged, moving, faces, pmrem, drift }` | експонента з τ на ключ, азимут коротким шляхом; у русі одна грань 1024² за кадр, після кожних 6 граней IBL = PMREM копії 64² (власний `PMREMGenerator`); у спокої — 6 граней + IBL; `set()` — усе в одному `update` (DECISIONS «Оточення: оновлення неба в часі») | `tests/envState.test.js`, `probe-scene-env-smooth` |
-| хмари | [src/environment/clouds.js](../../src/environment/clouds.js) (`CLOUD_GLSL`: `skyWithClouds`, `CLOUD_WIND`, `CLOUD_WIND_DIR`); `env.clouds.{offset,cube,ibl}`, `env.active`, `CLOUD_STEP`, `CLOUD_IBL_STEP` в index.js | спека §3.3: зсув = ∫ `cloudSpeed`·`CLOUD_WIND` dt; тло — живий зсув, куб — прогін 6 граней (по одній за кадр), коли відстав на `CLOUD_STEP`, IBL — на `CLOUD_IBL_STEP`; дрейф не робить `dirty`, хост тікає за `active` | `probe-scene-env-clouds` |
+| хмари | [src/environment/clouds.js](../../src/environment/clouds.js) (`CLOUD_GLSL`: `skyWithClouds`, `CLOUD_WIND`, `CLOUD_WIND_DIR`); `env.clouds.{offset,cube,ibl}`, `env.active`, `CLOUD_STEP`, `CLOUD_IBL_STEP` в index.js | спека §3.3: зсув = ∫ `cloudSpeed`·`CLOUD_WIND` dt; тло — живий зсув, куб — прогін 6 граней (по одній за кадр), коли відстав на `CLOUD_STEP`, IBL — на `CLOUD_IBL_STEP`; дрейф не робить `dirty`, хост тікає за `active`; дрейфує лише тло `'sky'` — з `'gradient'` зсув стоїть, у спокої `active` false (§5.7 п.1) | `probe-scene-env-clouds` |
 | LDR-вихід | [src/environment/ldr.js](../../src/environment/ldr.js) (`skyLight`, `ldrLighting`, `LDR_REFERENCE`, `THREE_LIGHTS`); `env.ldrLights()`; дефайни `ENV_LDR`/`BG_GRADIENT` у `skyBackground.js`, `LOWER_GROUND` і `uOutScale` у `skyBake.js`; демо [env-demo.html](../../env-demo.html) + `demo/envDemo.js` (`window.envDemo`) | спека §5.4: тло саме робить експозицію + AgX, `toneMapping` хоста не чіпає; світло на CPU — у полудень (A6, t 0.5) = three, інакше одна стиснута яскравість (√, 0.45…1.1) і підлога 0.58 sRGB; куб × `iblExposure`, IBL замінює півсферу | `tests/envLdr.test.js`, `probe-scene-env-ldr` |
 | сонячне світло | `bindSunLight(env, light, renderer, { shadowEvery })` у [hostBinding.js](../../src/environment-bindings/hostBinding.js) → `applySunLight(update, dt)`; `applySun`, `setSun` у [main.js:170](../../src/main.js#L170) | `renderFrame` при `env.active` кличе `env.update(dt)` у мітці `sky`; світло — кожен `sunChanged`, тінь 4096² у русі раз на 0.5 с, у спокої одразу; `applySun` = `update(0)` для `set()`; інших писарів `env.params` немає (OWNER-4 0); відновлення контексту — `env.restoreContext()` | guard OWNER-4, `probe-scene-env-smooth` |
 | пакет для three | `ENVIRONMENT_VERSION` в [index.js](../../src/environment/index.js); [scripts/pack-environment.mjs](../../scripts/pack-environment.mjs) (`packEnvironment`, `sealHeader`, `SEAL_FILE`); [README.md](../../src/environment/README.md) модуля; стилі віджета — [ui/moodPad.css](../../src/environment/ui/moodPad.css) (`index.html` — `<link>`, телефон — у своєму `<style>`) | спека §5.6 a: копія `.js/.css/.md` з печаткою першим рядком і `seal.json` (sha256 без печатки); заміна лише теки з `seal.json`; чернетка спеки three — [TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md](TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md) | `tests/envPackage.test.js` (копія + лише `three`, окремий node) |
@@ -163,6 +230,7 @@ TYPES-1 0); `npm test` 161/161; проби `probe-scene-env-identity` (етал�
 - [`sun.direction` після `env.set()`] оновлюється лише в наступному `update`, у headless кадр буває > 300 мс → у пробах чекати `!app.env.dirty`, не таймаут. (E2)
 - [чутливість проби] світло сонця ×1.02 дає лише 9 каналів > 1/255 у `Lagoon` (автоекспозиція гасить), висота хмар +0.8 % — куб Δ 4.9e-3 → освітлення кадр ловить слабко; для E2/E3 перевіряти ще `sunLight.intensity`/колір. (E1)
 
+- [проба на `env-demo.html`] демо має власний цикл і тікає `update` лише за `env.active` → чекати `!env.dirty` + 0.5 с і стежити за `active` інтервалом, не чекати `!active`: на регресії дрейфу таке чекання дає таймаут замість читабельного FAIL. (E5a)
 - [кадри з хмарами в пробах] з E2b хмари пливуть і в `app.still` (`cloudSpeed` 1 за замовчуванням) → проба, що порівнює код, ставить `app.env.set({ cloudSpeed: 0 })` перед кадрами (identity, smooth). (E2b)
 - [тло неба] попіксельні хмари проти вибірки з куба 1024² — до 56/255 у тонких хмарах над горизонтом (куб їх розмивав), решта кадру Δ 0; `runBenchmark` 890M ±0.3 мс (шум). (E2b)
 - [зміна хмар і автоекспозиція] після `env.set` покриття хмар кадр «пливе» секундами (404 тис. пікселів за 1 с) → перед порівнянням двох кадрів неба 300 кадрів на усталення. (E2b)
