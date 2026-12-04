@@ -525,12 +525,16 @@ void main() {
   // with camera pitch; capped below solid cover so it stays lace, and mostly where bores
   // arrive (a lee shore or sandbar without surf gets almost none, not an outline).
   float shoreFoam = clamp(shore.foam, 0.0, 1.0);
-  float vth = thick * V.y;
+  // A grazing ray entering the front of a crest still travels through water, even
+  // when the crest is above the camera. Keep the thin-film fade tied to a positive
+  // column there, bounded by the local bed so shallow swash can still disappear.
+  float bedColumn = max(depthBelow + vWorld.y, 0.0);
+  float vth = max(thick * V.y, min(thick * 0.05, bedColumn));
   // rocks (and props) the bed height map doesn't know about: water much thinner than the
   // column over the bed (measured from the displaced surface). Swash churns a wider ring
   // round them, which breathes as the waves rise and fall against them
   if (depthBelow < 6.0) {
-    float obst = smoothstep(0.5, 1.5, depthBelow + vWorld.y - vth);
+    float obst = smoothstep(0.5, 1.5, bedColumn - vth);
     float act = clamp(shore.residual * 1.5 + shoreFoam + 0.6 * obst, 0.0, 1.0);
     float contact = smoothstep(mix(uFoam.z, 1.0, obst), 0.0, vth) * smoothstep(6.0, 2.0, depthBelow) * mix(0.0, 0.5, act);
     // broken into drifting patches so it never traces the waterline as a continuous rim
