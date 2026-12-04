@@ -1,13 +1,136 @@
 # QA: scene-environment
 
+**Деплой:** `node scripts/deploy-netlify.mjs --alias story-quest`
+
 Локально з каталогу `D:/work/_tools/water-3d/Ultra-Water`: `npm install`, потім
 `npm run dev`. Стенд — `http://localhost:5199/`; якщо вже працює, другий процес
 не запускати. Інтернет не потрібен. За правилом `AGENTS.md` стенд лишається
 запущеним після рев'ю.
 
-Телефон: dev-стенд слухає лише `localhost`. Для сценаріїв на телефоні стенд
-треба підняти з `--host` (`npm run dev -- --host`) і відкрити
-`http://<IP цього ПК в локальній мережі>:5199/` — телефон і ПК в одній мережі.
+Телефон — лише драфт Netlify `https://story-quest--edge-of-elements.netlify.app/`
+(рядок «Деплой» вище; рішення власника 2026-11-25, `AGENTS.md` → «Локальний стенд»).
+Сценарії для телефона — лише дотики. Старі сценарії нижче, що кажуть про `--host`,
+відкривайте на драфті.
+
+## E5b. Віджет 1.1: ввід без `click`, тексти від хоста
+
+**Прийнято власником через `handoff:next` 2026-12-04.**
+
+Спека §5.7 п.2–5, §7 п.8–9, §8 п.10. Видимого в Ultra-Water не змінено: той самий
+віджет, ті самі рядки.
+
+- **Ввід.** Кнопки віджета (кругла кнопка, запрошення, «Затихнути», «Плин дня») діють
+  на `pointerup` у межах кнопки й на Enter/Space (`press` у
+  [ui/moodPad.js](../../src/environment/ui/moodPad.js)). Вказівник захоплюється на
+  натисканні: палець, що зісковзнув і піднявся поза кнопкою, нічого не робить.
+  Утримуваний Space спрацьовує один раз. Перетягування на дузі й вікні — як було.
+- **Тексти.** У модулі лишився тільки англійський набір `MOOD_TEXT_EN`, `MOOD_LOCALES` прибрано.
+  Хост дає рядки через `createMoodPad({ text })` і `moodPad.setText(text)` (рішення власника
+  2026-12-04 на старті E5b: `setText`, а не `setLocale` з картою). uk/en/es лежать у
+  [src/environment-bindings/moodText.js](../../src/environment-bindings/moodText.js)
+  (`MOOD_TEXT`, `moodTextOf`); `main.js` передає їх під час створення і в `setLocale`.
+  Файл `src/environment/ui/i18n/es/moodPad.js` видалено.
+- **Guard.** Нове правило BOUNDARY-6 `environment-host-neutral` використовує ті самі
+  регулярні вирази, що I4 та I-C3 у Tilecraft `276e5d9b`. Запис —
+  [INVARIANTS.md](../../INVARIANTS.md#boundary-6--модуль-оточення-проходить-guard-tilecraft).
+- **Версія** — `scene-environment@1.1`; README модуля описує ввід і `text`.
+- **Попутно виправлено.** Якщо мову перемикали, коли було видно назву якоря, вона ставала
+  id якоря (`A9` замість «Calm»), бо словник шукали за `dataset.anchor` (id).
+  Тепер ключ — `dataset.name`.
+
+Guard зелений (BOUNDARY-2 12 файлів, **BOUNDARY-6 12 файлів**, OWNER-4 0, TEX-1 17,
+typecheck 0, 0.28 с). Focused `moodPad`, `mood`, `envPackage`, `products` — 90/90;
+`npm test` 412/412. Проби (AMD Radeon 890M, стенд 5199):
+
+| перевірка | результат |
+|---|---|
+| guard на коді 1.0 (`moodPad.js` і `i18n/es` з `HEAD`) | ✗ BOUNDARY-6: `4 слухач(ів) click/mouse*` і `i18n` |
+| мутація: `press(flowBtn, …)` → `addEventListener('click', …)` | ✗ BOUNDARY-6: `1 слухач(ів) click/mouse*` |
+| мутація: `import es from './i18n/es/moodPad.js'` | ✗ BOUNDARY-6: `i18n — у Tilecraft I-C3` |
+| рядки віджета uk/en/es: збудований у мові (`?lang=`) і після кожного перемикання — 12 знімків × 15 полів, до і після фази | 171 з 180 полів збігаються; 9 відрізняються лише назвою якоря після перемикання (`A9` → «Штиль»/«Calm»/«Calma», виправлення вище) |
+| `probe-scene-env-moodpad` (нова) | миша, зісковзування, Enter/Space, утримуваний Space, Esc, дотик (412×915), назва при зміні мови — PASS 9.1 с |
+| мутація: `press` без перевірки «в межах кнопки» | `probe-scene-env-moodpad` FAIL `a press that slides off and lifts outside does nothing` |
+| `probe-mood-m1b`, `-m3`, `-m3b` (у m3b «Затихнути» і «Плин дня» натискаються подіями pointer, а не `.click()`) | PASS 8.2 / 29.6 / 59.7 с |
+| `probe-scene-mobile` | PASS 16.4 с |
+| `probe-scene-env-identity` (еталон E5a) | Golden hour, Lagoon, Aerial, Underwater — Δ 0/255; **Tiles — Δ 231, 273 956 каналів і на коді без змін фази** (stash) — незалежно від E5b |
+
+### QA-E5b-1. Телефон: кнопки віджета з одного дотику
+
+**qa:mode:** browser
+**qa:open:** на телефоні `https://story-quest--edge-of-elements.netlify.app/`
+**qa:action:** торкнутися круглої кнопки погоди → провести пальцем по вікну вгору до «вітер» →
+торкнутися «Затихнути» → торкнутися значка «Плин дня» біля дуги, потім ще раз → торкнутися
+круглої кнопки.
+**qa:inspect:** панель погоди, камінець у вікні, значок «Плин дня».
+**qa:expected:** перший дотик відкриває панель, і вона лишається відкритою (не блимає й не
+закривається сама). «Затихнути» з'являється при вітрі; після дотику камінець плавно пливе
+вниз до «тиша», а кнопка зникає. «Плин дня» вмикається першим дотиком і вимикається другим.
+Останній дотик закриває панель. Кожна кнопка спрацьовує один раз. Емуляцію дотику на
+412×915 перевіряє проба `probe-scene-env-moodpad`; справжній телефон — лише очима.
+
+### QA-E5b-2. Телефон: палець зісковзнув з кнопки — нічого
+
+**qa:mode:** browser
+**qa:open:** на телефоні `https://story-quest--edge-of-elements.netlify.app/`
+**qa:action:** покласти палець на круглу кнопку погоди, не відпускаючи відвести його на
+3–4 см убік, на сцену, і відпустити.
+**qa:inspect:** панель погоди.
+**qa:expected:** панель не відкрилась. Для миші це перевіряє проба.
+
+### QA-E5b-3. Клавіатура, як у 1.0
+
+**qa:mode:** browser
+**qa:open:** `http://localhost:5199/?desktop&lang=uk`
+**qa:action:** клацнути по сцені, Tab до круглої кнопки погоди → Enter → Space → Space →
+Tab (запрошення) → Enter → Tab (дуга) → → → Tab («Плин дня») → Tab (вікно) → ↑ ↑ → Esc.
+**qa:inspect:** панель, сонце на дузі, камінець, фокус.
+**qa:expected:** Enter відкриває панель, Space закриває, Space знову відкриває. Enter на
+запрошенні згортає його до першого речення. → двічі зсуває сонце вправо, ↑ двічі піднімає
+камінець до вітру. Esc закриває панель, і фокус повертається на круглу кнопку. Сторінка від
+Space не прокручується. Проби `probe-mood-m3b` і `probe-scene-env-moodpad` це перевіряють.
+
+### QA-E5b-4. Мова наживо — ті самі рядки, назва якоря теж
+
+**qa:mode:** browser
+**qa:open:** `http://localhost:5199/?desktop&lang=uk`
+**qa:action:** відкрити віджет мишею, навести вказівник на правий нижній кут вікна (якір
+«Штиль») і не рухати; у DevTools → Console по черзі `app.setLocale('en')`, `app.setLocale('es')`,
+`app.setLocale('uk')`.
+**qa:inspect:** підпис над вказівником, кнопка під вікном, слова під вікном, підписи дуги.
+**qa:expected:** назва — «Calm» → «Calma» → «Штиль» (не `A9`); слова — «calm · peace» →
+«calma · paz» → «спокій · умиротворення»; під дугою — «dawn noon sunset» → «amanecer mediodía
+atardecer» → «світанок полудень захід». Проба `probe-scene-env-moodpad` перевіряє назву і `lang`.
+
+### QA-E5b-5. Guard тримає правила Tilecraft
+
+**qa:mode:** cli
+**qa:open:** PowerShell, каталог `D:\work\_tools\water-3d\Ultra-Water`
+**qa:action:** `npm run guard`
+**qa:inspect:** рядок BOUNDARY-6 і підсумок.
+**qa:expected:** `✓ BOUNDARY-6 environment-host-neutral — 12 файл(ів) src/environment/`,
+`Інваріанти цілі.`, `typecheck: 0 помилок`.
+
+### QA-E5b-6. Копія 1.1 живе лише з three
+
+**qa:mode:** cli
+**qa:open:** PowerShell, каталог `D:\work\_tools\water-3d\Ultra-Water` (не Git Bash — vitest там
+не знаходить runner)
+**qa:action:** `npx vitest run tests/envPackage.test.js`
+**qa:inspect:** підсумок vitest.
+**qa:expected:** `Tests  N passed`, 0 failed: у копії версія `1.1`, `ui/moodPad.js` експортує
+`createMoodPad` і `MOOD_TEXT_EN` та не експортує `MOOD_LOCALES`.
+
+### Свідомо не зроблено в E5b
+
+- **Активація кнопок допоміжними технологіями (ризик, рішення власника).** Програма зчитування
+  екрана в режимі перегляду (NVDA/JAWS browse mode, частина жестів VoiceOver) «натискає»
+  кнопку синтетичним `click`, без `pointer*` і без `keydown`. У 1.0 це працювало, а в 1.1
+  кнопки на такий `click` не відповідають. Клавіатура у фокус-режимі (Enter/Space) працює.
+  Обхід через `onclick =` формально пройшов би регулярний вираз I4, але суперечить самому
+  правилу, тому його не робили. Без справжньої програми зчитування не перевірено.
+- Спека §5.7 п.3 не називає `setText` і `lang` у наборі рядків — поправити через
+  `handoff:spec scene-environment` разом з іншими відставаннями спеки.
+- Копію в Tilecraft не покладено — це фаза E6.
 
 ## E5a. Дрейф хмар лише для тла `'sky'`
 

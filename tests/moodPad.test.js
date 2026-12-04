@@ -51,7 +51,9 @@ describe('sun arc', () => {
 
 // MOOD-WEATHER M3: the content (spec §4.2) — whose words show under the window, and the locales.
 import { MOOD_MAP_V1 } from '../src/environment/mood.js';
-import { MOOD_LOCALES, moodColors, nearestCell, wordsCells, wordsText } from '../src/environment/ui/moodPad.js';
+import { MOOD_TEXT_EN, moodColors, nearestCell, wordsCells, wordsText } from '../src/environment/ui/moodPad.js';
+// SCENE-ENVIRONMENT E5b: the module keeps English; uk and es live in the host's bindings
+import { MOOD_TEXT as MOOD_LOCALES, moodTextOf } from '../src/environment-bindings/moodText.js';
 
 const uk = (/** @type {string} */ k) => MOOD_LOCALES.uk.words[k];
 const id = (/** @type {{ row: number, col: number }[]} */ cells) => cells.map(({ row, col }) => MOOD_MAP_V1.grid[row][col].id);
@@ -83,8 +85,8 @@ describe('emotional words', () => {
 });
 
 describe('locales', () => {
-  test('every name and word key of the map has a string in uk and en', () => {
-    for (const lang of ['uk', 'en']) {
+  test('every name and word key of the map has a string in uk, en and es', () => {
+    for (const lang of ['uk', 'en', 'es']) {
       for (const m of MOOD_MAP_V1.grid.flat()) {
         expect(MOOD_LOCALES[lang].names[m.name], `${lang} ${m.name}`).toBeTruthy();
         for (const w of m.words) expect(MOOD_LOCALES[lang].words[w], `${lang} ${w}`).toBeTruthy();
@@ -99,6 +101,18 @@ describe('locales', () => {
   });
   test('no digits anywhere in the widget\'s strings (spec §6 p.9)', () => {
     expect(JSON.stringify(MOOD_LOCALES)).not.toMatch(/\d/);
+  });
+  test('the host\'s languages have every key of the module\'s English, in the same shape', () => {
+    const shape = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k,
+      Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).sort() : typeof v]));
+    expect(MOOD_LOCALES.en).toBe(MOOD_TEXT_EN);
+    for (const lang of ['uk', 'es']) expect(shape(MOOD_LOCALES[lang]), lang).toEqual(shape(MOOD_TEXT_EN));
+    expect(['uk', 'en', 'es'].map((l) => MOOD_LOCALES[l].lang)).toEqual(['uk', 'en', 'es']);
+  });
+  test('an unknown scene language gets English', () => {
+    expect(moodTextOf('es')).toBe(MOOD_LOCALES.es);
+    expect(moodTextOf('fr')).toBe(MOOD_TEXT_EN);
+    expect(moodTextOf('toString')).toBe(MOOD_TEXT_EN);
   });
 });
 
@@ -142,7 +156,7 @@ describe('keyboard', () => {
     expect([-1, 0, 1].map((x) => band(x))).toEqual([0, 2, 4]);
   });
   test('the screen reader\'s strings have no digits either (spec §6 p.9)', () => {
-    for (const lang of ['uk', 'en']) {
+    for (const lang of ['uk', 'en', 'es']) {
       const l = MOOD_LOCALES[lang];
       expect(JSON.stringify([l.sliderV, l.sliderA, l.quiet, l.flow, l.dayText, l.vText, l.aText])).not.toMatch(/\d/);
       expect(l.dayText).toHaveLength(5);

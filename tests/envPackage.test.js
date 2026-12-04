@@ -48,7 +48,10 @@ describe('scene-environment package (E4)', () => {
     expect(out.create).toBe('function');
     expect(out.version).toBe(readVersion());
     expect(out['index.js']).toEqual(expect.arrayContaining(['createEnvironment', 'ENVIRONMENT_VERSION', 'MOOD_MAP_V1', 'sampleMood', 'sunAt', 'ldrLighting', 'THREE_LIGHTS']));
-    expect(out['ui/moodPad.js']).toContain('createMoodPad');
+    expect(out['ui/moodPad.js']).toEqual(expect.arrayContaining(['createMoodPad', 'MOOD_TEXT_EN']));
+    // 1.1 (spec §5.7 p.3): the strings of other languages stay with the host
+    expect(out['ui/moodPad.js']).not.toContain('MOOD_LOCALES');
+    expect(out.version).toBe('1.1');
   });
 
   it('every source file is copied, sealed, and its hash is the source content', () => {

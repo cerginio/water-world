@@ -2,7 +2,7 @@
 // No three, no DOM, no Ultra-Water: the host binds the `sea` channels itself
 // (src/environment-bindings/seaBinding.js) and writes `sky` + `sun` through env.set().
 //
-// Words and names are locale keys; the strings live in the widget's locales (ui/moodPad.js).
+// Words and names are locale keys; the widget's strings come from the host (English in ui/moodPad.js, MOOD_TEXT_EN).
 
 /**
  * @typedef {{ sunIntensity: number, cloudCoverage: number, turbidity: number, cloudSpeed: number }} MoodSky

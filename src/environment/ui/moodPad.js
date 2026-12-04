@@ -8,7 +8,7 @@
 // (the nearest anchor's; on the border of two cells the first word of each, crossfaded), the
 // anchor's name on hover or a long press, the invitation (collapses to its first sentence after
 // the first gesture of the session, a touch opens it again), the thumbnail and the progress ring
-// on the button, uk/en. M3b (spec §4.3, §4.6): «Quiet down» (shown while a > 0.3), the day's
+// on the button. M3b (spec §4.3, §4.6): «Quiet down» (shown while a > 0.3), the day's
 // flow toggle by the arc, the keyboard (the arc ←/→ 0.05 of the day; the window the arrows 0.25,
 // Enter to the nearest anchor; Esc folds the widget), three role="slider" (the arc; the window
 // holds two and points at the one its last arrow moved, aria-activedescendant) and a polite live
@@ -23,9 +23,14 @@
 // shown half transparent until the next touch, which hands the world back to the widget.
 // The host reports how far the world is on its way with `progress(p)`, p ∈ [0, 1] (1 at rest).
 //
+// 1.1 (SCENE-ENVIRONMENT-SPEC §5.7 p.2–3): the strings come from the host — `text` on creation,
+// `setText(text)` later; the widget knows English only (MOOD_TEXT_EN) and nothing of languages.
+// The input is pointer and keyboard events only: a button acts on `pointerup` inside it and on
+// Enter or Space (`press` below), so a host whose input runs through a pointer dispatcher can
+// take the widget as is.
+//
 // Portable like the rest of src/environment/ (guard BOUNDARY-2): imports only its own folder.
 import { MOOD_MAP_V1 } from '../mood.js';
-import es from './i18n/es/moodPad.js';
 
 /** the arc's SVG box; the window's width equals ARC_W in the same units; the words sit under the arc */
 export const ARC_W = 240, ARC_H = 84;
@@ -150,46 +155,30 @@ export function moodColors(v, a, t) {
   return { skyTop: css(skyTop), skyLow: css(skyLow), sea: css(sea), seaDeep: css(sea.map((x) => x * 0.55)) };
 }
 
-const LOCALES = {
-  uk: {
-    button: 'Погода й час доби', arc: 'Час доби', pad: 'Погода',
-    sliderV: 'Ясно — хмарно', sliderA: 'Тиша — вітер', quiet: 'Затихнути', flow: 'Плин дня',
-    day: ['світанок', 'полудень', 'захід'],
-    dayText: ['світанок', 'ранок', 'полудень', 'по обіді', 'захід'],
-    vText: ['хмарно', 'радше хмарно', 'посередині', 'радше ясно', 'ясно'],
-    aText: ['тиша', 'радше тихо', 'посередині', 'радше вітряно', 'вітер'],
-    edges: { wind: 'вітер', quiet: 'тиша', cloudy: 'хмарно', clear: 'ясно' },
-    invite: ['Зробіть вдих і довгий видих.', 'Спрямуйте внутрішній зір на те, що ви відчуваєте.',
-      'Оберіть погоду, яка відповідає вашому стану або стану, до якого ви хотіли б прийти.'],
-    names: { storm: 'Шторм', 'torn-clouds': 'Рвані хмари', breeze: 'Бриз', overcast: 'Похмуро',
-      'sun-through-clouds': 'Сонце з-за хмар', 'warm-sun': 'Тепле сонце', fog: 'Туман',
-      'quiet-cloudy': 'Тихо й хмарно', calm: 'Штиль' },
-    words: { tension: 'напруга', 'too-much': 'забагато всього', excitement: 'хвилювання', focus: 'зібраність',
-      joy: 'радість', energy: 'енергія', sadness: 'смуток', heaviness: 'важкість', balance: 'рівновага',
-      ordinary: 'звичайно', contentment: 'задоволення', gratitude: 'вдячність', muted: 'приглушено',
-      distant: 'віддалено', tiredness: 'втома', pensiveness: 'задумливість', calm: 'спокій', peace: 'умиротворення' },
-  },
-  en: {
-    button: 'Weather and time of day', arc: 'Time of day', pad: 'Weather',
-    sliderV: 'Clear — cloudy', sliderA: 'Quiet — wind', quiet: 'Quiet down', flow: 'Day flow',
-    day: ['dawn', 'noon', 'sunset'],
-    dayText: ['dawn', 'morning', 'noon', 'afternoon', 'sunset'],
-    vText: ['cloudy', 'rather cloudy', 'in between', 'rather clear', 'clear'],
-    aText: ['quiet', 'rather quiet', 'in between', 'rather windy', 'wind'],
-    edges: { wind: 'wind', quiet: 'quiet', cloudy: 'cloudy', clear: 'clear' },
-    invite: ['Breathe in, and breathe out slowly.', 'Turn your inner eye to what you feel.',
-      'Choose the weather that matches your state, or the state you would like to reach.'],
-    names: { storm: 'Storm', 'torn-clouds': 'Torn clouds', breeze: 'Breeze', overcast: 'Overcast',
-      'sun-through-clouds': 'Sun through clouds', 'warm-sun': 'Warm sun', fog: 'Fog',
-      'quiet-cloudy': 'Quiet and cloudy', calm: 'Calm' },
-    words: { tension: 'tension', 'too-much': 'too much at once', excitement: 'excitement', focus: 'focus',
-      joy: 'joy', energy: 'energy', sadness: 'sadness', heaviness: 'heaviness', balance: 'balance',
-      ordinary: 'ordinary', contentment: 'contentment', gratitude: 'gratitude', muted: 'muted',
-      distant: 'distant', tiredness: 'tiredness', pensiveness: 'pensiveness', calm: 'calm', peace: 'peace' },
-  },
+/**
+ * The widget's strings in English: the default, and the shape of the `text` a host gives
+ * (`createMoodPad({ text })`, `setText`). `lang` goes to the widget's `lang` attribute.
+ * The host keeps its other languages itself (SCENE-ENVIRONMENT-SPEC §5.7 p.3).
+ */
+export const MOOD_TEXT_EN = {
+  lang: 'en',
+  button: 'Weather and time of day', arc: 'Time of day', pad: 'Weather',
+  sliderV: 'Clear — cloudy', sliderA: 'Quiet — wind', quiet: 'Quiet down', flow: 'Day flow',
+  day: ['dawn', 'noon', 'sunset'],
+  dayText: ['dawn', 'morning', 'noon', 'afternoon', 'sunset'],
+  vText: ['cloudy', 'rather cloudy', 'in between', 'rather clear', 'clear'],
+  aText: ['quiet', 'rather quiet', 'in between', 'rather windy', 'wind'],
+  edges: { wind: 'wind', quiet: 'quiet', cloudy: 'cloudy', clear: 'clear' },
+  invite: ['Breathe in, and breathe out slowly.', 'Turn your inner eye to what you feel.',
+    'Choose the weather that matches your state, or the state you would like to reach.'],
+  names: { storm: 'Storm', 'torn-clouds': 'Torn clouds', breeze: 'Breeze', overcast: 'Overcast',
+    'sun-through-clouds': 'Sun through clouds', 'warm-sun': 'Warm sun', fog: 'Fog',
+    'quiet-cloudy': 'Quiet and cloudy', calm: 'Calm' },
+  words: { tension: 'tension', 'too-much': 'too much at once', excitement: 'excitement', focus: 'focus',
+    joy: 'joy', energy: 'energy', sadness: 'sadness', heaviness: 'heaviness', balance: 'balance',
+    ordinary: 'ordinary', contentment: 'contentment', gratitude: 'gratitude', muted: 'muted',
+    distant: 'distant', tiredness: 'tiredness', pensiveness: 'pensiveness', calm: 'calm', peace: 'peace' },
 };
-/** The strings for each locale, for the test that every key of the map has its words. */
-export const MOOD_LOCALES = { ...LOCALES, es };
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svgEl = (/** @type {string} */ tag, /** @type {Record<string, string | number>} */ attrs = {}) => {
@@ -242,13 +231,42 @@ const MOTIFS = {
 const MOTIF_AT = [48, 150, 252];
 
 /**
+ * A button's action without `click` (spec §5.7 p.2): a primary pointer released inside the
+ * button, or Enter / Space while it has the focus. The pointer is captured on press, so a finger
+ * that slides off and lifts elsewhere does nothing.
+ * @param {HTMLElement} el @param {() => void} act
+ */
+function press(el, act) {
+  let down = /** @type {number | null} */ (null);
+  el.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    down = e.pointerId;
+    try { el.setPointerCapture?.(e.pointerId); } catch { /* a pointer the browser does not track: no capture */ }
+  });
+  el.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => {
+    if (e.pointerId !== down) return;
+    down = null;
+    const r = el.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) act();
+  });
+  el.addEventListener('pointercancel', (/** @type {PointerEvent} */ e) => { if (e.pointerId === down) down = null; });
+  el.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();   // no page scroll on Space
+    if (!e.repeat) act();
+  });
+}
+
+/** @typedef {typeof MOOD_TEXT_EN} MoodText */
+
+/**
  * @param {{ get: () => { t: number, v: number, a: number, flow?: boolean, custom: boolean },
  *   input: (state: { t: number, v: number, a: number }, final: boolean) => void,
  *   quiet?: () => void, flow?: (on: boolean) => void,
- *   language?: string, parent?: HTMLElement }} options
+ *   text?: Partial<MoodText>, parent?: HTMLElement }} options
  */
-export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, language = 'en', parent = document.body }) {
-  let text = MOOD_LOCALES.en;
+export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, text: initialText, parent = document.body }) {
+  let text = MOOD_TEXT_EN;
   const anchorAt = (/** @type {{ row: number, col: number }} */ c) => MOOD_MAP_V1.grid[c.row][c.col];
   const root = document.createElement('div');
   root.id = 'moodPad';
@@ -447,6 +465,7 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
     const m = padToMood(at.x - r.left, at.y - r.top, r.width), cell = nearestCell(m.v, m.a);
     name.textContent = text.names[anchorAt(cell).name] ?? anchorAt(cell).name;
     name.dataset.anchor = anchorAt(cell).id;
+    name.dataset.name = anchorAt(cell).name;
     name.style.left = `${clamp(cell.col * 50, 22, 78)}%`;
     name.style.top = `${clamp((2 - cell.row) * 50, 12, 88)}%`;
     name.classList.add('show');
@@ -457,7 +476,7 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
     invite.classList.toggle('short', !open);
     invite.setAttribute('aria-expanded', String(open));
   }
-  invite.addEventListener('click', () => setInviteOpen(invite.classList.contains('short')));
+  press(invite, () => setInviteOpen(invite.classList.contains('short')));
 
   function fromPointer(/** @type {PointerEvent} */ e, /** @type {'pad' | 'arc'} */ what) {
     if (what === 'pad') {
@@ -489,13 +508,13 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
       send(true);
     });
   }
-  quietBtn.addEventListener('click', () => {
+  press(quietBtn, () => {
     // the pebble glides to A9 instead of jumping; the world follows with the slower τ
     pebble.classList.add('gliding');
     setTimeout(() => pebble.classList.remove('gliding'), 1600);
     quiet();
   });
-  flowBtn.addEventListener('click', () => flow(!shown.flow));
+  press(flowBtn, () => flow(!shown.flow));
 
   for (const [el, what] of /** @type {[Element, 'pad' | 'arc'][]} */ ([[pad, 'pad'], [arc, 'arc']])) {
     el.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
@@ -544,7 +563,7 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
     if (open) sync();
     else showName(null);
   };
-  button.addEventListener('click', () => setOpen(!root.classList.contains('open')));
+  press(button, () => setOpen(!root.classList.contains('open')));
   // Esc folds the widget from anywhere in it and gives the focus back to the button (spec §4.6)
   root.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
     if (e.key !== 'Escape' || panel.hidden) return;
@@ -554,10 +573,15 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
   });
 
   let progressShown = 1;
-  function setLocale(locale) {
-    const lang = Object.hasOwn(MOOD_LOCALES, locale) ? locale : 'en';
-    text = MOOD_LOCALES[lang];
-    root.lang = lang;
+  /**
+   * The host's strings (spec §5.7 p.3), in the shape of MOOD_TEXT_EN; a missing key keeps
+   * the English one. Without `lang` the widget takes the page's language.
+   * @param {Partial<MoodText>} [next]
+   */
+  function setText(next = {}) {
+    text = { ...MOOD_TEXT_EN, ...next };
+    if (next.lang) root.lang = next.lang;
+    else root.removeAttribute('lang');
     button.setAttribute('aria-label', text.button);
     const [first, ...rest] = text.invite;
     inviteFirst.textContent = first;
@@ -570,14 +594,14 @@ export function createMoodPad({ get, input, quiet = () => {}, flow = () => {}, l
     sliders[0].setAttribute('aria-label', text.sliderV);
     sliders[1].setAttribute('aria-label', text.sliderA);
     for (const { where, element } of edges) element.textContent = text.edges[where];
-    if (name.dataset.anchor) name.textContent = text.names[name.dataset.anchor] ?? name.dataset.anchor;
+    if (name.dataset.name) name.textContent = text.names[name.dataset.name] ?? name.dataset.name;
     quietBtn.textContent = text.quiet;
     place();
   }
-  setLocale(language);
+  setText(initialText ?? MOOD_TEXT_EN);
   return {
     element: root,
-    setLocale,
+    setText,
     sync,
     open: () => setOpen(true),
     close: () => setOpen(false),

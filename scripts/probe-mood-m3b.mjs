@@ -65,6 +65,11 @@ const record = (page, start, seconds, until = 'false') => page.evaluate(async ([
   ocean.update = oceanUpdate;
   return { frames, state: window.app.mood.state() };
 }, [start, seconds, until]);
+// SCENE-ENVIRONMENT E5b: the widget's buttons act on pointerup inside them, not on click —
+// the press is a pointerdown + pointerup at the button's centre, dispatched in the page
+const press = (selector) => `{ const b = document.querySelector(${JSON.stringify(selector)}), r = b.getBoundingClientRect();
+  const o = { pointerId: 1, isPrimary: true, pointerType: 'mouse', button: 0, bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
+  b.dispatchEvent(new PointerEvent('pointerdown', o)); b.dispatchEvent(new PointerEvent('pointerup', o)); }`;
 const close = (a, b, what, eps) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} vs ${b}`);
 const widget = (page) => page.evaluate(() => {
   const root = document.getElementById('moodPad'), q = (s) => root.querySelector(s);
@@ -149,7 +154,7 @@ try {
     await page.waitForTimeout(300);
     assert.equal((await widget(page)).quiet, true, '«Затихнути» shows in A1');
     const sun0 = await page.evaluate(() => ({ e: app.env.params.elevation, a: app.env.params.azimuth }));
-    const { frames, state: s } = await record(page, "document.querySelector('#moodPad .mood-quiet').click()", 34);
+    const { frames, state: s } = await record(page, press('#moodPad .mood-quiet'), 34);
     assert.equal(s.anchor, 'A9', 'the target is A9 at once');
     close(s.t, 0.3, 'the time of day does not change (§6 p.4)', 1e-12);
     let slowest = 0, worst = '';
@@ -176,7 +181,7 @@ try {
     await page.evaluate(() => app.mood.set(1, -1, 0.1));
     await page.waitForFunction(() => !app.env.dirty);
     await page.evaluate((k) => { app.mood.flowScale = k; }, SCALE);
-    const { frames, state: s } = await record(page, "document.querySelector('#moodPad .mood-flow').click()", 14, '!app.mood.state().flow');
+    const { frames, state: s } = await record(page, press('#moodPad .mood-flow'), 14, '!app.mood.state().flow');
     const end = frames.find((f) => !f.flow);
     assert.ok(frames[0].flow, 'the toggle switches the flow on');
     assert.ok(end, `the flow switches itself off at sunset (ran ${frames.at(-1).t.toFixed(1)} s)`);

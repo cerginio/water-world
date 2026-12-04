@@ -44,6 +44,7 @@ import { createFrameFocus } from './scene/frameFocus.js';
 import { createStationRail } from './ui/stationRail.js';
 import { SCENE_LOCALES, sceneLocaleOf } from './embed/locale.js';
 import { createMoodPad } from './environment/ui/moodPad.js';
+import { moodTextOf } from './environment-bindings/moodText.js';
 
 const REFLECT_LAYER = 1;
 
@@ -312,7 +313,7 @@ function setLocale(locale) {
   walkerStick?.setLabels(STICK_LABELS[locale]);
   desktopHints?.setLocale(locale);
   stations.setLocale(locale);
-  moodPad.setLocale(locale);
+  moodPad.setText(moodTextOf(locale));
   return sceneLocale;
 }
 const OVERVIEW_HOLD = 1200;   // ms on the island overview before the descent
@@ -1028,7 +1029,7 @@ const moodPad = createMoodPad({
   },
   quiet: () => moodApi.quiet(),
   flow: (on) => moodApi.flow(on),
-  language: sceneLocale,
+  text: moodTextOf(sceneLocale),
 });
 // the folders the mood writes, and the dev shots (they set the sun): a hand change there is «custom»
 const moodFolders = new Set([fSun, fWave, fShore, fWater, fPost]);

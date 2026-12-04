@@ -51,7 +51,7 @@ export { flowDay, MOOD_MAP_V1, MOOD_TAU, moodTau, QUIET, REDUCED_MOTION, SUN_PAT
  * (`scripts/pack-environment.mjs`). Minor — a new option or export; major — a changed contract
  * (an option's default, a removed export, the identity of env.cube / env.sun.*).
  */
-export const ENVIRONMENT_VERSION = '1.0';
+export const ENVIRONMENT_VERSION = '1.1';
 
 export const DEFAULT_SKY_PARAMS = Object.freeze({
   elevation: 3.5, azimuth: 205, turbidity: 2, rayleigh: 1, cloudCoverage: 0.38, sunIntensity: 9,

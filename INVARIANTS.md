@@ -25,6 +25,7 @@
 | [BOUNDARY-3](#boundary-3--tilecraft-лише-через-завантажувач) | `@tilecraft` імпортують лише входи платформи: `src/tiles/tilecraftLoader.js`, `src/catalog/tilecraftCatalog.js`, `src/walker/tilecraftWalker.js` | guard-static, baseline 0 | ✓ |
 | [BOUNDARY-4](#boundary-4--продукти-залежать-від-платформи) | `src/**` не імпортує `products/**` | guard-static, baseline 0 | ✓ |
 | [BOUNDARY-5](#boundary-5--продукт-говорить-зі-сценою-лише-через-контракт) | `products/**` не імпортує `src/**` і не читає `contentWindow.app` сцени | guard-static, baseline 0 | ✓ |
+| [BOUNDARY-6](#boundary-6--модуль-оточення-проходить-guard-tilecraft) | у `src/environment/**` немає `addEventListener('click' \| 'mouse…')` і збігів `/\bmessageKey\b\|\bi18n\b\|\.t\s*\(/` — правил I4 і I-C3 Tilecraft | guard-static, baseline 0 | ✓ |
 | [SECURITY-1](#security-1--embed-чує-лише-дозволеного-parent) | embed сцени й продукту перевіряє точні parent/source та origin; URL не розширює allowlist | guard: policy checks + два вхідні gates; focused + probe | ✓ |
 | [OWNER-1](#owner-1--один-цикл-кадру) | `requestAnimationFrame` — лише в `src/main.js` | guard-static, baseline 0 | ✓ |
 | [OWNER-2](#owner-2--один-renderer-і-один-gui) | рівно 1 `new WebGLRenderer` і 1 `new GUI`, обидва в `src/main.js` | guard-static | ✓ |
@@ -80,7 +81,7 @@
 туди, куди треба: без `src/environment/index.js` або з менш ніж 8 файлами в
 папці (`ENV_MIN_FILES`, з MOOD-WEATHER M1a — разом із `mood.js`) воно падає.
 
-**Перевірюване твердження.** `✓ BOUNDARY-2 environment-portable — 8 файл(ів) src/environment/`.
+**Перевірюване твердження.** `✓ BOUNDARY-2 environment-portable — 12 файл(ів) src/environment/`.
 
 | мутація | guard до правила | guard після |
 |---|---|---|
@@ -171,6 +172,41 @@
 
 **Де живе.** [scripts/audit/guard.mjs](scripts/audit/guard.mjs) → `ruleProductsOffSrc`.
 Проби (`scripts/probe-*.mjs`) — не продукт: вони можуть дивитись у `app` iframe.
+
+## BOUNDARY-6 — модуль оточення проходить guard Tilecraft
+
+**Формулювання.** Жоден файл `src/environment/**` не має
+`addEventListener('click' | 'mousedown' | 'mouseup' | 'mousemove' | 'mouseenter' |
+'mouseleave' | 'mouseover' | 'mouseout')` і збігів `/\bmessageKey\b|\bi18n\b|\.t\s*\(/`
+(у коментарях теж). Вирази — ті самі, що в `tilecraft/scripts/audit/guard.mjs`:
+`MOUSE_EVENT` правила I4 і тест I-C3 для `core/` (звірено з Tilecraft `276e5d9b`).
+Кнопки віджета діють на `pointerup` у межах кнопки й на Enter/Space; тексти дає
+хост (`createMoodPad({ text })`, `setText`).
+
+**Походження.** Інцидент 2026-12-03 (SCENE-ENVIRONMENT-SPEC §5.7): пробна копія
+модуля 1.0 у Tilecraft `a0c2318c` (`viewer/engines/three/core/environment`) валила
+guard Tilecraft двома правилами, обидва на `ui/moodPad.js` — чотири `click`
+(I4) і імпорт `./i18n/es/moodPad.js` (I-C3). Ultra-Water таких правил не мав,
+тож копія 1.0 вийшла з зеленим guard тут. Заведено в SCENE-ENVIRONMENT E5b разом
+із віджетом 1.1.
+
+**Механізм.** guard-static, `BOUNDARY-6 environment-host-neutral`, по тих самих
+файлах, що BOUNDARY-2. Правило дивиться туди, куди треба: без
+`src/environment/ui/moodPad.js` воно падає. Розбіжність із Tilecraft (там правило
+змінилось) цей guard не побачить — на передачі копії (E6) guard Tilecraft
+запускається з копією.
+
+**Перевірюване твердження.** `✓ BOUNDARY-6 environment-host-neutral — 12 файл(ів) src/environment/`.
+
+| мутація | guard до правила | guard після |
+|---|---|---|
+| код 1.0 (`ui/moodPad.js` з `HEAD` E5a + `ui/i18n/es/moodPad.js`) | ✓ проходить — дефект | ✗ `ui/moodPad.js: 4 слухач(ів) click/mouse*` і `ui/moodPad.js: i18n — у Tilecraft I-C3` |
+| `ui/moodPad.js`: `press(flowBtn, …)` → `flowBtn.addEventListener('click', …)` | ✓ проходить — дефект | ✗ `ui/moodPad.js: 1 слухач(ів) click/mouse* — у Tilecraft I4; кнопка — pointerup у межах + Enter/Space` |
+| `ui/moodPad.js` + `import es from './i18n/es/moodPad.js';` | ✓ проходить — дефект | ✗ `ui/moodPad.js: i18n — у Tilecraft I-C3; тексти дає хост (createMoodPad({ text }))` |
+
+**Де живе.** [scripts/audit/guard.mjs](scripts/audit/guard.mjs) → `ruleEnvironmentHostNeutral`.
+Поведінку кнопок (дотик, миша, клавіатура, без подвійного спрацювання) тримає проба
+`scripts/probe-scene-env-moodpad.mjs`.
 
 ## SECURITY-1 — embed чує лише дозволеного parent
 

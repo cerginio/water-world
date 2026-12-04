@@ -13,7 +13,7 @@ import { checkCards, mismatches, planOf, readPath, runCard } from '../products/q
 import { CHANNEL as SCENE_CHANNEL } from '../src/embed/protocol.js';
 import { createCommands } from '../src/embed/commands.js';
 import { MOOD_MAP_V1 } from '../src/environment/mood.js';
-import moodEs from '../src/environment/ui/i18n/es/moodPad.js';
+import { MOOD_TEXT } from '../src/environment-bindings/moodText.js';
 import questData from '../products/shared/quests.json';
 import states from '../products/quest-demo-qa/states.json';
 import standMap from '../products/quest-demo-qa/ui-map.json';
@@ -257,7 +257,7 @@ describe('panel zones', () => {
     const grid = MOOD_MAP_V1.grid;   // rows a = −1, 0, 1; columns v = −1, 0, 1
     for (const w of WEATHER) {
       expect(grid[w.a + 1][w.v + 1].name).toBe(w.id);
-      expect(w.title.es).toBe(moodEs.names[w.id]);
+      expect(w.title.es).toBe(MOOD_TEXT.es.names[w.id]);
     }
     expect(WEATHER).toHaveLength(9);
   });

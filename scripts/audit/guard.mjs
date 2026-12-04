@@ -92,6 +92,30 @@ function ruleEnvironmentPortable(files) {
   return { id: 'BOUNDARY-2 environment-portable', failures, note: `${present.length} файл(ів) ${ENV_DIR}` };
 }
 
+/* ── BOUNDARY-6: модуль оточення проходить guard Tilecraft ────────────────── */
+
+/**
+ * Копія модуля лягає в Tilecraft `viewer/engines/three/core/environment`
+ * (SCENE-ENVIRONMENT-SPEC §5.7, інцидент 2026-12-03: копія 1.0 валила там I4 і
+ * I-C3 на `ui/moodPad.js`). Тому тут — ті самі вирази, що в
+ * tilecraft/scripts/audit/guard.mjs (`MOUSE_EVENT` правила I4, тест I-C3 для
+ * `core/`): ввід лише pointer/клавіатура, тексти дає хост.
+ */
+const TC_MOUSE_EVENT = /addEventListener\(\s*['"](click|mousedown|mouseup|mousemove|mouseenter|mouseleave|mouseover|mouseout)['"]/g;
+const TC_CORE_I18N = /\bmessageKey\b|\bi18n\b|\.t\s*\(/g;
+
+function ruleEnvironmentHostNeutral(files) {
+  const failures = [];
+  const present = files.filter(f => f.rel.startsWith(ENV_DIR));
+  for (const { rel, text } of present) {
+    const mouse = count(text, TC_MOUSE_EVENT), i18n = [...text.matchAll(TC_CORE_I18N)].map(m => m[0]);
+    if (mouse) failures.push(`${rel}: ${mouse} слухач(ів) click/mouse* — у Tilecraft I4; кнопка — pointerup у межах + Enter/Space`);
+    if (i18n.length) failures.push(`${rel}: ${i18n.join(', ')} — у Tilecraft I-C3; тексти дає хост (createMoodPad({ text }))`);
+  }
+  if (!present.some(f => f.rel === `${ENV_DIR}ui/moodPad.js`)) failures.push(`${ENV_DIR}ui/moodPad.js не знайдено — правило дивиться не туди`);
+  return { id: 'BOUNDARY-6 environment-host-neutral', failures, note: `${present.length} файл(ів) ${ENV_DIR}` };
+}
+
 /* ── BOUNDARY-3: Tilecraft лише через завантажувач ────────────────────────── */
 
 /**
@@ -437,7 +461,7 @@ async function main() {
   camera.note = `${camera.note}; власник ${CAMERA_OWNER} — ${ownerWrites}`;
   const sun = baselineRule('OWNER-4 sun-writers', files, SUN_WRITE, SUN_BASELINE, SUN_OWNER,
     'сонце пишуть лише через env.set() (MOOD-WEATHER M1a)');
-  const results = [ruleEngineLeaf(files), ruleEnvironmentPortable(files), ruleTilecraftEntry([...files, ...products]),
+  const results = [ruleEngineLeaf(files), ruleEnvironmentPortable(files), ruleEnvironmentHostNeutral(files), ruleTilecraftEntry([...files, ...products]),
     ruleProductsOnSrc(files), ruleProductsOffSrc(products),
     ruleOneLoop(files), ruleOneRendererGui(files), camera, sun, ruleGlobals(files),
     ruleFloatFilter(files), await ruleWaterSamplers(), await ruleEmbedParent([...files, ...products])];

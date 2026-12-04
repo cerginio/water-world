@@ -86,16 +86,36 @@ if (env.active) env.update(dt);
 ## Віджет погоди
 
 ```js
-import { createMoodPad } from './environment/ui/moodPad.js';
+import { createMoodPad, MOOD_TEXT_EN } from './environment/ui/moodPad.js';
 // + <link rel="stylesheet" href=".../environment/ui/moodPad.css">
-const pad = createMoodPad({ get: () => ({ t, v, a, custom: false }), input: (s, final) => { … }, parent });
+const pad = createMoodPad({
+  get: () => ({ t, v, a, custom: false }), input: (s, final) => { … },
+  quiet: () => { … }, flow: (on) => { … },
+  text: myStrings,   // рядки хоста у формі MOOD_TEXT_EN; без text — англійські
+  parent,
+});
+pad.setText(otherStrings);   // зміна мови під час сесії
 ```
+
+**Тексти (1.1).** У модулі лише англійський набір `MOOD_TEXT_EN`; інші мови
+тримає хост і передає об'єкт тієї самої форми (`lang`, `button`, `arc`, `pad`,
+`sliderV`, `sliderA`, `quiet`, `flow`, `day[3]`, `dayText[5]`, `vText[5]`,
+`aText[5]`, `edges`, `invite[3]`, `names`, `words`). Ключа, якого немає, віджет
+бере з англійського; `lang` іде в атрибут `lang` віджета, без нього — мова
+сторінки. Віджет про мови нічого не знає. Ultra-Water тримає uk/en/es у
+`src/environment-bindings/moodText.js`.
+
+**Ввід (1.1).** Лише `pointer*` і клавіатура, без `click`/`mouse*`: кнопки
+(відкрити/закрити, запрошення, «тихо», «плин») спрацьовують на `pointerup`
+у межах кнопки (вказівник захоплюється на натисканні) і на Enter / Space;
+дуга й вікно — перетягування `pointer*`, стрілки, Home/End, Enter; Esc згортає.
+Хост, у якого ввід іде через pointer-dispatcher (Tilecraft I4), бере віджет як є.
 
 Розміщення кнопки й панелі в `moodPad.css` — під рейку Ultra-Water
 (`--rail-top`); хост задає власне через `#moodPad .mood-button` і
 `#moodPad .mood-panel`.
 
-## Обмеження версії 1.0
+## Обмеження версії 1.1
 
 - **IBL у LDR калібровано лише на полудні** (`LDR_IBL_K`): у тумані на заході
   білий з IBL 0.32 — нижче підлоги 0.55. Хост без IBL (`scene.environment =

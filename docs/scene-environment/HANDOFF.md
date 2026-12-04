@@ -1,13 +1,13 @@
 # Handoff: scene-environment — заміри неба й переносний модуль оточення
 
-Стан на 2026-12-04. Гілка `master`, E5a закомічено. Фази з
+Стан на 2026-12-04. Гілка `master`, E5b закомічено. Фази з
 [SCENE-ENVIRONMENT-SPEC.md](../../SCENE-ENVIRONMENT-SPEC.md) v1.1 (далі — «спека»).
-E0, E1, E2, E2b, E3, E4, E5a закрито; відкрито E5b, E6 (спека §5.7, §6; E5 спеки
+E0, E1, E2, E2b, E3, E4, E5a, E5b закрито; відкрито E6 (спека §5.7, §6; E5 спеки
 розділено на E5a і E5b — рішення власника 2026-12-04). Код теми — `src/environment/` (модуль) і
 `src/environment-bindings/hostBinding.js`, `applySun` і `renderFrame` у `main.js`;
 LDR-демо — `env-demo.html` + `demo/envDemo.js`; пакування — `scripts/pack-environment.mjs`.
 
-> **Далі:** E5b — віджет 1.1: ввід без `click`, тексти від хоста, правило guard, печатка 1.1 (спека §5.7 п.2–5, §7 п.8–9).
+> **Далі:** E6 — передача копії 1.1 у Tilecraft (спека §5.5, §5.6, §6, §7 п.10); на старті — питання власнику, хто комітить у Tilecraft.
 
 Локальний стенд: `http://localhost:5199/`; правило стенду — `AGENTS.md` →
 «Локальний стенд».
@@ -114,7 +114,7 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
      колір і світло як до фази. Друге: `qa:open` `/` (Ultra-Water) → хмари пливуть як у 1.0.~~ — ЗАКРИТО
    2026-12-04: [QA.md](QA.md) → E5a; версія модуля ще `1.0` — `1.1` ставить E5b.
 
-8. **E5b — віджет 1.1: ввід без `click`, тексти від хоста, правило guard, печатка 1.1**
+~~8. **E5b — віджет 1.1: ввід без `click`, тексти від хоста, правило guard, печатка 1.1**
    (спека §5.7 п.2–5, §7 п.8–9, §8 п.10). Зачіпає код теми mood-weather
    (`src/environment/ui/moodPad.js`; mood-weather зараз стоїть на M4 — конфлікту немає).
    - спершу правило guard (RED на коді 1.0: 4 `click` у `moodPad.js` + імпорт
@@ -137,7 +137,8 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
      дотиком, «тихо», «плин», закрити; `qa:inspect` реакцію кнопок; `qa:expected` як у 1.0,
      без подвійного спрацювання. Друге: клавіатура — Tab до кнопки, Enter і Space,
      стрілки на дузі й вікні, Esc. Третє: `setLocale('uk'|'en'|'es')` через embed → ті
-     самі рядки, що до фази.
+     самі рядки, що до фази.~~ — ЗАКРИТО 2026-12-04: [QA.md](QA.md) → E5b; тексти — `setText`
+   (рішення власника), правило — BOUNDARY-6; ризик синтетичного `click` від програм зчитування — відкрите питання нижче.
 
 9. **E6 — передача копії 1.1 у Tilecraft** (спека §5.5, §5.6, §6, §7 п.10). Виняток із
    «Tilecraft лише читається» (рішення власника 2026-12-03). `scripts/pack-environment.mjs`
@@ -173,12 +174,12 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
 - ~~**Ім'я capability в three**~~ — ВІДПОВІДЖЕНО 2026-12-03 (спека §8 п.6): `weather-mood`.
   ~~**IBL у three**~~ — вимкнено (§8 п.7). ~~**Дрейф хмар з тлом `'gradient'`**~~ — фаза E5a
   (§8 п.11).
-- **E5b: зміна мови під час сесії.** Спека §5.7 п.3 дає лише `createMoodPad({ …, text })`,
-  а Ultra-Water перемикає мову наживо (`main.js` `setLocale` → `moodPad.setLocale`, embed
-  `setLocale`). Чим хост міняє тексти після створення — `setText(obj)` чи `setLocale` з
-  картою від хоста — спека не каже; спитати власника на старті E5b, не вгадувати.
-- **E5b: англійський набір у модулі.** Спека лишає в модулі лише en; чи uk зараз живе в
-  `LOCALES` усередині `moodPad.js` (не в `i18n/`) — переїжджає разом з es у bindings.
+- ~~**E5b: зміна мови під час сесії**~~ — ВІДПОВІДЖЕНО 2026-12-04: `moodPad.setText(obj)`; `lang`
+  — поле набору рядків. Спека §5.7 п.3 цього ще не називає — поправити через `handoff:spec`.
+- **Програми зчитування екрана й віджет 1.1** (спека §5.7 п.2 «доступність не гірша, ніж у 1.0»):
+  режим перегляду NVDA/JAWS і частина жестів VoiceOver «натискають» кнопку синтетичним `click` без
+  `pointer*`/`keydown` — у 1.1 кнопки на нього не відповідають; Enter/Space у фокус-режимі працюють.
+  `onclick =` обійшов би вираз I4, але не правило. Рішення — власника; справжнім зчитувачем не перевірено.
 - **E6: звірка guard Tilecraft.** Спеку звірено з Tilecraft `a0c2318c`, HEAD зараз
   `276e5d9b` → на старті E6 перечитати правила I4 / I-C3 і формат реєстру тем Tilecraft.
   Хто комітить у Tilecraft (агент у фазі чи власник) — питання власнику на старті E6.
@@ -195,9 +196,10 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
 
 ## Що зроблено і працює
 
-Baseline (E5a, 2026-12-04): guard зелений (BOUNDARY-2 13 файлів, OWNER-4 0, TEX-1 17,
-typecheck 0); `npm test` 410/410; проби `probe-scene-env-identity` (еталон до E5a, Δ 0),
-`-env-clouds`, `-env-ldr` PASS.
+Baseline (E5b, 2026-12-04): guard зелений (BOUNDARY-2 і BOUNDARY-6 по 12 файлів, OWNER-4 0,
+TEX-1 17, typecheck 0); `npm test` 412/412; проби `probe-scene-env-moodpad`, `probe-mood-m1b`,
+`-m3`, `-m3b`, `probe-scene-mobile` PASS; `probe-scene-env-identity` — Δ 0 у чотирьох шотах,
+`Tiles` FAIL незалежно від теми (факт нижче).
 
 | підсистема | де | контракт | перевірка |
 |---|---|---|---|
@@ -208,6 +210,7 @@ typecheck 0); `npm test` 410/410; проби `probe-scene-env-identity` (ета�
 | сонячне світло | `bindSunLight(env, light, renderer, { shadowEvery })` у [hostBinding.js](../../src/environment-bindings/hostBinding.js) → `applySunLight(update, dt)`; `applySun`, `setSun` у [main.js:170](../../src/main.js#L170) | `renderFrame` при `env.active` кличе `env.update(dt)` у мітці `sky`; світло — кожен `sunChanged`, тінь 4096² у русі раз на 0.5 с, у спокої одразу; `applySun` = `update(0)` для `set()`; інших писарів `env.params` немає (OWNER-4 0); відновлення контексту — `env.restoreContext()` | guard OWNER-4, `probe-scene-env-smooth` |
 | пакет для three | `ENVIRONMENT_VERSION` в [index.js](../../src/environment/index.js); [scripts/pack-environment.mjs](../../scripts/pack-environment.mjs) (`packEnvironment`, `sealHeader`, `SEAL_FILE`); [README.md](../../src/environment/README.md) модуля; стилі віджета — [ui/moodPad.css](../../src/environment/ui/moodPad.css) (`index.html` — `<link>`, телефон — у своєму `<style>`) | спека §5.6 a: копія `.js/.css/.md` з печаткою першим рядком і `seal.json` (sha256 без печатки); заміна лише теки з `seal.json`; чернетка спеки three — [TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md](TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md) | `tests/envPackage.test.js` (копія + лише `three`, окремий node) |
 | кадр без часу | `?still` + `app.still({ shot, frames, dt })` у [main.js](../../src/main.js) | цикл не стартує; N кадрів із фіксованим dt, після кожного — GPU-fence і зчитування висот; повертає RGBA останнього кадру | [probe-scene-env-identity.mjs](../../scripts/probe-scene-env-identity.mjs) |
+| віджет погоди 1.1 | [ui/moodPad.js](../../src/environment/ui/moodPad.js) (`createMoodPad({ get, input, quiet, flow, text })` → `setText`, `sync`, `progress`; `press`, `MOOD_TEXT_EN`); рядки uk/en/es — [moodText.js](../../src/environment-bindings/moodText.js) (`MOOD_TEXT`, `moodTextOf`), передає `main.js` (`setLocale`) | спека §5.7 п.2–3: кнопки — `pointerup` у межах (захоплення) + Enter/Space, без `click`/`mouse*` і без i18n у модулі (BOUNDARY-6 = вирази I4/I-C3 Tilecraft) | guard BOUNDARY-6, `tests/moodPad.test.js`, `probe-scene-env-moodpad` |
 | GPU-таймер | [src/engine/gpuTimer.js](../../src/engine/gpuTimer.js) (`GpuTimer`: `begin(label)`, `ms`, `drain`); мітки — `renderFrame` у [main.js](../../src/main.js) | мітки не вкладаються; зміна неба — мітка `sky` всередині кадру таймера | `runBenchmark`, `probe-scene-env-measure` |
 | заміри неба | [src/environment/measure.js](../../src/environment/measure.js) (`measureEnvironment`, кроки хоста — `steps: { spectrum }`); `app.measureEnvironment`, кнопка `#pSky` у `#perf`; копіювання панелі — [src/ui/perfCopy.js](../../src/ui/perfCopy.js) (`DoubleTap`, `bindPanelCopy`) | час між GPU-fence, цикл на паузі (`benchmarking`); кроки lut, face, cube, pmrem (1024², довідково), pmrem256/64/32 і bake256/64/32, shadow, spectrum; параметри неба не змінює | `probe-scene-env-measure`, `tests/perfCopy.test.js` |
 
@@ -244,7 +247,16 @@ typecheck 0); `npm test` 410/410; проби `probe-scene-env-identity` (ета�
 - [інтеграція в three, фон] Tilecraft `36dc43ab`: `aura-control` пише `scene.background = backgroundOf() ?? …`, а `backgroundOf` уже віддає градієнт `scene-presentation` → небо оточення йде через цей гачок, не другим writer-ом. (E4)
 - [копія модуля поза репозиторієм] стилі `ui/moodPad.js` жили в `index.html` → копія віджета була б без стилів; новий стиль віджета — лише в `ui/moodPad.css`. (E4)
 
+### Віджет погоди 1.1
+
+- [кнопка віджета в пробі] `el.click()` у `page.evaluate` з 1.1 нічого не робить → натискати `page.click`/`page.tap` або парою `pointerdown`+`pointerup` у центрі кнопки (`press` у `probe-mood-m3b`). (E5b)
+- [`setPointerCapture` на синтетичному `PointerEvent`] кидає `NotFoundError` (вказівника браузер не знає) → у `press` захоплення в `try`, інакше проба з подіями ловить pageerror. (E5b)
+- [назва якоря при зміні мови] `name.dataset.anchor` — id (`A9`), а `text.names` — за ключем назви → ключ тримати в `dataset.name`; у 1.0 перемикання показувало `A9`. (E5b)
+
 ### Стенд і проби
+
+- [`probe-scene-env-identity`, шот `Tiles`] з 2026-12-04 Δ 231, 273 956 каналів до еталона E5a і на коді без змін E5b (stash), решта шотів Δ 0 → вміст тайлів змінився поза темою; перед наступним порівнянням перезняти еталон (`PROBE_MODE=capture`) на коді до зміни. (E5b)
+- [правка тексту з регулярками через Python-heredoc чи `sed`] `\b` у звичайному рядку Python стає backspace, `\|` у `sed` — альтернативою, що зіпсувала кожен рядок INVARIANTS.md → такі тексти правити Edit або сирими рядками з файлу-скрипта. (E5b)
 
 - [vitest з Git Bash] після `cd /d/…` диск `d:` малою літерою — vitest 5 падає `failed to find the runner` на будь-якому тесті → запускати з PowerShell (`D:`). (E4)
 
