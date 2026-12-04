@@ -181,7 +181,7 @@ describe('createWalker', () => {
     expect(w.state.x).toBeCloseTo(PACE.walk, 6);
   });
 
-  test('strafe right at yaw 0 is −x; a diagonal is no faster than straight; Shift runs', () => {
+  test('strafe right at yaw 0 is −x; a diagonal is no faster than straight', () => {
     const w = createWalker({ moveOnSheet, ground: flat });
     w.place(0, 0, 0);
     w.step(1, { strafe: 1 });
@@ -208,9 +208,10 @@ describe('createWalker', () => {
 });
 
 describe('keyIntent', () => {
-  test('WASD, arrows, Q/E and R/F sum and clamp per axis', () => {
+  test('WASD, arrows, Q/E and R/F sum and clamp per axis; Shift selects walking pace', () => {
     expect(keyIntent(new Set(['KeyW', 'ArrowUp', 'KeyD', 'ArrowLeft', 'KeyR']), true))
-      .toEqual({ forward: 1, strafe: 1, turn: 1, pitch: 1, run: true });
+      .toEqual({ forward: 1, strafe: 1, turn: 1, pitch: 1, run: false });
+    expect(keyIntent(new Set(['KeyW']))).toMatchObject({ forward: 1, run: true });
     expect(keyIntent(new Set(['KeyW', 'KeyS'])).forward).toBe(0);
     expect(axis(new Set(['KeyE']), { KeyE: -1 })).toBe(-1);
   });

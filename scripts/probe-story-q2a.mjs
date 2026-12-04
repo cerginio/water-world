@@ -99,7 +99,7 @@ try {
   assert.ok(slope, 'no slope found');
   await place(page, slope.x, slope.z, slope.yaw);
   await record(page);
-  await hold(page, ['KeyW'], 1000);
+  await hold(page, ['ShiftLeft', 'KeyW'], 1000);
   const slopeRows = await stop(page);
   const climbed = slopeRows.at(-1).y - slopeRows[0].y;
   const walked = Math.hypot(slopeRows.at(-1).x - slopeRows[0].x, slopeRows.at(-1).z - slopeRows[0].z);
@@ -112,7 +112,7 @@ try {
   // 2. into the sea from the spawn: on the feet to the wading line, then in the water (Q8)
   await place(page, start.x, start.z, start.yaw);
   await record(page);
-  await hold(page, ['ShiftLeft', 'KeyW'], 5000);
+  await hold(page, ['KeyW'], 5000);
   const seaRows = await stop(page);
   const dry = seaRows.slice(0, Math.max(1, seaRows.findIndex((r) => r.swim)));
   const wentIn = seaRows.find((r) => r.swim);

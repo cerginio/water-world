@@ -2,7 +2,7 @@ export default {
   help: 'Controles',
   actions: 'Acciones disponibles',
   move: 'Moverse',
-  run: 'Correr',
+  walk: 'Caminar',
   turn: 'Girar',
   look: 'Mirar hacia arriba o abajo',
   drag: 'Arrastrar con el ratón',

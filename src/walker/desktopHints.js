@@ -2,9 +2,9 @@ import { LABELS } from './stick.js';
 import es from './i18n/es/desktopHints.js';
 
 const TEXT = {
-  uk: { help: 'Керування', actions: 'Доступні дії', move: 'Рух', run: 'Біг', turn: 'Повернутися', look: 'Дивитися вгору / вниз',
+  uk: { help: 'Керування', actions: 'Доступні дії', move: 'Рух', walk: 'Крок', turn: 'Повернутися', look: 'Дивитися вгору / вниз',
     drag: 'Перетягнути мишею', mouseLook: 'Озирнутися', space: 'Пробіл', kite: 'Підняти кайт', pack: 'У рюкзак', unpack: 'Дістати з рюкзака' },
-  en: { help: 'Controls', actions: 'Available actions', move: 'Move', run: 'Run', turn: 'Turn', look: 'Look up / down',
+  en: { help: 'Controls', actions: 'Available actions', move: 'Move', walk: 'Walk', turn: 'Turn', look: 'Look up / down',
     drag: 'Mouse drag', mouseLook: 'Look around', space: 'Space', kite: 'Raise the kite', pack: 'Stow in the backpack', unpack: 'Take out of the backpack' },
 };
 const textByLocale = { ...TEXT, es };
@@ -47,7 +47,7 @@ export function createDesktopHints({ mode, actions, locale, toggleCode }) {
     const labels = LABELS[locale];
     if (state !== currentMode) {
       currentMode = state;
-      const walking = state === 'eyes' ? [row('WASD', words.move), row('Shift', words.run)] : [];
+      const walking = state === 'eyes' ? [row('WASD', words.move), row('Shift', words.walk)] : [];
       basics.replaceChildren(...walking, row(keyName(toggleCode), labels[state === 'eyes' ? 'leave' : 'enter'], toggleCode));
     }
     const available = actions();

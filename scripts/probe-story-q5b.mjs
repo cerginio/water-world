@@ -95,12 +95,14 @@ try {
   assert.ok(surface.overWater > 0 && surface.overWater < 0.8, `the eyes just over the water: ${surface.overWater} m`);
   assert.equal(surface.hint, 'dive');
   await page.screenshot({ path: join(out, 'surface.png') });
-  // a stroke along the water: 3 m/s, no deeper
+  // a stroke along the water at the slow pace: 3 m/s, no deeper
   const sx = surface.x, sz = surface.z;
   await page.evaluate(() => { app.walker.state.pitch = 0; });
+  await page.keyboard.down('ShiftLeft');
   await page.keyboard.down('KeyW');
   await page.waitForTimeout(2000);
   await page.keyboard.up('KeyW');
+  await page.keyboard.up('ShiftLeft');
   const swum = await where(page);
   const dist = Math.hypot(swum.x - sx, swum.z - sz);
   assert.ok(dist > 3 && dist < 8, `two seconds of a stroke: ${dist.toFixed(2)} m`);
@@ -148,14 +150,11 @@ try {
     }, aim);
     if (Math.hypot(s.h, s.dy) < 1.5) break;
     // oxlint-disable-next-line eslint/no-await-in-loop
-    await page.keyboard.down('ShiftLeft');
-    // oxlint-disable-next-line eslint/no-await-in-loop
     await page.keyboard.down('KeyW');
     // oxlint-disable-next-line eslint/no-await-in-loop
     await page.waitForTimeout(Math.hypot(s.h, s.dy) < 6 ? 150 : 500);
   }
   await page.keyboard.up('KeyW');
-  await page.keyboard.up('ShiftLeft');
   // look at it
   const seen = await page.evaluate(({ x, z, y }) => {
     const w = app.walker.state, e = app.walker.walker.eyes().position;

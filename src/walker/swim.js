@@ -19,7 +19,7 @@
  *   gaze: number, under: number, floor: number, depth: number, wave: number, board: number, limit: number }>} */
 export const SWIM = Object.freeze({
   pace: 3,         // m/s: slower than the walk (PACE.walk 4.2), ×3 a real swimmer as the walk is
-  run: 6,          // m/s with Shift or the stick at the rim
+  run: 6,          // m/s without Shift or with the stick at the rim
   surface: 0.35,   // m: the eyes over the water at the surface (UnderwaterPass: under at −0.3)
   dive: 3,         // m: one «Dive» deeper
   vertical: 1.5,   // m/s towards the target depth without input

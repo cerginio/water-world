@@ -542,7 +542,7 @@ function fateAction(kind) {
   if (!target) return null;
   if (target.own) {
     raft.setKite(true);
-    if (!walkerHost.walker.takeOff(raft.velocity())) return null;
+    if (!walkerHost.walker.takeOff(raft.velocity(), { stationary: kind === 'break' })) return null;
   }
   return fates.give(target.id, kind) ? kind : null;
 }

@@ -125,8 +125,9 @@ export async function createWalkerHost({ scene, rig, ground, canvas, isEditing, 
         board.position.set(s.x, s.y, s.z);   // the feet on the middle of the deck
         board.rotation.y = v > 0.5 ? Math.atan2(s.flight.vx, s.flight.vz) : s.yaw;
       }
+      // Tilecraft's avatar faces −Z at zero yaw, while the walker's eyes face +Z.
       avatar.update({ pose: mode === 'off' ? null : { x: s.x, y: s.y, z: s.z }, unit: walker.bodyScale,
-        bodyYaw: s.yaw, motion: s.moving ? 'WALKING' : 'GROUNDED', now });
+        bodyYaw: s.yaw + Math.PI, motion: s.moving ? 'WALKING' : 'GROUNDED', now });
       // boarding: shown until the camera is about to enter the head
       const e = walker.eyes().position, c = rig.camera.position;
       avatar.group.visible = mode === 'standing'

@@ -3,7 +3,7 @@
 // members, HANDOFF «Персонаж»), so it is not taken here; the mobile stick is Q2b.
 //
 // W/S or ↑/↓ — forward and back, A/D — sideways, ←/→ or Q/E — turn, R/F — look up and
-// down, Shift — run. A drag on the canvas turns the head; a drag that grabbed a frame
+// down, Shift — walk. A drag on the canvas turns the head; a drag that grabbed a frame
 // never reaches here (TileInteraction stops it on the canvas).
 
 const FORWARD = { KeyW: 1, ArrowUp: 1, KeyS: -1, ArrowDown: -1 };
@@ -23,7 +23,7 @@ export function axis(held, map) {
 /** The intent of a set of held key codes (pure; the binding below feeds it). */
 export function keyIntent(held, shift = false) {
   return { forward: axis(held, FORWARD), strafe: axis(held, STRAFE), turn: axis(held, TURN),
-    pitch: axis(held, PITCH), run: shift };
+    pitch: axis(held, PITCH), run: !shift };
 }
 
 /**

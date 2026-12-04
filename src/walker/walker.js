@@ -43,7 +43,7 @@ export const WADE_IN = 0.3;
 
 export const PACE = Object.freeze({
   walk: 4.2,     // m/s; 1.4 (a real pace) felt too slow on the island — ×3, owner 2026-11-24 (Q2b)
-  run: 12,       // m/s with Shift or the stick pushed to the rim
+  run: 12,       // m/s without Shift or with the stick pushed to the rim
   turn: 1.8,     // rad/s, keys
   pitch: 1.2,    // rad/s, keys
   maxPitch: 1.3, // rad, up and down
@@ -236,19 +236,21 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
     /**
      * Off the deck into the air on the board (the kite lifts it, Q4b); `velocity` — the
      * raft's speed to start with. From a deck, or from the water at the surface (Q8: the board
-     * from the surface, the feet at the water's height). @returns {boolean} took off
+     * from the surface). `stationary` also starts at rest when the deck comes apart.
+     * @param {{ x: number, z: number }} [velocity] @param {{ stationary?: boolean }} [options]
+     * @returns {boolean} took off
      */
-    takeOff(velocity = { x: 0, z: 0 }) {
+    takeOff(velocity = { x: 0, z: 0 }, { stationary = false } = {}) {
       if (state.flight) return false;
       const fromWater = !!state.swim;
       if (fromWater) {
         if (state.swim.depth > SWIM.under || state.swim.target > SWIM.under) return false;
         state.swim = null;
       } else if (!state.deck) return false;
-      // Q9: onto the board on the water — planing at the raft's speed, or sitting out of the sea
-      jumpTo(state.x, water(state.x, state.z) - (fromWater ? FLIGHT.sink : 0), state.z);
+      const sit = fromWater || stationary;
+      jumpTo(state.x, water(state.x, state.z) - (sit ? FLIGHT.sink : 0), state.z);
       state.deck = null;
-      state.flight = boardOn(fromWater ? { x: 0, z: 0 } : velocity, state.yaw, fromWater ? 'sit' : 'plane');
+      state.flight = boardOn(sit ? { x: 0, z: 0 } : velocity, state.yaw, sit ? 'sit' : 'plane');
       state.normal = UP;
       return true;
     },
