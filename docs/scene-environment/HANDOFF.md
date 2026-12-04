@@ -1,13 +1,13 @@
 # Handoff: scene-environment — заміри неба й переносний модуль оточення
 
-Стан на 2026-12-04. Гілка `master`, E5b закомічено. Фази з
+Стан на 2026-12-04. Ultra-Water — `feat/terra`, джерело пакета — `bbd7356`.
+Tilecraft — `feat/islands_mvp`, коміт передачі записано в [QA.md](QA.md#e6-передача-пакета-11-у-tilecraft). Фази з
 [SCENE-ENVIRONMENT-SPEC.md](../../SCENE-ENVIRONMENT-SPEC.md) v1.1 (далі — «спека»).
-E0, E1, E2, E2b, E3, E4, E5a, E5b закрито; відкрито E6 (спека §5.7, §6; E5 спеки
-розділено на E5a і E5b — рішення власника 2026-12-04). Код теми — `src/environment/` (модуль) і
+Усі фази E0–E6 закрито. Код теми — `src/environment/` (модуль) і
 `src/environment-bindings/hostBinding.js`, `applySun` і `renderFrame` у `main.js`;
 LDR-демо — `env-demo.html` + `demo/envDemo.js`; пакування — `scripts/pack-environment.mjs`.
 
-> **Далі:** E6 — передача копії 1.1 у Tilecraft (спека §5.5, §5.6, §6, §7 п.10); на старті — питання власнику, хто комітить у Tilecraft.
+> **Далі:** усі фази `scene-environment` завершено. План інтеграції в окремій темі Tilecraft `weather-mood` ще не складено.
 
 Локальний стенд: `http://localhost:5199/`; правило стенду — `AGENTS.md` →
 «Локальний стенд».
@@ -140,16 +140,9 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
      самі рядки, що до фази.~~ — ЗАКРИТО 2026-12-04: [QA.md](QA.md) → E5b; тексти — `setText`
    (рішення власника), правило — BOUNDARY-6; ризик синтетичного `click` від програм зчитування — відкрите питання нижче.
 
-9. **E6 — передача копії 1.1 у Tilecraft** (спека §5.5, §5.6, §6, §7 п.10). Виняток із
-   «Tilecraft лише читається» (рішення власника 2026-12-03). `scripts/pack-environment.mjs`
-   → `D:/work/js-games/ua-dream/tilecraft/viewer/engines/three/core/environment`;
-   [чернетка](TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md) → `viewer/engines/three/WEATHER-MOOD-SPEC.md`
-   з рядком у реєстрі тем Tilecraft. Плагін `weather-mood` і shell-власник — не тут.
-   - перевірка: `seal.json` копії збігається, печатка 1.1; у Tilecraft
-     `node scripts/audit/guard.mjs`, `npm run lint`, `npm run typecheck` зелені з копією.
-   - guard Ultra-Water: без змін (код тут не міняється).
-   - QA: очима нічого — копію ніхто не імпортує до теми Tilecraft; QA-запис — вивід трьох
-     команд Tilecraft і `seal.json`.
+~~9. **E6 — передача копії 1.1 у Tilecraft** (спека §5.5, §5.6, §6, §7 п.10).
+   Пакет із печаткою, специфікація й рядок `weather-mood` у реєстрі тем Tilecraft.~~
+   — ЗАКРИТО 2026-12-04 ([QA E6](QA.md#e6-передача-пакета-11-у-tilecraft)).
 
 ### Відкриті питання
 
@@ -180,9 +173,6 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
   режим перегляду NVDA/JAWS і частина жестів VoiceOver «натискають» кнопку синтетичним `click` без
   `pointer*`/`keydown` — у 1.1 кнопки на нього не відповідають; Enter/Space у фокус-режимі працюють.
   `onclick =` обійшов би вираз I4, але не правило. Рішення — власника; справжнім зчитувачем не перевірено.
-- **E6: звірка guard Tilecraft.** Спеку звірено з Tilecraft `a0c2318c`, HEAD зараз
-  `276e5d9b` → на старті E6 перечитати правила I4 / I-C3 і формат реєстру тем Tilecraft.
-  Хто комітить у Tilecraft (агент у фазі чи власник) — питання власнику на старті E6.
 - **Спека §5.3** не має `background`, `ldrLights().iblExposure`; §5.4 каже «куб у тому
   самому LDR-діапазоні», а в коді куб має власну експозицію IBL — поправити разом із
   рештою відставань через `handoff:spec`.
@@ -196,10 +186,7 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
 
 ## Що зроблено і працює
 
-Baseline (E5b, 2026-12-04): guard зелений (BOUNDARY-2 і BOUNDARY-6 по 12 файлів, OWNER-4 0,
-TEX-1 17, typecheck 0); `npm test` 412/412; проби `probe-scene-env-moodpad`, `probe-mood-m1b`,
-`-m3`, `-m3b`, `probe-scene-mobile` PASS; `probe-scene-env-identity` — Δ 0 у чотирьох шотах,
-`Tiles` FAIL незалежно від теми (факт нижче).
+Baseline (E6, 2026-12-04) — Ultra-Water guard 0,37 с, focused 3/3, full 412/412. Tilecraft guard і typecheck пройшли, CLI перевірила 14/14 SHA-256 та імпорт, лінтер пакета пройшов ([QA E6](QA.md#e6-передача-пакета-11-у-tilecraft)).
 
 | підсистема | де | контракт | перевірка |
 |---|---|---|---|
@@ -208,7 +195,7 @@ TEX-1 17, typecheck 0); `npm test` 412/412; проби `probe-scene-env-moodpad`
 | хмари | [src/environment/clouds.js](../../src/environment/clouds.js) (`CLOUD_GLSL`: `skyWithClouds`, `CLOUD_WIND`, `CLOUD_WIND_DIR`); `env.clouds.{offset,cube,ibl}`, `env.active`, `CLOUD_STEP`, `CLOUD_IBL_STEP` в index.js | спека §3.3: зсув = ∫ `cloudSpeed`·`CLOUD_WIND` dt; тло — живий зсув, куб — прогін 6 граней (по одній за кадр), коли відстав на `CLOUD_STEP`, IBL — на `CLOUD_IBL_STEP`; дрейф не робить `dirty`, хост тікає за `active`; дрейфує лише тло `'sky'` — з `'gradient'` зсув стоїть, у спокої `active` false (§5.7 п.1) | `probe-scene-env-clouds` |
 | LDR-вихід | [src/environment/ldr.js](../../src/environment/ldr.js) (`skyLight`, `ldrLighting`, `LDR_REFERENCE`, `THREE_LIGHTS`); `env.ldrLights()`; дефайни `ENV_LDR`/`BG_GRADIENT` у `skyBackground.js`, `LOWER_GROUND` і `uOutScale` у `skyBake.js`; демо [env-demo.html](../../env-demo.html) + `demo/envDemo.js` (`window.envDemo`) | спека §5.4: тло саме робить експозицію + AgX, `toneMapping` хоста не чіпає; світло на CPU — у полудень (A6, t 0.5) = three, інакше одна стиснута яскравість (√, 0.45…1.1) і підлога 0.58 sRGB; куб × `iblExposure`, IBL замінює півсферу | `tests/envLdr.test.js`, `probe-scene-env-ldr` |
 | сонячне світло | `bindSunLight(env, light, renderer, { shadowEvery })` у [hostBinding.js](../../src/environment-bindings/hostBinding.js) → `applySunLight(update, dt)`; `applySun`, `setSun` у [main.js:170](../../src/main.js#L170) | `renderFrame` при `env.active` кличе `env.update(dt)` у мітці `sky`; світло — кожен `sunChanged`, тінь 4096² у русі раз на 0.5 с, у спокої одразу; `applySun` = `update(0)` для `set()`; інших писарів `env.params` немає (OWNER-4 0); відновлення контексту — `env.restoreContext()` | guard OWNER-4, `probe-scene-env-smooth` |
-| пакет для three | `ENVIRONMENT_VERSION` в [index.js](../../src/environment/index.js); [scripts/pack-environment.mjs](../../scripts/pack-environment.mjs) (`packEnvironment`, `sealHeader`, `SEAL_FILE`); [README.md](../../src/environment/README.md) модуля; стилі віджета — [ui/moodPad.css](../../src/environment/ui/moodPad.css) (`index.html` — `<link>`, телефон — у своєму `<style>`) | спека §5.6 a: копія `.js/.css/.md` з печаткою першим рядком і `seal.json` (sha256 без печатки); заміна лише теки з `seal.json`; чернетка спеки three — [TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md](TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md) | `tests/envPackage.test.js` (копія + лише `three`, окремий node) |
+| пакет для three | [scripts/pack-environment.mjs](../../scripts/pack-environment.mjs) (`packEnvironment`), [README модуля](../../src/environment/README.md). У Tilecraft — `viewer/engines/three/core/environment/` і `viewer/engines/three/WEATHER-MOOD-SPEC.md` | §5.6. SHA-256 в `seal.json` рахується з LF-вмісту без заголовка печатки. Заміна лише теки з `seal.json` | `tests/envPackage.test.js`, [QA-E6-1](QA.md#qa-e6-1-печатка-пакета) |
 | кадр без часу | `?still` + `app.still({ shot, frames, dt })` у [main.js](../../src/main.js) | цикл не стартує; N кадрів із фіксованим dt, після кожного — GPU-fence і зчитування висот; повертає RGBA останнього кадру | [probe-scene-env-identity.mjs](../../scripts/probe-scene-env-identity.mjs) |
 | віджет погоди 1.1 | [ui/moodPad.js](../../src/environment/ui/moodPad.js) (`createMoodPad({ get, input, quiet, flow, text })` → `setText`, `sync`, `progress`; `press`, `MOOD_TEXT_EN`); рядки uk/en/es — [moodText.js](../../src/environment-bindings/moodText.js) (`MOOD_TEXT`, `moodTextOf`), передає `main.js` (`setLocale`) | спека §5.7 п.2–3: кнопки — `pointerup` у межах (захоплення) + Enter/Space, без `click`/`mouse*` і без i18n у модулі (BOUNDARY-6 = вирази I4/I-C3 Tilecraft) | guard BOUNDARY-6, `tests/moodPad.test.js`, `probe-scene-env-moodpad` |
 | GPU-таймер | [src/engine/gpuTimer.js](../../src/engine/gpuTimer.js) (`GpuTimer`: `begin(label)`, `ms`, `drain`); мітки — `renderFrame` у [main.js](../../src/main.js) | мітки не вкладаються; зміна неба — мітка `sky` всередині кадру таймера | `runBenchmark`, `probe-scene-env-measure` |

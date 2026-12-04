@@ -12,6 +12,89 @@
 Сценарії для телефона — лише дотики. Старі сценарії нижче, що кажуть про `--host`,
 відкривайте на драфті.
 
+## E6. Передача пакета 1.1 у Tilecraft
+
+**Прийнято власником через `handoff:next` 2026-12-04.**
+
+Копія в `viewer/engines/three/core/environment/` має печатку Ultra-Water
+`bbd7356` від 2026-12-04. Специфікація — `viewer/engines/three/WEATHER-MOOD-SPEC.md`,
+тема `weather-mood` — у `ua-dream/AGENTS.md`. За дорученням власника Codex
+створив коміт Tilecraft `442a9d15` у гілці `feat/islands_mvp`. Перевірки
+передачі виконано в терміналі. Підключення пакета до сцени належить до теми
+Tilecraft `weather-mood`.
+
+- Ultra-Water — перед комітом guard пройшов за 0,37 с, typecheck 0 помилок.
+  Під час рев’ю focused 3/3,
+  `npm test` 412/412.
+- Tilecraft — перед комітом guard пройшов по 306 файлах, I4 — 0 слухачів,
+  I-C3 — пройшов, shared strict — 0 діагностик. Окремий typecheck — 0 помилок.
+  Імпорт пакета й 14/14 SHA-256 підтверджено.
+- `npm run lint` до і після копіювання повернув код 1 із тими самими
+  9 помилками `eslint(no-unused-expressions)` і 133 попередженнями.
+  Цільовий oxlint для пакета повернув код 0 без діагностик.
+
+### QA-E6-1. Печатка пакета
+
+**qa:mode:** cli
+**qa:open:** PowerShell, `D:/work/js-games/ua-dream/tilecraft`.
+**qa:action:** виконати в терміналі цей блок. Git-блоби джерела мають LF,
+перевірка враховує перетворення Git на CRLF під час checkout.
+
+```powershell
+@'
+import { strict as assert } from 'node:assert';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { ENVIRONMENT_VERSION } from './viewer/engines/three/core/environment/index.js';
+
+const root = 'viewer/engines/three/core/environment';
+const seal = JSON.parse(readFileSync(root + '/seal.json', 'utf8'));
+assert.equal(seal.version, '1.1');
+assert.equal(ENVIRONMENT_VERSION, seal.version);
+const files = readdirSync(root, { recursive: true, withFileTypes: true })
+  .filter(entry => entry.isFile())
+  .map(entry => (entry.parentPath + '/' + entry.name).slice(root.length + 1).replaceAll('\\', '/'))
+  .filter(file => file !== 'seal.json');
+assert.deepEqual(files.sort(), Object.keys(seal.files).sort());
+const stamp = 'scene-environment@' + seal.version + ', source: Ultra-Water ' + seal.commit + ' ' + seal.date;
+for (const [file, hash] of Object.entries(seal.files)) {
+  const lines = readFileSync(root + '/' + file, 'utf8').replaceAll('\r\n', '\n').split('\n');
+  assert.ok(lines.shift().includes(stamp), file);
+  if (file.endsWith('.md')) assert.equal(lines.shift(), '', file);
+  assert.equal(createHash('sha256').update(lines.join('\n')).digest('hex'), hash, file);
+}
+console.log(stamp + ' — ' + files.length + '/' + files.length + ' SHA-256 OK');
+'@ | node --input-type=module
+```
+
+**qa:inspect:** рядок версії та кількість підтверджених SHA-256 у stdout.
+**qa:expected:** `scene-environment@1.1, source: Ultra-Water bbd7356 2026-12-04 — 14/14 SHA-256 OK`.
+
+### QA-E6-2. Guard Tilecraft
+
+**qa:mode:** cli
+**qa:open:** PowerShell, `D:/work/js-games/ua-dream/tilecraft`.
+**qa:action:** виконати `node scripts/audit/guard.mjs`.
+**qa:inspect:** рядки I4 та I-C3 і код виходу.
+**qa:expected:** код 0, I4 — 0 слухачів, I-C3 позначено `✓`.
+
+### QA-E6-3. Typecheck Tilecraft
+
+**qa:mode:** cli
+**qa:open:** PowerShell, `D:/work/js-games/ua-dream/tilecraft`.
+**qa:action:** виконати `npm run typecheck`.
+**qa:inspect:** підсумок typecheck.
+**qa:expected:** код 0 і `typecheck: 0 помилок, baseline тримається.`
+
+### QA-E6-4. Лінтер копії
+
+**qa:mode:** cli
+**qa:open:** PowerShell, `D:/work/js-games/ua-dream/tilecraft`.
+**qa:action:** виконати `./node_modules/.bin/oxlint.cmd viewer/engines/three/core/environment`.
+**qa:inspect:** діагностики для `core/environment/` і код виходу.
+**qa:expected:** код 0, діагностик немає.
+
+
 ## E5b. Віджет 1.1: ввід без `click`, тексти від хоста
 
 **Прийнято власником через `handoff:next` 2026-12-04.**
