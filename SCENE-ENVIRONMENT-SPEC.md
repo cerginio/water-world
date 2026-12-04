@@ -1,14 +1,17 @@
 # Scene Environment — оцінка двигуна оточення й переносний модуль
 
-Статус: v1.0, 2026-11-24 — фази E0–E4 закрито, текст приведено до коду
-(модуль `scene-environment@1.0`). Перша редакція — чернетка v0.1 від
-2026-11-22; оцінки §2–§3 лишились оцінками за читанням коду, заміри — у
+Статус: v1.1, 2026-12-03 — фази E0–E4 закрито (модуль
+`scene-environment@1.0`); додано версію модуля 1.1 для перенесення в three
+(§5.7) і фази E5–E6 (§6). Перша редакція — чернетка v0.1 від 2026-11-22;
+оцінки §2–§3 лишились оцінками за читанням коду, заміри — у
 [docs/scene-environment/QA.md](docs/scene-environment/QA.md) → E0, E2.
 
-Область: `Ultra-Water/`, новий `src/environment/`. Tilecraft
+Область: `Ultra-Water/`, `src/environment/`. Tilecraft
 (`D:/work/js-games/ua-dream/tilecraft`) з цього репозиторію лише читається
-([spec.md](spec.md) §1). Інтеграцію в three описано тут як ціль і вимоги. Її
-реалізація — окрема спека в Tilecraft (§5.6).
+([spec.md](spec.md) §1), з одним винятком (рішення власника 2026-12-03): фаза
+E6 кладе туди копію модуля з печаткою й спеку інтеграції (§5.6, §6).
+Інтеграцію в three описано тут як ціль і вимоги. Її реалізація — окрема спека
+в Tilecraft (`viewer/engines/three/WEATHER-MOOD-SPEC.md`), окрема тема там.
 
 Пов'язані документи: [MOOD-WEATHER-SPEC.md](MOOD-WEATHER-SPEC.md) — головний
 споживач; [EDGE-OF-THE-ELEMENTS-SPEC.md](EDGE-OF-THE-ELEMENTS-SPEC.md) §2.3,
@@ -155,6 +158,8 @@ QA E2 — B без D** ([DECISIONS.md](DECISIONS.md) «Оточення: оно�
 - заміри кроків неба (`measureEnvironment`);
 - UI-компонент вікна погоди (чистий DOM, без фреймворку) — окремий вхід
   `ui/moodPad.js` зі своїми стилями `ui/moodPad.css`. Плагін three його монтує.
+  З версії 1.1 віджет не слухає `click`/`mouse*` і не несе перекладів:
+  тексти дає хост (§5.7).
 
 Не портується: океан, прибій, рельєф, тайли, PostFX (AgX, автоекспозиція), прив'язка
 `sea` — усе це лишається в Ultra-Water.
@@ -251,8 +256,9 @@ const { elevation, azimuth, tint } = sunAt(SUN_PATH_V1, t);   // час доби
   `ldrLights().iblExposure`: так, щоб IBL заміняв HemisphereLight (хост з IBL
   ставить інтенсивність півсфери 0). Потрібен лише хостам із
   `MeshStandardMaterial`. Множник `LDR_IBL_K` підібрано на ясному полудні; у
-  тумані на заході білий з IBL 0.32 — нижче підлоги, тому **для three IBL за
-  замовчуванням вимкнено** (E4), підлога без IBL тримається під усіма якорями;
+  тумані на заході білий з IBL 0.32 — нижче підлоги, тому **для three IBL
+  вимкнено** (E4; рішення власника 2026-12-03, §8 п.7), підлога без IBL
+  тримається під усіма якорями;
 - нижня півсфера — `'ground'` (нейтральний ґрунт), а не море;
 - тло за замовчуванням — **стриманий градієнт неба без хмар** (колір неба й
   горизонту з поточного стану, без диска хмар); повне небо з хмарами —
@@ -261,18 +267,19 @@ const { elevation, azimuth, tint } = sunAt(SUN_PATH_V1, t);   // час доби
 
 ### 5.5. Інтеграція в three (ціль; реалізація — у Tilecraft)
 
-Повніші вимоги, звірені з кодом Tilecraft `36dc43ab` (writer-и фону
-`aura-control` і `scene-presentation`, світло `viewer-session`, тік
-`render-frame`), і відкриті питання — у чернетці
-[docs/scene-environment/TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md](docs/scene-environment/TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md).
-Нижче — вихідні вимоги цієї спеки.
+Повніші вимоги, звірені з кодом Tilecraft `36dc43ab` і повторно з
+`a0c2318c` (2026-12-03; writer-и фону `aura-control` і `scene-presentation`,
+світло `viewer-session`, тік `render-frame`) — у чернетці
+[docs/scene-environment/TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md](docs/scene-environment/TILECRAFT-ENVIRONMENT-SPEC-DRAFT.md),
+яка в E6 стає `viewer/engines/three/WEATHER-MOOD-SPEC.md`. Нижче — вихідні
+вимоги цієї спеки.
 
 За архітектурою three (PAPER-CRUMPLE §3.1):
 
 ```
-plugins/environment.js        панель: вікно погоди (ui/moodPad.js), runtime-делегат
-shell/environment-control.js  власник: env, світло, scene.background у режимі 'sky'
-core/environment/*            копія модуля (§5.6)
+plugins/weather-mood.js        панель: вікно погоди (ui/moodPad.js), runtime-делегат
+shell/weather-mood-control.js  власник: env, світло, scene.background у режимі 'sky'
+core/environment/*             копія модуля (§5.6)
 ```
 
 Вимоги до тієї спеки:
@@ -281,24 +288,39 @@ core/environment/*            копія модуля (§5.6)
    (`model | white | black`). Потрібна четверта опція `sky`: aura делегує
    власникові оточення, а не пише фон паралельно. У режимі `sky` фон за
    замовчуванням — стриманий градієнт, повне небо — опція (§5.4, §8 п.1).
+   Два наявні місця не є другим writer-ом і в перевірці — названі винятки:
+   стартовий колір `scene.background` у `viewer-session.js` до створення
+   `aura-control`; прев'ю `scene-state-preview.js` — окрема `THREE.Scene` зі
+   своїм DirectionalLight, яка копіює лише `scene.background`. Наслідок:
+   у режимі `sky` прев'ю стану сцени без неба (фон `null`) — прийнято як
+   обмеження (§8 п.8).
 2. **Один writer світла.** `viewer-session` створює HemisphereLight і
    DirectionalLight. Власник оточення отримує на них посилання або замінює їх
    своїми; дві пари світла одночасно неприпустимі.
 3. **Runtime-делегат** `enabled` / `setEnabled` за SHELL-PLUGIN-CONFIG §5.1;
    вимкнення повертає попередній фон і світло.
 4. **Тік** — з шини `render-frame`, без власного RAF.
-5. **Products** — через `product-client` capability `environment`:
-   `setMood(v, a)`, `setDay(t)`, `state()`, `subscribe('environment-changed')`. Тоді
+5. **Products** — через `product-client` capability **`weather-mood`** (§8 п.6;
+   `presentation.setEnvironment('light' | 'calm')` лишається палітрою без
+   неба): `setMood(v, a)`, `setDay(t)`, `state()`,
+   `subscribe('weather-mood-changed')`. Тоді
    `story-space` і `frame-flight` задають початковий настрій сцени. Після
    першого дотику людини до віджета її вибір має перевагу до кінця сесії:
    `setMood`/`setDay` продукту його не перезаписують, `state()` показує, чий
    вибір діє (§8 п.4).
 6. **Вартість:** куб 256², без тіней від сонця за замовчуванням, перепікання
-   лише на зміну стану (у версії 1.0 дрейф хмар перепікає куб і з тлом
-   `'gradient'` — хост ставить `cloudSpeed: 0`). Тінь — рішення хоста: плагін дає напрямок, колір і
-   `sun-changed`, тінь не створює й не перемальовує (§8 п.3).
+   лише на зміну стану — з модулем 1.1 це забезпечує сам модуль (§5.7 п.1),
+   хостові `cloudSpeed: 0` не потрібен. Тінь — рішення хоста: плагін дає напрямок, колір і
+   `sun-changed`, тінь не створює й не перемальовує (§8 п.3). Вартість
+   `update` на телефоні міряється на першому завантаженні в Tilecraft
+   (кнопка Measure sky / `measureEnvironment`, Samsung Xclipse 540) — критерій
+   приймання тієї фази, не умова E6 (§8 п.9).
 7. **Context loss:** `env.restoreContext()` з наявного `scene-view-lifecycle`.
 8. **Масштаб:** небо спрямоване, від масштабу сцени не залежить.
+9. **IBL** (`scene.environment`) не вмикається (§5.4, §8 п.7).
+10. **Віджет і тексти:** плагін монтує `createMoodPad` з копії й передає
+    тексти зі свого i18n (§5.7 п.3); ввід віджета вже без `click`, тож guard
+    Tilecraft I4 і I-C3 на копії зелені (§5.7 п.2).
 
 ### 5.6. Як ділити код між репозиторіями
 
@@ -316,7 +338,39 @@ core/environment/*            копія модуля (§5.6)
 мажорна — змінений контракт (значення за замовчуванням, прибраний експорт,
 ідентичність `env.cube` / `env.sun.*`).
 
-## 6. Фази (усі закрито 2026-11-23…24)
+### 5.7. Версія 1.1 — для перенесення в three (рішення власника 2026-12-03)
+
+Пробна копія 1.0 у Tilecraft `a0c2318c` (2026-12-03) валить guard Tilecraft
+двома правилами, обидва — на `ui/moodPad.js`: **I4** (`click` у
+`viewer/engines/three/**` заборонено, ввід — через pointer-dispatcher) і
+**I-C3** (`core/` не знає про i18n; спрацьовує імпорт `./i18n/es/moodPad.js`).
+Решта модуля проходить guard, lint і typecheck. Рішення — один віджет для
+обох хостів (§8 п.10), а не окремий віджет у Tilecraft чи виняток у його guard.
+
+1. **Дрейф хмар при тлі `'gradient'`.** Хмари не рухаються і куб на дрейф не
+   перепікається: тло хмар не показує, а без IBL куб у three ніде не видно.
+   `env.active === false` у спокої при будь-якому `cloudSpeed`. Хмари в стані
+   (`cloudCoverage`) далі впливають на світло й колір градієнта. Для
+   `'sky'` (Ultra-Water) — без змін.
+2. **Ввід віджета без `click`/`mouse*`.** Кнопки віджета (запрошення,
+   «тихо», «плин», відкрити/закрити) спрацьовують на `pointerup` у межах
+   кнопки, з клавіатури — на Enter і Space; доступність не гірша, ніж у 1.0.
+   Перетягування на панелі й дузі — як було (`pointer*`).
+3. **Тексти дає хост.** `createMoodPad({ …, text })` бере об'єкт рядків від
+   хоста; у модулі лишається лише англійський набір за замовчуванням (форма
+   рядків — `MOOD_LOCALES.en` 1.0). Словники uk і es Ultra-Water виходять з
+   `src/environment/` у код Ultra-Water (`src/environment-bindings/`) і
+   передаються хостом; поведінка вибору мови в Ultra-Water не змінюється. У
+   модулі не лишається слова `i18n`, `messageKey` і викликів `.t(`.
+4. **Інваріант у Ultra-Water.** Правило guard: у `src/environment/**` немає
+   `addEventListener('click' | 'mouse…')` і збігів правила I-C3 Tilecraft.
+   Походження — інцидент 2026-12-03 (пункт вище). Механізм: повернення
+   одного `click` у `ui/moodPad.js` або імпорту `./i18n/…` валить guard.
+5. **Версія** — `scene-environment@1.1` (мінорна: `text` — нова опція;
+   прибраний `MOOD_LOCALES` з uk/es — зміна лише для Ultra-Water, яка
+   переходить у тій самій фазі).
+
+## 6. Фази (E0–E4 закрито 2026-11-23…24)
 
 | Фаза | Зміст | Вихід | Стан |
 |---|---|---|---|
@@ -326,6 +380,8 @@ core/environment/*            копія модуля (§5.6)
 | E2b. Хмари | Анімовані хмари в тлі й кубі (§3.3) | Хмари пливуть без стрибка на відбитті | закрито; §7 п.4 — запис власника |
 | E3. LDR | `output: 'ldr'`, `lowerHemisphere: 'ground'`, `ldrLights()`; демо-сторінка `env-demo.html` без води: MeshStandard + MeshBasic-«кадр» під усіма дев'ятьма якорями | Підлога читабельності виміряна | закрито |
 | E4. Пакет для three | Печатка версії, README модуля, чернетка спеки для Tilecraft (§5.5) | Передача в репозиторій Tilecraft | закрито; копію в Tilecraft не покладено |
+| E5. Модуль 1.1 | §5.7: дрейф при `'gradient'`, ввід віджета без `click`, тексти від хоста, правило guard, README і версія 1.1. Зачіпає код теми mood-weather (`src/environment/ui/`) | Ultra-Water без видимих змін: віджет і небо як у 1.0 | відкрито |
+| E6. Передача в Tilecraft | `pack-environment.mjs` → `tilecraft/viewer/engines/three/core/environment`; чернетка → `viewer/engines/three/WEATHER-MOOD-SPEC.md` (§5.5) з рядком реєстру тем там. Плагін і shell-власник — не тут, окрема тема Tilecraft | Копія 1.1 з печаткою, guard Tilecraft зелений | відкрито; після E5 |
 
 Пізніше й окремо: туман (§3.1), дощ (§3.2), тіні хмар.
 
@@ -346,6 +402,19 @@ core/environment/*            копія модуля (§5.6)
    якорями має білий ≥ 0.55 і чорний ≤ 0.25 sRGB; колір кадру при
    `output: 'ldr'` збігається з поточним three у ясний полудень (ΔE ≤ 2).
 6. E3: `renderer.toneMapping` хоста після `createEnvironment` не змінений.
+7. E5: при `background: 'gradient'` і `cloudSpeed: 1` за 10 с спокою
+   `env.active === false` і нуль перепікань граней; при `'sky'` дрейф і
+   перепікання як у 1.0 (`probe-scene-env-identity` — Δ 0 до еталона,
+   знятого на коді до E5).
+8. E5: у `src/environment/**` нуль `addEventListener('click' | 'mouse…')` і
+   нуль збігів `/\bmessageKey\b|\bi18n\b|\.t\s*\(/`; мутація з поверненим
+   `click` валить guard.
+9. E5: віджет у Ultra-Water працює дотиком, мишею і з клавіатури (Enter,
+   Space, стрілки) як у 1.0; мови uk / en / es показують ті самі рядки, що
+   до фази.
+10. E6: копія в Tilecraft — 1.1 з печаткою, `seal.json` збігається;
+    `node scripts/audit/guard.mjs`, `npm run lint` і `npm run typecheck`
+    Tilecraft зелені з копією.
 
 ## 8. Питання власнику — відповіді 2026-11-24
 
@@ -362,3 +431,16 @@ core/environment/*            копія модуля (§5.6)
    `setMood`/`setDay` продукту його не перезаписують (§5.5 п.5).
 5. **Еталонний телефон — Samsung (Xclipse 540)** власника, не OnePlus Nord 4:
    заміри E0 і критерій §7 п.3 — на ньому (§6, §7).
+
+Відповіді 2026-12-03 (перенесення в Tilecraft):
+
+6. **Capability у three — `weather-mood`** (§5.5 п.5).
+7. **IBL у three вимкнено.** Кадри на `MeshBasicMaterial` світла не бачать,
+   а IBL відкалібровано лише на полудень. Повернення — окремою фазою, якщо в
+   three з'являться сцени з MeshStandard, що виглядають пласко.
+8. **Прев'ю стану сцени без неба** в режимі `sky` прийнято (§5.5 п.1).
+9. **Вартість на телефоні** — заміряти після завантаження в Tilecraft
+   (§5.5 п.6).
+10. **Один віджет на два хости** (§5.7): віджет 1.1 без `click` і з текстами
+    від хоста, а не свій віджет у Tilecraft чи виняток у guard Tilecraft.
+11. **Дрейф хмар при тлі-градієнті вимикає модуль**, не хост (§5.7 п.1).
