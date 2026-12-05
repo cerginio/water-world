@@ -12,6 +12,7 @@ import { bindPanelCopy } from './ui/perfCopy.js';
 import { createTerrain } from './scene/terrain.js';
 import { createDecor } from './scene/decor.js';
 import { pickMap } from './scene/maps.js';
+import { lagoonVaultPlacement } from './scene/objects/lagoon.js';
 import { PlanarReflection } from './engine/PlanarReflection.js';
 import { PostFX } from './engine/PostFX.js';
 import { GpuTimer } from './engine/gpuTimer.js';
@@ -67,6 +68,9 @@ const mobile = args.has('mobile') || (!args.has('desktop') && matchMedia('(point
 // the map is picked before anything is built (ISLAND-MAPS-SPEC §4.1): missing or unknown ?map → island
 const map = pickMap(args.get('map'));
 const heightAt = map.heightAt, heroRock = map.heroRock();
+const vaultPlacement = map.id === 'lagoon' && args.has('vault-preview') ? lagoonVaultPlacement(heightAt) : null;
+/** @type {Awaited<ReturnType<typeof import('./scene/objects/vault/index.js').loadVault>> | undefined} */
+let vaultPreview;
 const quality = mobile
   ? { resolution: 0.6, msaa: 2, reflections: true, reflectionScale: 0.35, autoResolution: true }
   : { resolution: 1, msaa: 4, reflections: true, reflectionScale: 0.5 };
@@ -1352,6 +1356,7 @@ function tick(now) {
   desktopHints?.update();
   rig.update(dt);
   stations.update();
+  vaultPreview?.update(dt);
   renderFrame(dt);
   frames++;
   for (const resolve of activationWaiters) resolve(lifecycleState());
@@ -1426,6 +1431,8 @@ window.app.lifecycle = {
       stopRendering();
       document.removeEventListener('visibilitychange', onVisibility);
       chan.port1.close(); chan.port2.close();
+      vaultPreview?.dispose();
+      vaultPreview = undefined;
       controls.dispose();
       tiles.groupOrder.dispose();
       renderer.dispose();
@@ -1439,6 +1446,18 @@ window.app.lifecycle = {
 resize();
 applySun();
 views[ui.view]();
+if (vaultPlacement) {
+  const { x, y, z, frontX, frontZ } = vaultPlacement;
+  setShot(x + 16 * frontX - 8 * frontZ, y + 4.5, z + 16 * frontZ + 8 * frontX, x, y + 2.3, z);
+  import('./scene/objects/vault/index.js').then(({ loadVault }) => loadVault(vaultPlacement, terrain.patchProp))
+    .then((vault) => {
+      if (disposed) { vault.dispose(); return; }
+      vaultPreview = vault;
+      scene.add(vault.group);
+      vault.bind(renderer.domElement, camera);
+    })
+    .catch((error) => console.error('[vault-preview]', error));
+}
 // a link with ?story or ?tiles opens on the field once it has loaded and been placed (?story wins);
 // with ?walk it opens instead on the overview and goes down into the walker's eyes once the
 // field is there (Q2b: loading the story used to throw the camera out of the eyes)
