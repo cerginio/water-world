@@ -4,7 +4,7 @@
 > попередні сценарії Q0–Q9 — [_archive/QA-phases-Q0-Q9.md](_archive/QA-phases-Q0-Q9.md).
 > Архівовано 2026-11-26; контракти й виміряні факти нижче залишаються актуальними.
 
-Стан на 2026-12-04. Фази з [STORY-QUEST-SPEC.md](../../STORY-QUEST-SPEC.md)
+Стан на 2026-12-05. Фази з [STORY-QUEST-SPEC.md](../../STORY-QUEST-SPEC.md)
 (далі — «спека»). Q0–Q5b, QDa, QDb, Q6, Q7, Q8, Q9 і Q10 закрито й закомічено: каталог R2, `?story=`,
 оболонка `products/story-quest/`, персонаж ходить островом «очима», старт «огляд →
 очі», «поза тілом», стік, мініатюри на суші (`&minis`) і гідратація у воді, пліт і
@@ -19,7 +19,7 @@ Q9 — дошка на воді й гірки (сидить / глісер / п�
 Q10 — меню «Малюнок»: слоти з ескізами, «Покласти» й «Взяти в руки» (кадр з води) скрізь, долі з води.
 QA — [QA.md](QA.md).
 
-> **Далі:** усі заплановані фази Q0–Q10 та ES-WA-1–ES-WA-2 закрито.
+> **Далі:** Q0–Q10, ES-WA-1–ES-WA-2 та ROAD-2 закрито.
 
 ## НЕЗАКРИТЕ — почни звідси
 
@@ -40,6 +40,9 @@ Ultra-Water володіє каталогами, споживачами, runtime
 
 ~~5. **Q-QA — кайт, темп персонажа, аватар і силует хвиль.**~~ — ЗАКРИТО 2026-12-04.
    [Приймання й перевірки](QA.md#q-qa-кайт-і-керування-персонажем).
+
+~~6. **ROAD-2 — авторський порядок груп полілінії.**~~ — ЗАКРИТО 2026-12-05.
+   [Приймання й перевірки](QA.md#road-2-авторський-порядок-груп-полілінії).
 
 **Крос-репо explore-ux EX-6a — ЗАКРИТО, прийнято власником `handoff:next` 2026-11-26:** цей коміт містить правки
 `src/main.js`, `src/embed/index.js`, `products/shared/` (контракт, квести, lifecycle), `products/story-quest/main.js`,
@@ -111,7 +114,7 @@ guard → focused → probe ([TESTING.md](../../TESTING.md#рівні-прого
 
 ## Що зроблено і працює
 
-Baseline (Q-QA, 2026-12-04) — guard PASS 0,51 с, typecheck 0, focused 125/125, повний прогін 412/412, локальні проби керування 22,52 с і горизонту 4,87 с. [QA](QA.md#q-qa-кайт-і-керування-персонажем).
+Baseline (ROAD-2, 2026-12-05) — guard PASS 0,36 с, typecheck 0, focused 25/25, повний прогін 412/412, локальна проба перекриття 4,56 с. [QA](QA.md#road-2-авторський-порядок-груп-полілінії).
 
 | підсистема | де (файли, символи) | контракт | перевірка |
 | --- | --- | --- | --- |
@@ -128,6 +131,7 @@ Baseline (Q-QA, 2026-12-04) — guard PASS 0,51 с, typecheck 0, focused 125/125
 | Камера «очима» й «поза тілом» | `CameraRig.ride(eye, { approach, onArrive, onEnd })`, `boarding`, `dismount()`, lock `eyes`; `steer(forward, strafe)` — стік поза тілом; старт `startWalk`: `flyTo(island)` → 1.2 с → спуск 4 с | OWNER-3; DECISIONS «Персонаж: камери й телефон»; спуск — smootherstep + slerp, підлога до останніх 30 %, після V аватар зберігає напрямок погляду (WALKER-2) | `tests/walker.test.js`, `probe-story-q2b.mjs`, `probe-story-walker-qa` |
 | Стік і кнопки телефона | `src/walker/stick.js` (`createWalkerStick`, `stickVector`, `STICK`, `LABELS`, `setLabels` — мова з `scene.locale`; опція `action { hint, run }` — «Взяти»/«Покласти»/«Кайт»/«Відпустити кайт»; `flight` — «На дошку»/«Сісти»/«У воду»/«Пірнути»/«Випливти»; `menu` — кнопка «Малюнок» і панель `.walker-menu`: слоти (`MENU.slots` 3, ескізи `thumb`), дії `put`/`lift`, долі; у `main.js` — `menuSlots`, `menuActions`, `runMenu`; кожна кнопка — `say(button, name, text)` з іконкою суб'єкта з `icons.js` (`ICONS`, `SUBJECTS`, `NO_SUBJECT`, `iconOf`)), CSS `#walkerControls` у `src/ui/scene.css`; монтує `walkerReady()` у `main.js` на `mobile` / `?stick` | UI-вхід, як `moodPad`; хост DOM не знає; спека §4.2a — кнопка без суб'єкта ловиться тестом | `tests/walker.test.js` («stickVector», «subject icons»), `probe-story-q10`, `probe-story-q9` (крок 5), `probe-story-q5` (крок 7), `probe-story-q2b` (крок 3), `probe-story-q3` (кнопка), `probe-story-q4b` (крок 7) |
 | Мініатюри й гідратація | `src/tiles/miniatureLayout.js` (`layoutMiniatures`, `LAYOUT`, seed = id історії), `TileMiniatures.js` (`MINI`, `layout`, `take` — повні руки → рюкзак, `stow`, `unpack`, `packed`, `put` (з дошки — позаду), `unfoldCenter` + `freeAt` + `away`, `lift` — кадр з води в руки (`fold`), `thumbnail` — ескіз слота, `syncFrames`, події `take/put/unfold/hydrate/pack/unpack/lift`); у `main.js` — `layoutMinis()` (`?minis`), `miniAction()` (G), `packAction()` (B), `liftAction()` (U, `liftAtHand` у `deck.js`, `raft.forget`), `putAction()`, `app.minis` | DECISIONS «Мініатюри й гідратація», «Продукт…» (рюкзак), «Меню малюнку»: копія мешів, кадр поля прихований до `water`, тоді `moveFrame` | `tests/miniatures.test.js`, `probe-story-q3.mjs`, `probe-story-q10` |
+| Порядок груп полілінії | `src/tiles/tileRest.js` (`roadGroupOrder`), `TileGroupOrder.js` (`render`), `TileField`, `TileMiniatures` | ROAD-2. Ранг першої появи групи визначає перекриття непрозорих верхніх граней у шарі кадру. Глибина визначає перекриття між кадрами й об’єктами. | `probe-tile-group-order` |
 | Пліт і кайт | `src/tiles/TileRaft.js` (`TileRaft`: `decks`, `update` до кроку, `pose` після, `setKite`, `course`, `moveTo`, `drift`, `velocity`, `flying`, події `board/leave/kite/sea/takeoff/land`; `KITE` (+ `KITE.board.water/air` — кайт за фазою дошки), `bar` для проб), вигляд кайта `cKite.js` (`createCKite`, `C_KITE`, `wingPoint`; `raft.model.anchors()`), `raftMotion.js` (`RAFT`, `stepRaft`, `openWater`, `inOpenSea`), `TileFrameQuery` режим 3, `TileField.lockedFrames`, `syncShadow` (кадри в конверті дрейфу); у `main.js` — `raftUpdate()`, `kiteAction()` (K), `app.raft`, `SHORE_EXTENT` | DECISIONS «Пліт і кайт»; пліт = `placed`-кадр через `moveFrame`; у польоті кайт угорі, покинутий пліт — без `pull`; INVARIANTS SIM-1 | `tests/raft.test.js`, `cKite.test.js`, `probe-story-q4.mjs` |
 | Долі кадру | `src/tiles/frameFate.js` (`FATE`, `begin`/`undo`/`keep`/`stepFate`, `fateLook`, `TILE_FATE_GLSL`, `fatePiece`), `TileFates.js` (`give`, `undo`, `keep`, `open`, `facts`, `rate`, подія `change`), `TileSim.setFate` (`uFates`); `deckAtHand` у `walker/deck.js`; у `main.js` — `fateAction`, `fateHints`, Z/X/C/H/L, `app.fates` | DECISIONS «Долі кадру»; кадр під долею — `TileField.busyFrames`, не палуба, після C на власному плоті дошка чекає на WASD (WALKER-1) | `tests/fates.test.js`, `probe-story-q5.mjs`, `probe-story-walker-qa` |
 | Поверхня моря | `src/water/OceanSurface.js` | За косого погляду оцінка товщини враховує локальну глибину й зберігає силует гребенів (WATER-1) | `probe-water-horizon` |

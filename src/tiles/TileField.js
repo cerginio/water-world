@@ -8,6 +8,7 @@ import { TileInteraction } from './TileInteraction.js';
 import { TileFrameQuery } from './TileFrameQuery.js';
 import { TilePromotion, bindTilePromotion } from './TilePromotion.js';
 import { patchTileMaterial } from './TileMaterial.js';
+import { TileGroupOrder } from './TileGroupOrder.js';
 import { tileMotionLimit, tileBounds, applyTileBounds, fieldShadowBody } from './tileBounds.js';
 
 const MIN_DEPTH = 5;   // open water under the whole field (spec.md §6.5)
@@ -26,6 +27,7 @@ export class TileField {
     this.shadowBody = { pos: new THREE.Vector3(), radius: 1 };
     this.boundsEntries = [];
     this.renderer = renderer;
+    this.groupOrder = new TileGroupOrder(renderer);
     this.surface = surface;
     this.patchMaterial = patchMaterial;
     this.heightAt = heightAt;
@@ -145,6 +147,7 @@ export class TileField {
       mesh.name = `tiles-polyline-${part.layerIndex}-f${part.frameId}`;
       this.group.add(mesh);
       this.prepareMesh(mesh, part);
+      this.groupOrder.add(mesh, part, this.sim.uniforms);
     }
     const b = rest.bounds;
     this.extent.set(b.max.x - b.min.x, b.max.y - b.min.y);
@@ -347,6 +350,7 @@ export class TileField {
     this.unbindPromotion?.();
     this.unbindPromotion = null;
     this.promotion?.clear();
+    this.groupOrder.dispose();
     for (const proxy of [...this.shadowGroup.children]) {
       proxy.material.dispose();
       proxy.dispose?.();

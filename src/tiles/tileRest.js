@@ -205,9 +205,25 @@ function collectRoad(record, layers, space, tiles, runs) {
   return {
     layerIndex: record.layerIndex, frameId: record.frameId,
     geometry: geometry.clone(), baseY, aTile, aOffset, stats,
+    groupOrder: material.transparent ? null : roadGroupOrder(record.runRanges, layer.tiles),
     opacity: material.opacity,
     transparent: material.transparent, roughness: material.roughness ?? 0.9,
   };
+}
+
+// Match Tilecraft's first appearance rule, independent of run splitting and Y.
+function roadGroupOrder(ranges, tiles) {
+  const ranks = new Map(ranges.map(range => [range.sourceRef.groupId, 0]));
+  if (ranks.size < 2) return null;
+  let rank = 0;
+  for (const tile of tiles) {
+    if (tile && Number.isFinite(tile.x) && Number.isFinite(tile.y) && ranks.get(tile.g ?? null) === 0) {
+      ranks.set(tile.g ?? null, ++rank);
+      if (rank === ranks.size) break;
+    }
+  }
+  for (const [group, value] of ranks) if (!value) ranks.set(group, ++rank);
+  return { ranges, ranks };
 }
 
 function nearest(x, z, ids, tiles) {

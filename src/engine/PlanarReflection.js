@@ -24,7 +24,7 @@ export class PlanarReflection {
 
   setSize(w, h) { this.target.setSize(Math.max(1, Math.floor(w * this.scale)), Math.max(1, Math.floor(h * this.scale))); }
 
-  render(renderer, scene, camera) {
+  render(renderer, scene, camera, draw = (viewScene, viewCamera) => renderer.render(viewScene, viewCamera)) {
     const rc = this.camera;
     camPos.setFromMatrixPosition(camera.matrixWorld);
     rot.extractRotation(camera.matrixWorld);
@@ -51,6 +51,6 @@ export class PlanarReflection {
     renderer.setRenderTarget(this.target);
     renderer.setClearColor(0x000000, 0);
     renderer.clear(true, true, false);
-    renderer.render(scene, rc);
+    draw(scene, rc);
   }
 }

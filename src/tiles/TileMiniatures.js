@@ -426,6 +426,7 @@ export class TileMiniatures extends EventTarget {
           mesh.computeBoundingSphere();
         }
         mesh.layers.enable(1);   // in the planar reflection, as the field
+        if (polyline) this.field.groupOrder.add(mesh, part);
         item.body.add(mesh);
       }
       if (!parts.length) continue;

@@ -130,6 +130,7 @@ const query = new WaterQuery(renderer, surface, 512);
 const floaters = new Floaters({ scene, heightAt, patchMaterial: terrain.patchProp });
 const underwater = new UnderwaterPass(surface, camera, caustics.uniforms);
 const tiles = new TileField({ scene, renderer, surface, patchMaterial: terrain.patchProp, heightAt, terrainGeometry: terrain.geometry, mobile, floaters, camera, rig });
+const drawReflection = (reflectedScene, reflectedCamera) => tiles.groupOrder.render(reflectedScene, reflectedCamera, 'reflection');
 let camWater = 0, walkerWater = 0, wasSubmerged = false, uwComp = 1;
 const look = { underwater: 0.55 };   // exposure compensation under water (auto exposure lifts it to milk otherwise)
 
@@ -1113,7 +1114,7 @@ function renderFrame(dt) {
 
   timer.begin('reflection');
   if (quality.reflections && !submerged) {
-    reflection.render(renderer, scene, camera);
+    reflection.render(renderer, scene, camera, drawReflection);
     su.uReflection.value = reflection.target.texture;
   } else su.uReflection.value = emptyReflection;
 
@@ -1121,7 +1122,7 @@ function renderFrame(dt) {
   renderer.setRenderTarget(hdrRT);
   renderer.setClearColor(0x000000, 1);
   renderer.clear(true, true, false);
-  renderer.render(scene, camera);
+  tiles.groupOrder.render(scene, camera);
 
   timer.begin('water');
   su.uShadowMap.value = sunLight.shadow.map.depthTexture;
@@ -1426,6 +1427,7 @@ window.app.lifecycle = {
       document.removeEventListener('visibilitychange', onVisibility);
       chan.port1.close(); chan.port2.close();
       controls.dispose();
+      tiles.groupOrder.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     }
