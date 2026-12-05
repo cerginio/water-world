@@ -1,21 +1,17 @@
-import { AnimationMixer, Box3, Group, Mesh, Raycaster, Vector2, Vector3 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Box3, Group, Mesh, Raycaster, Vector2, Vector3 } from 'three';
+import { loadVaultModel, vaultCycle } from './mechanism.js';
 
-const modelUrl = new URL('./vault.glb', import.meta.url).href;
 const SCALE = 0.55;
-// Seconds on the authored clip, with the idle time at either end trimmed.
-const OPEN = { from: 1.65, to: 3.5 };
-const CLOSE = { from: 5.25, to: 8.5 };
 const TOUCH_OFFSETS = [[-10, 0], [10, 0], [0, -10], [0, 10]];
 
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {import('three').Camera} camera
- * @param {Group} model
+ * @param {import('three').Object3D} model
  * @param {import('three').Object3D} handle
- * @param {() => void} toggle
+ * @param {() => void} onHandleTap
  */
-function bindHandleTap(canvas, camera, model, handle, toggle) {
+function bindHandleTap(canvas, camera, model, handle, onHandleTap) {
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
   const ray = new Raycaster();
@@ -51,7 +47,7 @@ function bindHandleTap(canvas, camera, model, handle, toggle) {
     if (press?.pointerId !== event.pointerId) return;
     const tapped = !moved(event) && hit(event);
     press = null;
-    if (tapped) toggle();
+    if (tapped) onHandleTap();
   }, options);
   canvas.addEventListener('pointercancel', cancel, options);
   canvas.addEventListener('lostpointercapture', cancel, options);
@@ -65,10 +61,7 @@ function bindHandleTap(canvas, camera, model, handle, toggle) {
  * @param {(material: import('three').Material) => void} patchProp
  */
 export async function loadVault(placement, patchProp) {
-  const { scene: model, animations } = await new GLTFLoader().loadAsync(modelUrl);
-  const clip = animations.find((item) => item.name === 'outside_object.003Action');
-  const handle = model.getObjectByName('outside_object011');
-  if (!clip || clip.duration < CLOSE.to || !handle) throw new Error('Vault GLB is missing the door clip or handle.');
+  const { model, mechanism } = await loadVaultModel();
   const bounds = new Box3().setFromObject(model, true);
   const center = bounds.getCenter(new Vector3());
   const group = new Group();
@@ -91,38 +84,32 @@ export async function loadVault(placement, patchProp) {
   });
   materials.forEach(patchProp);
 
-  const mixer = new AnimationMixer(model);
-  const action = mixer.clipAction(clip).play();
-  action.paused = true;
-  mixer.update(0);
-  let next = OPEN;
-  let moving = false;
+  let targetTime = 0;
   let unbind = () => {};
-  function toggle() {
-    if (moving) return;
-    action.time = next.from;
-    moving = true;
+  function toggleVaultDoor() {
+    if (mechanism.time !== targetTime) return;
+    if (targetTime === vaultCycle.open) {
+      targetTime = vaultCycle.locked;
+    } else {
+      mechanism.seek(0);
+      targetTime = vaultCycle.open;
+    }
   }
 
   return {
     group,
     /** @param {HTMLCanvasElement} canvas @param {import('three').Camera} camera */
     bind(canvas, camera) {
-      unbind = bindHandleTap(canvas, camera, model, handle, toggle);
+      unbind();
+      unbind = bindHandleTap(canvas, camera, model, mechanism.handle, toggleVaultDoor);
     },
     update(dt) {
-      if (!moving) return;
-      action.time = Math.min(next.to, action.time + dt);
-      mixer.update(0);
-      if (action.time === next.to) {
-        moving = false;
-        next = next === OPEN ? CLOSE : OPEN;
-      }
+      if (mechanism.time === targetTime) return;
+      mechanism.seek(Math.min(targetTime, mechanism.time + dt));
     },
     dispose() {
       unbind();
-      mixer.stopAllAction();
-      mixer.uncacheRoot(model);
+      mechanism.dispose();
       group.removeFromParent();
     },
   };

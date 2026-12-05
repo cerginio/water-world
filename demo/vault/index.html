@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Стенд механізму сейфа</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #141719; color: #eef0ed; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; display: grid; grid-template-rows: auto minmax(240px, 1fr) auto; }
+    header, footer { padding: .8rem 1rem; background: #1d2225; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+    h1 { font-size: 1.1rem; margin: 0; }
+    main { position: relative; min-width: 0; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; position: absolute; inset: 0; }
+    #loading { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 1rem; }
+    .controls { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    button { font: inherit; color: inherit; border: 1px solid #596469; border-radius: .35rem; background: #2a3135; padding: .4rem .65rem; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    button[aria-pressed="true"], #play { color: #172028; border-color: #9adee6; background: #9adee6; }
+    fieldset { display: grid; gap: .65rem; border: 0; padding: 0; margin: 0; }
+    .timeline { display: grid; grid-template-columns: auto minmax(2rem, 1fr) auto; gap: .8rem; align-items: center; }
+    input[type="range"] { width: 100%; accent-color: #9adee6; }
+    output { font-variant-numeric: tabular-nums; min-width: 4.5rem; text-align: right; }
+    #phase { margin-inline-start: auto; color: #a7e4ea; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Стенд механізму сейфа</h1>
+    <div class="controls" role="group" aria-label="Ракурс">
+      <button id="inside" type="button" aria-pressed="true" disabled>Зсередини</button>
+      <button id="outside" type="button" aria-pressed="false" disabled>Ззовні</button>
+      <label><input id="room" type="checkbox" disabled> Показати приміщення</label>
+    </div>
+  </header>
+  <main>
+    <canvas id="viewport" aria-label="Тривимірна модель сейфа"></canvas>
+    <p id="loading" role="status">Завантажую модель…</p>
+  </main>
+  <footer>
+    <fieldset id="transport" aria-label="Керування циклом" disabled>
+      <div class="controls">
+        <button id="play" type="button">Відтворити</button>
+        <button id="previous-frame" type="button">−1 кадр</button>
+        <button id="next-frame" type="button">+1 кадр</button>
+        <button id="reset" type="button">На початок</button>
+        <button id="unlocked" type="button">Відімкнено</button>
+        <button id="open" type="button">Відчинено</button>
+        <button id="closed" type="button">Зачинено</button>
+        <button id="locked" type="button">Замкнено</button>
+        <span id="phase">Замкнено</span>
+      </div>
+      <div class="timeline">
+        <label for="timeline">Час циклу</label>
+        <input id="timeline" type="range" min="0" step="any" value="0">
+        <output id="time">0,00 с</output>
+      </div>
+    </fieldset>
+  </footer>
+  <script type="module" src="./stand.js"></script>
+</body>
+</html>
