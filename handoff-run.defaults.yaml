@@ -1,0 +1,15 @@
+# Спільні параметри handoff-run для Ultra-Water.
+schemaVersion: 1
+
+models:
+  phase: { model: gpt-6-sol, reasoningEffort: medium }
+  qa: { model: gpt-6-sol, reasoningEffort: medium }
+  metrics: { model: gpt-6-luna, reasoningEffort: low }
+
+maxTurnMinutes: 60
+
+service:
+  cwd: .
+  argv: [node, node_modules/vite/bin/vite.js, --host, localhost]
+  readyUrl: http://localhost:5199/
+  readyTimeoutMs: 30000
