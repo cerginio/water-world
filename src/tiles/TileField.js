@@ -228,6 +228,9 @@ export class TileField {
       vertexColors: polyline, roughness: part.roughness ?? 0.8, metalness: 0,
       transparent: part.transparent, depthWrite: !part.transparent, opacity: part.opacity ?? 1,
       side: polyline ? THREE.DoubleSide : THREE.FrontSide,
+      // LCR prisms share cap and wall vertices. Face normals keep wall shading
+      // off the caps and follow the rendered surface when the ribbon bends.
+      flatShading: polyline,
     });
     this.patchMaterial(m);
     return m;
