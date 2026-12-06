@@ -1,5 +1,6 @@
 import { AnimationClip, AnimationMixer, MathUtils } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { sealVaultRoomJoints } from './roomJoints.js';
 
 const modelUrl = new URL('./vault.glb', import.meta.url).href;
 const hingeClipName = 'door_swing';
@@ -17,7 +18,9 @@ export const vaultCycle = {
 
 export async function loadVaultModel() {
   const { scene: model, animations } = await new GLTFLoader().loadAsync(modelUrl);
-  return { model, mechanism: createVaultMechanism(model, animations) };
+  const mechanism = createVaultMechanism(model, animations);
+  model.updateMatrixWorld(true);
+  return { model, mechanism, disposeJoints: sealVaultRoomJoints(model) };
 }
 
 /**

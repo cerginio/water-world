@@ -59,7 +59,7 @@ export const PACE = Object.freeze({
 /**
  * @param {{ moveOnSheet: Function, ground: (x: number, z: number) => any,
  *   decks?: () => import('./deck.js').Deck[], water?: (x: number, z: number) => number,
- *   calm?: () => boolean }} world  calm — prefers-reduced-motion: the board planes, never lifts off (Q9)
+ *   calm?: () => boolean, constrainWalk?: Function }} world  calm — prefers-reduced-motion: the board planes, never lifts off (Q9)
  * @param {{ bodyScale?: number, eye?: number, wade?: number }} [options]
  */
 export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye, wade = WALK.wade } = {}) {
@@ -69,7 +69,7 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
     /** the eyes' offset from the feet's place after a jump (eyes() adds it) */ jump: { x: 0, y: 0, z: 0 },
     /** @type {Omit<import('./flight.js').BoardState, 'x' | 'y' | 'z'> | null} on the board (Q9: on the water or in the air) */ flight: null,
     /** @type {{ depth: number, target: number } | null} in the water (Q5b) */ swim: null };
-  const move = { moveOnSheet: world.moveOnSheet, ground: world.ground, bodyScale, wade };
+  const move = { moveOnSheet: world.moveOnSheet, ground: world.ground, constrainWalk: world.constrainWalk, bodyScale, wade };
   const radius = 0.15 * bodyScale;   // Tilecraft avatarBodyOf, as walkOnGround
   const decks = () => world.decks?.() ?? [];
   const deckOf = (id) => decks().find((d) => d.id === id) ?? null;

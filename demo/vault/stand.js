@@ -1,6 +1,7 @@
-import { Box3, Color, DirectionalLight, NeutralToneMapping, PerspectiveCamera, PMREMGenerator, Scene, Vector3, WebGLRenderer } from 'three';
+import { Box3, Color, DirectionalLight, Mesh, NeutralToneMapping, PerspectiveCamera, PMREMGenerator, Scene, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createVaultLighting } from '../../src/scene/objects/vault/lighting.js';
 import { loadVaultModel, vaultCycle } from '../../src/scene/objects/vault/mechanism.js';
 
 const canvas = document.querySelector('#viewport');
@@ -32,7 +33,6 @@ async function start() {
   environment.dispose();
   generator.dispose();
   const light = new DirectionalLight(0xfff1de, 2);
-  light.position.set(-5, 6, 3);
   scene.add(light);
 
   const camera = new PerspectiveCamera(38, 1, 0.05, 80);
@@ -45,7 +45,22 @@ async function start() {
   const building = model.getObjectByName('vault_room');
   const doorPanel = model.getObjectByName('door_panel');
   const center = new Vector3();
-  building.visible = false;
+  const lighting = createVaultLighting(model, light.position);
+  const materials = new Set();
+  model.traverse((object) => {
+    if (object instanceof Mesh) {
+      const meshMaterials = Array.isArray(object.material) ? object.material : [object.material];
+      meshMaterials.forEach((material) => materials.add(material));
+    }
+  });
+  materials.forEach(lighting.patchMaterial);
+  function showRoom() {
+    building.visible = room.checked;
+    lighting.setEnabled(room.checked);
+    if (room.checked) light.position.set(8, 2, 3);
+    else light.position.set(-5, 6, 3);
+  }
+  showRoom();
   let playing = false;
   let lastFrame;
 
@@ -71,6 +86,7 @@ async function start() {
 
   function showTime(seconds) {
     mechanism.seek(seconds);
+    lighting.update();
     timeline.value = String(mechanism.time);
     time.value = formatTime.format(mechanism.time) + ' с';
     const stage = stageMarks.find(([key]) => mechanism.time <= vaultCycle[key]);
@@ -97,7 +113,7 @@ async function start() {
   timeline.addEventListener('input', () => jumpTo(timeline.valueAsNumber));
   inside.addEventListener('click', () => setView(true));
   outside.addEventListener('click', () => setView(false));
-  room.addEventListener('change', () => { building.visible = room.checked; });
+  room.addEventListener('change', showRoom);
 
   const resize = new ResizeObserver(() => {
     const { clientWidth, clientHeight } = canvas;

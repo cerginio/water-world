@@ -1,7 +1,9 @@
 import { Box3, Group, Mesh, Raycaster, Vector2, Vector3 } from 'three';
 import { loadVaultModel, vaultCycle } from './mechanism.js';
+import { createVaultLighting } from './lighting.js';
+import { vaultMountOffset, vaultScale } from './layout.js';
+import { createVaultSurfaces } from './surfaces.js';
 
-const SCALE = 0.55;
 const TOUCH_OFFSETS = [[-10, 0], [10, 0], [0, -10], [0, 10]];
 
 /**
@@ -59,19 +61,21 @@ function bindHandleTap(canvas, camera, model, handle, onHandleTap) {
  * building on the map while the GLB keeps the mechanism's original node transforms.
  * @param {ReturnType<typeof import('../lagoon.js').lagoonVaultPlacement>} placement
  * @param {(material: import('three').Material) => void} patchProp
+ * @param {Vector3} sunDirection
  */
-export async function loadVault(placement, patchProp) {
-  const { model, mechanism } = await loadVaultModel();
+export async function loadVault(placement, patchProp, sunDirection) {
+  const { model, mechanism, disposeJoints } = await loadVaultModel();
+  const lighting = createVaultLighting(model, sunDirection);
   const bounds = new Box3().setFromObject(model, true);
   const center = bounds.getCenter(new Vector3());
   const group = new Group();
   group.name = 'lagoon-vault';
-  group.position.set(placement.x, placement.y - 0.35, placement.z);
+  group.position.set(placement.x, placement.y + vaultMountOffset, placement.z);
   // The door faces +X in the GLB.
   group.rotation.y = Math.atan2(-placement.frontZ, placement.frontX);
   const mount = new Group();
-  mount.scale.setScalar(SCALE);
-  mount.position.set(-center.x * SCALE, -bounds.min.y * SCALE, -center.z * SCALE);
+  mount.scale.setScalar(vaultScale);
+  mount.position.set(-center.x * vaultScale, -bounds.min.y * vaultScale, -center.z * vaultScale);
   mount.add(model);
   group.add(mount);
 
@@ -82,7 +86,12 @@ export async function loadVault(placement, patchProp) {
     const meshMaterials = Array.isArray(object.material) ? object.material : [object.material];
     meshMaterials.forEach((material) => materials.add(material));
   });
-  materials.forEach(patchProp);
+  for (const material of materials) {
+    patchProp(material);
+    lighting.patchMaterial(material);
+  }
+  lighting.update();
+  const surfaces = createVaultSurfaces(model, model.getObjectByName('door_hinge'));
 
   let targetTime = 0;
   let unbind = () => {};
@@ -92,12 +101,15 @@ export async function loadVault(placement, patchProp) {
       targetTime = vaultCycle.locked;
     } else {
       mechanism.seek(0);
+      lighting.update();
+      surfaces.update();
       targetTime = vaultCycle.open;
     }
   }
 
   return {
     group,
+    ...surfaces,
     /** @param {HTMLCanvasElement} canvas @param {import('three').Camera} camera */
     bind(canvas, camera) {
       unbind();
@@ -106,10 +118,13 @@ export async function loadVault(placement, patchProp) {
     update(dt) {
       if (mechanism.time === targetTime) return;
       mechanism.seek(Math.min(targetTime, mechanism.time + dt));
+      lighting.update();
+      surfaces.update();
     },
     dispose() {
       unbind();
       mechanism.dispose();
+      disposeJoints();
       group.removeFromParent();
     },
   };

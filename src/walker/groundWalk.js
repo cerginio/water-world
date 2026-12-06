@@ -80,12 +80,12 @@ export function clearOfWater(ground, x, z, radius, options = {}) {
  * One move of the walker. `pose` = { x, y, z }; `offset` = { x, z } on the ground plane.
  * Returns { x, y, z, normal } with y and normal from `ground` at the new point.
  * @param {{ moveOnSheet: Function, ground: (x: number, z: number) => ({ height: number, normal: any } | null),
- *   bodyScale?: number, wade?: number, piece?: number, candidates?: Function }} world
+ *   bodyScale?: number, wade?: number, piece?: number, candidates?: Function, constrainWalk?: Function }} world
  *   `candidates` — Tilecraft obstacles for moveOnSheet (none on the island yet).
  */
 export function walkOnGround(pose, offset, world) {
   const { moveOnSheet, ground, bodyScale = WALK.bodyScale, wade = WALK.wade, piece = WALK.piece,
-    candidates = () => [] } = world;
+    candidates = () => [], constrainWalk } = world;
   const radius = 0.15 * bodyScale;   // Tilecraft avatarBodyOf
   const length = Math.hypot(offset.x, offset.z);
   const pieces = Math.max(1, Math.ceil(length / piece));
@@ -98,9 +98,10 @@ export function walkOnGround(pose, offset, world) {
     // Standing in deep water already (a spawn, a dropped pose): walk freely, never deeper.
     const wet = isWater(ground, p.x, p.z, wade);
     const next = wet ? moved : clearOfWater(ground, moved.x, moved.z, radius, { wade });
-    const g = next && ground(next.x, next.z);
+    const contact = next && (constrainWalk?.(p, next, radius) ?? next);
+    const g = contact && ground(contact.x, contact.z);
     if (!g || (wet && g.height < p.y)) break;   // off the terrain, wedged, or deeper: stop where it was
-    p = { x: next.x, y: g.height, z: next.z };
+    p = { x: contact.x, y: g.height, z: contact.z };
     normal = g.normal;
   }
   return { ...p, normal };

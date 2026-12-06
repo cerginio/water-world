@@ -126,6 +126,24 @@ describe('miniatures', () => {
     expect(minis.counts().found).toBe(1);
   });
 
+  test('a miniature goes on the vault floor and stays clear of the wall', () => {
+    const field = fakeField();
+    const floor = 3;
+    const minis = new TileMiniatures(field, {
+      scene: new THREE.Scene(),
+      ground: (x) => ({ height: x < 5 ? floor : 1, normal: { x: 0, y: 1, z: 0 } }),
+      pathClear: (from, to, radius) => Math.max(from.x, to.x) + radius < 5,
+    });
+    minis.layout('story', { x: 0, z: 0 });
+    const holder = { x: 4.5, y: floor, z: 0, yaw: Math.PI / 2 };
+    const item = minis.take('a', holder);
+    expect(minis.put(holder)).toBe('ground');
+    expect(item.root.position.y).toBe(floor);
+    expect(item.root.position.x).toBeGreaterThan(holder.x);
+    expect(item.root.position.x + item.radius).toBeLessThan(5);
+    expect(minis.nearest(5.1, 0)).toBeNull();
+  });
+
   test('a large rotated frame is capped and can be taken from outside its footprint', () => {
     const { minis } = setup(64);
     const a = minis.get('a');

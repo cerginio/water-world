@@ -10,9 +10,12 @@ import { bindSunLight } from './environment-bindings/hostBinding.js';
 import { bindSea, WATER_PRESETS } from './environment-bindings/seaBinding.js';
 import { bindPanelCopy } from './ui/perfCopy.js';
 import { createTerrain } from './scene/terrain.js';
+import { ISLAND_SIZE } from './scene/islandHeight.js';
+import { TERRAIN_SEGMENTS } from './scene/terrainGeometry.js';
 import { createDecor } from './scene/decor.js';
 import { pickMap } from './scene/maps.js';
 import { lagoonVaultPlacement } from './scene/objects/lagoon.js';
+import { withVaultFoundation } from './scene/objects/vault/layout.js';
 import { PlanarReflection } from './engine/PlanarReflection.js';
 import { PostFX } from './engine/PostFX.js';
 import { GpuTimer } from './engine/gpuTimer.js';
@@ -66,9 +69,12 @@ document.body.appendChild(renderer.domElement);
 const args = new URLSearchParams(location.search);
 const mobile = args.has('mobile') || (!args.has('desktop') && matchMedia('(pointer: coarse)').matches);
 // the map is picked before anything is built (ISLAND-MAPS-SPEC §4.1): missing or unknown ?map → island
-const map = pickMap(args.get('map'));
+const baseMap = pickMap(args.get('map'));
+const vaultPlacement = baseMap.id === 'lagoon' && args.has('vault-preview') ? lagoonVaultPlacement(baseMap.heightAt) : null;
+const map = vaultPlacement
+  ? { ...baseMap, heightAt: withVaultFoundation(baseMap.heightAt, vaultPlacement, ISLAND_SIZE / TERRAIN_SEGMENTS) }
+  : baseMap;
 const heightAt = map.heightAt, heroRock = map.heroRock();
-const vaultPlacement = map.id === 'lagoon' && args.has('vault-preview') ? lagoonVaultPlacement(heightAt) : null;
 /** @type {Awaited<ReturnType<typeof import('./scene/objects/vault/index.js').loadVault>> | undefined} */
 let vaultPreview;
 const quality = mobile
@@ -84,7 +90,7 @@ controls.maxDistance = 6000;
 // clamp, station flights and the frame drag all go through it.
 const rig = new CameraRig({
   camera, controls,
-  ground: (x, z) => heightAt(x, z) + 0.8,
+  ground: (x, z) => (vaultPreview?.floorAt(x, z)?.height ?? heightAt(x, z)) + 0.8,
   water: () => camWater,
 });
 rig.bind(renderer.domElement, isEditing);
@@ -307,6 +313,7 @@ function placeTiles() {
 // Built on first use: ~11 ms on a desktop (Q2a), a scene without the walker never pays it.
 let groundContact = null;
 const walkGround = (x, z) => (groundContact ??= new TerrainContact(terrain.geometry, terrain.geometry.parameters.width)).at(x, z);
+const storyGround = (x, z) => vaultPreview?.floorAt(x, z) ?? walkGround(x, z);
 let walkerHost = null, walkerLoading = null, walkerStick = null, desktopHints = null;
 let sceneLocale = sceneLocaleOf(args.get('lang'), navigator.language);
 document.documentElement.lang = sceneLocale;
@@ -330,7 +337,9 @@ function walkerSpawn() {
   return { x: p.x, z: p.y, yaw: Math.atan2(out.x, out.y) };
 }
 async function walkerReady() {
-  walkerLoading ??= createWalkerHost({ scene, rig, ground: walkGround, canvas: renderer.domElement, isEditing,
+  walkerLoading ??= createWalkerHost({ scene, rig, ground: storyGround,
+    constrainWalk: (from, to, radius) => vaultPreview?.constrainWalk(from, to, radius) ?? to,
+    canvas: renderer.domElement, isEditing,
     decks: () => raft?.decks() ?? [],
     pull: { active: () => !!raft?.kite.up, course: (dir) => raft?.course(dir) }, water: () => walkerWater,
     calm: () => reducedMotion.matches });
@@ -390,9 +399,13 @@ let minis = null;
 /** The loaded story's frames → miniatures (again, all of them); null without a story. */
 function layoutMinis() {
   if (!tiles.loaded) { minis?.clear(); return null; }
-  minis ??= new TileMiniatures(tiles, { ground: walkGround, scene, freeAt: (x, z, r) => deckClear(raft?.decks() ?? [], x, z, r) });
+  minis ??= new TileMiniatures(tiles, { ground: storyGround, scene,
+    pathClear: (from, to, radius) => vaultPreview?.pathClear(from, to, radius) ?? true,
+    freeAt: (x, z, r) => deckClear(raft?.decks() ?? [], x, z, r) });
   const spawn = walkerSpawn();
-  minis.layout(String(tiles.source), { x: spawn.x, z: spawn.z }, { blocked: map.blocked });
+  minis.layout(String(tiles.source), { x: spawn.x, z: spawn.z }, {
+    blocked: (x, z) => map.blocked?.(x, z) || vaultPreview?.occupies(x, z),
+  });
   return minis;
 }
 /**
@@ -1449,7 +1462,7 @@ views[ui.view]();
 if (vaultPlacement) {
   const { x, y, z, frontX, frontZ } = vaultPlacement;
   setShot(x + 16 * frontX - 8 * frontZ, y + 4.5, z + 16 * frontZ + 8 * frontX, x, y + 2.3, z);
-  import('./scene/objects/vault/index.js').then(({ loadVault }) => loadVault(vaultPlacement, terrain.patchProp))
+  import('./scene/objects/vault/index.js').then(({ loadVault }) => loadVault(vaultPlacement, terrain.patchProp, env.sun.direction))
     .then((vault) => {
       if (disposed) { vault.dispose(); return; }
       vaultPreview = vault;

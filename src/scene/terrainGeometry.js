@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { halfTexture } from '../engine/halfTexture.js';
 import { ISLAND_SIZE } from './islandHeight.js';
 
+export const TERRAIN_SEGMENTS = 384;
+
 // Grid mesh of the map's relief (heightAt — the map profile's, src/scene/maps.js) plus a half-float
 // heightmap of the same footprint, which the water uses for shore depth (wave damping, shallow
 // colour, foam).
-export function buildTerrain(heightAt, segments = 384, mapSize = 256) {
+export function buildTerrain(heightAt, segments = TERRAIN_SEGMENTS, mapSize = 256) {
   const geo = new THREE.PlaneGeometry(ISLAND_SIZE, ISLAND_SIZE, segments, segments);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;

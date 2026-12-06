@@ -339,7 +339,7 @@ export function createTerrain({ map, env, caustics, floatShadow, water, absorpti
     uFogDensity: { value: 1 / 18000 },
   };
 
-  const { geometry } = buildTerrain(heightAt, 384);
+  const { geometry } = buildTerrain(heightAt);
   const groundMat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, envMapIntensity: 0.9 });
   patch(groundMat, uniforms, 'terrain');
   const ground = new THREE.Mesh(geometry, groundMat);

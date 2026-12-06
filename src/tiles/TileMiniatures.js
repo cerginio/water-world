@@ -61,15 +61,16 @@ function footprintDistance(x, z, corners) {
 /**
  * @param {any} field a TileField
  * @param {{ ground: (x: number, z: number) => any, scene: any, scale?: number, eye?: number,
- *   freeAt?: (x: number, z: number, r: number) => boolean }} options
+ *   freeAt?: (x: number, z: number, r: number) => boolean, pathClear?: (from: {x: number, z: number}, to: {x: number, z: number}, radius: number) => boolean }} options
  *   `freeAt` — no other frame on the water within r of (x, z): an unfold does not lie over a raft (Q4b)
  */
 export class TileMiniatures extends EventTarget {
-  constructor(field, { ground, scene, scale = MINI.scale, eye = 1.6, freeAt = /** @type {(x: number, z: number, r: number) => boolean} */ (() => true) }) {
+  constructor(field, { ground, scene, scale = MINI.scale, eye = 1.6, freeAt = /** @type {(x: number, z: number, r: number) => boolean} */ (() => true), pathClear }) {
     super();
     this.field = field;
     this.ground = ground;
     this.freeAt = freeAt;
+    this.pathClear = pathClear;
     this.scene = scene;
     this.scale = scale;
     this.eye = eye;
@@ -141,6 +142,7 @@ export class TileMiniatures extends EventTarget {
     let best = null, bd = reach;
     for (const item of this.items) {
       if (item.state !== 'ground' || !item.root.visible) continue;
+      if (this.pathClear && !this.pathClear({ x, z }, item.root.position, 0)) continue;
       const d = footprintDistance(x - item.root.position.x, z - item.root.position.z, item.corners);
       if (d <= bd) { best = item; bd = d; }
     }
@@ -196,7 +198,17 @@ export class TileMiniatures extends EventTarget {
     const back = holder.flight ? -1 : 1;
     const f = { x: back * Math.sin(holder.yaw), z: back * Math.cos(holder.yaw) };
     const d = item.radius + 0.5;
-    const x = holder.x + f.x * d, z = holder.z + f.z * d;
+    let x = holder.x + f.x * d, z = holder.z + f.z * d;
+    if (this.pathClear) {
+      // Shorten the placement when the projected footprint would meet a wall.
+      let step = d;
+      while (!this.pathClear(holder, { x, z }, item.radius)) {
+        step -= 0.1;
+        if (step < 0) return null;
+        x = holder.x + f.x * step;
+        z = holder.z + f.z * step;
+      }
+    }
     const g = this.ground(x, z);
     const yaw = holder.yaw + item.relYaw;
     if (g && g.height >= MINI.sea) {
