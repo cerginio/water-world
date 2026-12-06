@@ -6,6 +6,7 @@ import { TerrainContact } from '../../../src/scene/TerrainContact.js';
 import { lagoonDecor } from '../../../src/scene/lagoonDecor.js';
 import { castleLayout, PLAN, SITE, TOWERS, planPoint, toLocal, toWorld } from '../../../src/scene/objects/castle/layout.js';
 import { buildCastle, castleSolids, castleSupport } from '../../../src/scene/objects/castle/index.js';
+import { STUDIO, studioTarget } from '../../../src/scene/objects/castle/interior.js';
 import { walkOnGround } from '../../../src/walker/groundWalk.js';
 
 const ground=()=>({height:.2,normal:{x:0,y:1,z:0}});
@@ -97,17 +98,24 @@ describe('C2 castle',()=>{
   });
   it('mounts meshes and releases geometry/materials when disposed',()=>{
     const castle=buildCastle(ground);
-    const meshes=castle.group.children;
+    const meshes=castle.group.children.filter(child=>child.isMesh);
+    const lights=castle.group.children.filter(child=>child.isPointLight);
     const count=meshes.length;
     expect(count).toBeGreaterThan(0);
     expect(new Set(meshes.map(mesh=>mesh.name)).size).toBe(count);
     let disposed=0;
-    for(const mesh of castle.group.children) {
+    for(const mesh of meshes) {
       expect([...mesh.geometry.attributes.position.array].every(Number.isFinite)).toBe(true);
       mesh.geometry.addEventListener('dispose',()=>disposed++);
       mesh.material.addEventListener('dispose',()=>disposed++);
     }
-    castle.dispose(); expect(disposed).toBe(2*count); expect(castle.group.children).toHaveLength(0);
+    expect(lights.map(light=>light.name)).toEqual(['castle-warm-P0-0','castle-warm-P0-1','castle-warm-P1-2','castle-warm-P2-3']);
+    expect(lights).toHaveLength(4);
+    for(const light of lights) {
+      expect(light.castShadow).toBe(false);
+      light.addEventListener('dispose',()=>disposed++);
+    }
+    castle.dispose(); expect(disposed).toBe(2*count+lights.length); expect(castle.group.children).toHaveLength(0);
   });
   it('clears lagoon terrain at P0 and reaches the toe on the rendered terrain',()=>{
     const map=MAPS.lagoon,{geometry,heightMap}=buildTerrain(map.heightAt);
@@ -129,6 +137,35 @@ describe('C2 castle',()=>{
       const {pose}=walk(spawn,[coord(12,9),coord(12,38)],actual);
       expect(pose.y).toBeCloseTo(spawn.y);
     } finally {contact.texture.dispose();geometry.dispose();heightMap.dispose();}
+  });
+});
+
+describe('C4 interior',()=>{
+  it('leaves room approaches and the garden cross open while blocking the actual furniture',()=>{
+    const routes=[
+      [-3.6,[[9,5],[9,2.1]]],
+      [0,[[9,5],[9,2.4]]], [0,[[15,5],[15,2.55]]],
+      [0,[[12,13],[12,5],[12,9],[6.9,9],[17.1,9]]],
+      [3.6,[[17.1,9],[21,9],[21,8.65]]],
+    ];
+    for (const [y,[[x,z],...points]] of routes) walk(at(x,y,z),points.map(([u,v])=>coord(u,v)));
+    const [x,z]=planPoint(STUDIO.x,STUDIO.z);
+    for(const dx of [-1.12,0,1.12]) {
+      const start=toWorld({x:x+dx,y:3.6,z:z+1.25});
+      expect(support(start,toWorld({x:x+dx,y:3.6,z:z+.7}),radius)).toBeNull();
+    }
+    expect(check(9.55,0,7.3)).toBeNull();
+  });
+
+  it('offers the existing shelf contract only from the worktop side on P2',()=>{
+    const holder={...at(STUDIO.x,3.6,8.85),yaw:SITE.yaw+Math.PI};
+    const mount=studioTarget(holder);
+    expect(mount?.id).toBeLessThan(0); // independent of vault slot IDs
+    expect(mount?.onShelf).toBe(true);
+    expect(mount?.position.y).toBeCloseTo(SITE.y+3.6+STUDIO.height+.022);
+    for(const wrong of [{...holder,y:holder.y-3.6},{...holder,yaw:SITE.yaw},
+      {...holder,flight:true},{...holder,swim:true},{...at(STUDIO.x,3.6,7.45),yaw:SITE.yaw},
+      {...at(STUDIO.x+1.6,3.6,8.85),yaw:holder.yaw}]) expect(studioTarget(wrong)).toBeNull();
   });
 });
 

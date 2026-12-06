@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { castleLayout, PLAN, SITE, planPoint, toLocal, toWorld } from './layout.js';
 import { addArchitecture, CASTLE_PALETTE, wallFinish } from './architecture.js';
+import { castleInterior, castleLights, INTERIOR_PALETTE, studioTarget } from './interior.js';
 
 const EPS = 1e-6;
 const UP = Object.freeze({ x:0,y:1,z:0 });
@@ -60,14 +61,14 @@ const distanceToWall = (wall,x,z) => {
  * @param {ReturnType<typeof castleLayout>['surfaces']} solids
  * @param {(x:number,z:number)=>{height:number}|null} ground
  * @returns {import('../../../walker/groundWalk.js').WalkSupport} */
-export function castleSupport(layout,solids,ground) {
+export function castleSupport(layout,solids,ground,interior=castleInterior()) {
   const floor=layout.surfaces.filter(p=>p.kind!=='foundation'&&p.kind!=='core');
   const foundation=solids.filter(p=>p.kind==='foundation');
   const columns = new Map();
   // Index once; a walking substep never scans unrelated floors or wing geometry.
   const cell=2;
   const key=(x,z)=>`${Math.floor(x/cell)},${Math.floor(z/cell)}`;
-  /** @type {Map<string,{support:typeof floor, solids:typeof solids, walls:typeof layout.walls}>} */
+  /** @type {Map<string,{support:typeof floor, solids:typeof solids, walls:{bounds:number[],poly:number[][],y:number,top:number}[]}>} */
   const grid=columns;
   const put=(bounds,putPart)=>{
     for(let i=Math.floor((bounds[0]-.5)/cell);i<=Math.floor((bounds[1]+.5)/cell);i++) {
@@ -81,6 +82,7 @@ export function castleSupport(layout,solids,ground) {
   for(const p of floor) put(p.bounds,c=>c.support.push(p));
   for(const p of solids) put(p.bounds,c=>c.solids.push(p));
   for(const w of layout.walls) put(w.bounds,c=>c.walls.push(w));
+  for(const p of interior) if(p.solid) put(p.bounds,c=>c.walls.push(p));
   const foot=(p,tolerance)=>{
     /** @type {(typeof floor)[number] | undefined} */
     let best;
@@ -165,21 +167,26 @@ export function buildCastle(ground) {
     prism({poly,at:()=>top,bottom:()=>y},buffer(wallFinish(w)));
   }
   addArchitecture(layout,buffer,addPrism);
+  const interior=castleInterior(), palette={...CASTLE_PALETTE,...INTERIOR_PALETTE};
+  for(const part of interior) addPrism(part,part.kind);
   for(const [kind,positions] of buffers) {
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     geo.computeVertexNormals();
-    const [color,roughness]=CASTLE_PALETTE[kind];
+    const [color,roughness]=palette[kind];
     const mat=new THREE.MeshStandardMaterial({color,roughness,side:THREE.DoubleSide});
+    if(kind==='amber') { mat.emissive.setHex(0xff9f40); mat.emissiveIntensity=.58; }
     const mesh=new THREE.Mesh(geo,mat);
     mesh.name=`castle-${kind}`;
     mesh.receiveShadow=true;
     group.add(mesh);
   }
-  return {group,resolveWalk:castleSupport(layout,solids,ground),dispose(){
+  group.add(...castleLights());
+  return {group,studioTarget,resolveWalk:castleSupport(layout,solids,ground,interior),dispose(){
     group.removeFromParent();
     for(const child of [...group.children]) {
       if(child instanceof THREE.Mesh) { child.geometry.dispose();child.material.dispose(); }
+      if(child instanceof THREE.PointLight) child.dispose();
       group.remove(child);
     }
   }};

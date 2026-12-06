@@ -429,17 +429,18 @@ function miniAction() {
   return minis.carried ? minis.put(s) : null;
 }
 function pictureSlot(holder) {
-  const mount = vaultPreview?.storageTarget(holder, walkerHost.walker.eyes().position.y);
+  const vaultMount = vaultPreview?.storageTarget(holder, walkerHost.walker.eyes().position.y);
+  const mount = vaultMount ?? castlePreview?.studioTarget(holder);
   const stored = mount && minis.items.find((item) => item.mount?.id === mount.id);
-  return { mount, stored };
+  return { mount, stored, inVault: !!vaultMount };
 }
 
 /** What the action button can do in the current pose. */
 function miniHint() {
   if (!minis?.active || walkerHost?.mode !== 'eyes') return null;
   const s = walkerHost.state;
-  const { mount, stored } = pictureSlot(s);
-  if (minis.carried && mount && !stored) return 'store';
+  const { mount, stored, inVault } = pictureSlot(s);
+  if (minis.carried && mount && !stored) return inVault ? 'store' : 'put';
   return stored || minis.nearest(s.x, s.z) ? 'take' : minis.carried ? 'put' : null;
 }
 /** B: the next miniature out of the backpack into the hands, or the one held into it. */

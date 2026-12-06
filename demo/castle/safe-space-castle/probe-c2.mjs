@@ -5,9 +5,10 @@ import { chromium } from 'playwright';
 import { TOWERS, PLAN, SITE, planPoint } from '../../../src/scene/objects/castle/layout.js';
 
 const started=performance.now();
+const interior=process.argv.includes('--interior');
 const base=process.env.TILES_URL ?? 'http://localhost:5199/';
 assert.ok(process.env.TMPDIR, 'Set TMPDIR to the QA scratch directory');
-const out=await mkdtemp(join(process.env.TMPDIR,'castle-c2-'));
+const out=await mkdtemp(join(process.env.TMPDIR,interior?'castle-c4-':'castle-c2-'));
 console.log(JSON.stringify({out}));
 const browser=await chromium.launch({channel:process.env.CASTLE_CHROME_CHANNEL||undefined,args:['--use-angle=d3d11']});
 try {
@@ -28,9 +29,18 @@ try {
   });
   await capture('sea');
   url.searchParams.set('walk','');
+  if(interior) {
+    url.searchParams.set('tiles','story-8-frames-hibrid');
+    url.searchParams.set('minis','');
+  }
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.app?.walker?.mode==='eyes');
   const trace=[];
+  const look=async (yaw,pitch=0)=>page.evaluate(({yaw,pitch,site})=>{
+    const w=window.app.walker.walker;
+    w.step(0,{look:{yaw:site+yaw-w.state.yaw,pitch:pitch-w.state.pitch}});
+  },{yaw,pitch,site:SITE.yaw});
+  const view=async(name,yaw,pitch)=>{await look(yaw,pitch); await capture(name);};
   // Drive the real walker's public input step, never assign its pose. The entry
   // and exit additionally go through real key events and the frame loop.
   const way=async (name,points)=>{
@@ -78,6 +88,7 @@ try {
   await page.locator('body > canvas').first().focus();
   await byKey('KeyW',planPoint(12,9.5)[1],true);
   await way('P1-court',[[12,9,0]]);
+  if(interior) await look(-2.51,-.08);
   await capture('P1-court');
   const a=TOWERS[0], b=TOWERS[1];
   const towerDoor=(t,dir)=>{
@@ -93,16 +104,38 @@ try {
   const linkA=(y)=>[[8,5,y],[5.3,5.25,y],towerDoor(a,1),towerDoor(a,-1),[2.70,4.62,y]];
   const linkB=(y)=>[[16,13,y],[18.7,12.75,y],towerDoor(b,1),towerDoor(b,-1),[21.30,13.38,y]];
   const spanA=stair(a), spanB=stair(b);
+  const outlook=async(t)=>{
+    const side=-t.stair, y=3*PLAN.rise;
+    const landing=t.stair===1?spanA[3]:spanB[3];
+    const front=t.z+t.stair*3.53, outer=t.x+side*1.72;
+    const path=[[landing[0],front,y],[outer,front,y],[outer,t.z,y]];
+    await way(`P4 ${t.id} outlook`,path);
+    await view(`P4-${t.id}-panorama`,side*Math.PI/2,-.035);
+    await way(`P4 ${t.id} to landing`,[...path.slice(0,-1).reverse(),landing]);
+  };
   const loop=async (level,y)=>{
     const corners=[[6.9,5,y],[17.1,5,y],[17.1,13,y],[6.9,13,y]];
     await way(`${level}: обидва напрями`,[...corners,corners[0],...corners.slice(1).reverse(),corners[0]]);
   };
   await way('P1 north aisle',[[12,5,0]]);
+  if(interior) {
+    await way('P1 furnished rooms',[[9,5,0],[9,2.4,0]]);
+    await view('P1-hearth',Math.PI,-.08);
+    await way('P1 bedroom',[[9,5,0],[15,5,0],[15,2.55,0]]);
+    await view('P1-bedroom',Math.PI,-.12);
+    await way('P1 return to ring',[[15,5,0]]);
+  }
   await loop('P1',0);
   await way('P1→T-A',[[12,5,0],...linkA(0),spanA[3]]);
   await way('T-A: P1→P0',[...spanA].reverse());
   await capture('P0');
   await way('P0 north aisle',[...linkA(-3.6).reverse()]);
+  if(interior) {
+    await view('P0-wayfinding',1.45,-.04);
+    await way('P0 archive',[[9,5,-3.6],[9,2.15,-3.6]]);
+    await view('P0-archive',Math.PI,-.1);
+    await way('P0 return to ring',[[9,5,-3.6]]);
+  }
   await loop('P0',-3.6);
   await way('P0→T-A',linkA(-3.6));
   for(const n of [0,1,2,3]) await way(`T-A: P${n}→P${n+1}`,spanA);
@@ -112,20 +145,56 @@ try {
   await capture('T-A-upper');
   await way('P2 north aisle',[...linkA(3.6).reverse()]);
   await loop('P2',3.6);
+  let artwork;
+  if(interior) {
+    // Fixture setup only: the action under test is the real G binding at the table.
+    await page.waitForFunction(()=>window.app?.minis?.active);
+    await page.evaluate(()=>{
+      const {minis,walker}=window.app;
+      if(!minis.take(minis.items[0].frameId,walker.state)) throw Error('Cannot prepare the story miniature');
+    });
+    await way('P2-studio',[[17.1,5,3.6],[17.1,9,3.6],[21,9,3.6],[21,8.85,3.6]]);
+    await look(Math.PI,-.25);
+    assert.equal(await page.evaluate(()=>window.app.miniHint()),'put');
+    await page.keyboard.press('KeyG');
+    await page.waitForFunction(()=>window.app.minis.items[0]?.mount?.id===-1);
+    artwork=await page.evaluate(()=>{
+      const {mount,root,frameId}=window.app.minis.items[0];
+      return {id:mount.id,frameId,visible:root.visible,anchor:mount.position.toArray()};
+    });
+    assert.equal(artwork.visible,true);
+    await capture('P2-studio');
+    assert.equal(await page.evaluate(()=>window.app.miniHint()),'take');
+    await page.keyboard.press('KeyG');
+    await page.waitForFunction(()=>window.app.minis.carried===window.app.minis.items[0]);
+    await page.keyboard.press('KeyB');
+    await page.waitForFunction(()=>window.app.minis.packed.includes(window.app.minis.items[0]));
+    await look(Math.PI);
+    await way('P2 return to ring',[[21,9,3.6],[17.1,9,3.6]]);
+  }
   await way('P2→T-B',[[17.1,5,3.6],[17.1,13,3.6],...linkB(3.6),spanB[0]]);
   await capture('P2-gallery');
   await way('T-B: P2→P3',spanB);
   await way('P3-terrace',[...linkB(7.2).reverse(),[12,13,7.2]]);
   await capture('P3-terrace');
+  if(interior) {
+    await way('P3 panoramic edge',[[12,16.9,7.2]]);
+    await view('P3-panorama-island',0,-.045);
+    await way('P3 north edge',[[12,13,7.2],[17.1,13,7.2],[17.1,5,7.2],[12,5,7.2],[12,1.1,7.2]]);
+    await view('P3-panorama-sea',Math.PI,-.045);
+    await way('P3 return to ring',[[12,5,7.2],[17.1,5,7.2],[17.1,13,7.2],[12,13,7.2]]);
+  }
   await way('P3 west aisle',[[6.9,13,7.2],[6.9,5,7.2]]);
   await loop('P3',7.2);
   await way('P3→T-A',[...linkA(7.2),spanA[0]]);
   await way('T-A: P3→P4',spanA);
   await capture('P4-T-A');
+  if(interior) await outlook(a);
   await way('T-A: P4→P3',[...spanA].reverse());
   await way('P3→T-B',[...linkA(7.2).reverse(),[12,5,7.2],[17.1,5,7.2],[17.1,13,7.2],...linkB(7.2),spanB[0]]);
   await way('T-B: P3→P4',spanB);
   await capture('P4-T-B');
+  if(interior) await outlook(b);
   for(const n of [4,3,2,1]) await way(`T-B: P${n}→P${n-1}`,[...spanB].reverse());
   for(const n of [0,1,2,3]) await way(`T-B: P${n}→P${n+1}`,spanB);
   for(const n of [4,3,2]) await way(`T-B: P${n}→P${n-1}`,[...spanB].reverse());
@@ -143,5 +212,5 @@ try {
   });
   assert.ok(!returned.swim && Math.abs(returned.y+SITE.y-returned.ground)<.01, JSON.stringify(returned));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({segments:trace.length,waypoints:trace.flatMap(t=>t.points).length,returned,errors,seconds:(performance.now()-started)/1000}));
+  console.log(JSON.stringify({segments:trace.length,waypoints:trace.flatMap(t=>t.points).length,returned,artwork,errors,seconds:(performance.now()-started)/1000}));
 } finally { await browser.close(); }
