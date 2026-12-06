@@ -1,6 +1,7 @@
-import { AnimationClip, AnimationMixer, MathUtils } from 'three';
+import { AnimationClip, AnimationMixer, MathUtils, Mesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { sealVaultRoomJoints } from './roomJoints.js';
+import { addVaultBoltReceivers } from './boltReceivers.js';
 
 const modelUrl = new URL('./vault.glb', import.meta.url).href;
 const hingeClipName = 'door_swing';
@@ -20,7 +21,26 @@ export async function loadVaultModel() {
   const { scene: model, animations } = await new GLTFLoader().loadAsync(modelUrl);
   const mechanism = createVaultMechanism(model, animations);
   model.updateMatrixWorld(true);
-  return { model, mechanism, disposeJoints: sealVaultRoomJoints(model) };
+  const bolts = model.getObjectByName('locking_bolts');
+  const room = model.getObjectByName('vault_room');
+  if (!(bolts instanceof Mesh) || !room) throw new Error('Vault GLB is missing the bolts or room.');
+  const worldToModel = model.matrixWorld.clone().invert();
+  const extended = worldToModel.clone().multiply(bolts.matrixWorld);
+  mechanism.seek(vaultCycle.closed);
+  bolts.updateWorldMatrix(true, false);
+  const retracted = worldToModel.multiply(bolts.matrixWorld);
+  mechanism.seek(0);
+  model.updateMatrixWorld(true);
+  const disposeReceivers = addVaultBoltReceivers(model, room, bolts, extended, retracted);
+  const disposeJoints = sealVaultRoomJoints(model);
+  return {
+    model,
+    mechanism,
+    disposeRoomDetails() {
+      disposeReceivers();
+      disposeJoints();
+    },
+  };
 }
 
 /**

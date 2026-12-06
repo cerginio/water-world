@@ -1,3 +1,5 @@
+@import '../scene/objects/vault/presentation.css';
+
 /* The scene page's chrome: #perf, the tech strip, the station rail, the weather slot.
    Shared by index.html and products/story-quest/index.html (one scene, two pages). */
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }

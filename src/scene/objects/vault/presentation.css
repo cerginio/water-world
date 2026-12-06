@@ -1,0 +1,74 @@
+.vault-handle-hint {
+  position: fixed;
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff3cc;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.vault-handle-hint::before,
+.vault-handle-hint::after {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border: 2px solid #ffdb82;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px #241b0d, inset 0 0 0 1px #241b0d;
+}
+
+.vault-handle-hint::after {
+  animation: vault-handle-pulse 1.8s ease-out infinite;
+}
+
+@keyframes vault-handle-pulse {
+  from { opacity: 0.85; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.7); }
+}
+
+.vault-handle-hint span {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #10151de8;
+  font: 600 12px/1.4 system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.vault-camera-overlay {
+  position: fixed;
+  z-index: 4;
+  top: max(52px, calc(env(safe-area-inset-top) + 52px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, 72vw, 55vh);
+  overflow: hidden;
+  border: 1px solid #7f919f;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px #0008;
+  pointer-events: none;
+  color: #edf5fa;
+  font: 600 12px/1.4 system-ui, sans-serif;
+}
+
+.vault-camera-title,
+.vault-camera-status {
+  padding: 5px 10px;
+  background: #101820;
+}
+
+.vault-camera-status { color: #bdcbd5; }
+.vault-camera-image { aspect-ratio: 16 / 9; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vault-handle-hint::after { animation: none; }
+}

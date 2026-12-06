@@ -1,9 +1,10 @@
 import { Matrix4, Vector3 } from 'three';
-import { vaultDoor, vaultOpening, vaultRoom, vaultShell } from './layout.js';
+import { vaultCollar, vaultDoor, vaultOpening, vaultRoom, vaultShell } from './layout.js';
 
 // Coordinates in vault.glb before placement on the island.
 const portalLighting = /* glsl */ `
 uniform bool uVaultPortalEnabled;
+uniform bool uVaultCameraLight;
 uniform mat4 uVaultWorldToModel;
 uniform vec3 uVaultSun;
 uniform vec3 uVaultDoorCenter;
@@ -13,17 +14,23 @@ varying vec3 vVaultNormal;
 
 const vec3 vaultPortal = vec3(${vaultShell.maxX}, ${vaultOpening.y}, ${vaultOpening.z});
 const float vaultPortalRadius = ${vaultOpening.radius};
+const float vaultCollarRadius = ${vaultCollar.radius};
 const vec3 vaultRoomMin = vec3(${vaultRoom.minX}, ${vaultRoom.floorY}, ${vaultRoom.minZ});
 const vec3 vaultRoomMax = vec3(${vaultRoom.maxX}, ${vaultRoom.ceilingY}, ${vaultRoom.maxZ});
 
 float vaultPortalRay(vec3 point, vec3 ray) {
   if (ray.x <= 0.0001) return 0.0;
-  // The opening runs through both faces of the front wall.
-  float inner = max(0.0, (vaultRoomMax.x - point.x) / ray.x);
+  // The receiver ring narrows the opening inside the front wall.
+  float inner = max(0.0, (${vaultCollar.minX} - point.x) / ray.x);
+  float collar = (${vaultCollar.maxX} - point.x) / ray.x;
   float outer = (vaultPortal.x - point.x) / ray.x;
-  float edge = max(length((point + ray * inner - vaultPortal).yz),
-                   length((point + ray * outer - vaultPortal).yz));
-  float through = 1.0 - smoothstep(vaultPortalRadius - 0.04, vaultPortalRadius, edge);
+  float outerEdge = length((point + ray * outer - vaultPortal).yz);
+  float through = 1.0 - smoothstep(vaultPortalRadius - 0.04, vaultPortalRadius, outerEdge);
+  if (collar >= 0.0) {
+    float collarEdge = max(length((point + ray * inner - vaultPortal).yz),
+                           length((point + ray * collar - vaultPortal).yz));
+    through *= 1.0 - smoothstep(vaultCollarRadius - 0.04, vaultCollarRadius, collarEdge);
+  }
   float towardDoor = dot(ray, uVaultDoorNormal);
   if (abs(towardDoor) > 0.0001) {
     float distanceToDoor = dot(uVaultDoorCenter - point, uVaultDoorNormal) / towardDoor;
@@ -52,7 +59,7 @@ void applyVaultLighting(inout ReflectedLight lighting) {
     direct = vaultPortalRay(point, normalize(mat3(uVaultWorldToModel) * uVaultSun));
   }
   vec3 toPortal = vaultPortal - point;
-  float radiusSquared = vaultPortalRadius * vaultPortalRadius;
+  float radiusSquared = vaultCollarRadius * vaultCollarRadius;
   float sky = openArea * radiusSquared / (radiusSquared + dot(toPortal, toPortal));
   float facing = max(0.0, dot(face, normalize(toPortal)));
   float bounced = sky * mix(0.2, 1.0, facing);
@@ -82,6 +89,7 @@ export function createVaultLighting(model, sunDirection) {
   const hingeToModel = new Matrix4();
   const uniforms = {
     uVaultPortalEnabled: { value: true },
+    uVaultCameraLight: { value: false },
     uVaultWorldToModel: { value: new Matrix4() },
     uVaultSun: { value: sunDirection },
     uVaultDoorCenter: { value: new Vector3() },
@@ -89,6 +97,9 @@ export function createVaultLighting(model, sunDirection) {
   };
 
   return {
+    setCameraLight(enabled) {
+      uniforms.uVaultCameraLight.value = enabled;
+    },
     setEnabled(enabled) {
       uniforms.uVaultPortalEnabled.value = enabled;
     },
@@ -118,7 +129,16 @@ vVaultPosition = (meshToVault * vec4(transformed, 1.0)).xyz;
 vVaultNormal = mat3(meshToVault) * objectNormal;`);
         shader.fragmentShader = shader.fragmentShader
           .replace('void main() {', portalLighting + '\nvoid main() {')
-          .replace('#include <aomap_fragment>', '#include <aomap_fragment>\napplyVaultLighting(reflectedLight);');
+          .replace('#include <aomap_fragment>', '#include <aomap_fragment>\napplyVaultLighting(reflectedLight);')
+          .replace('#include <opaque_fragment>', `
+if (uVaultCameraLight) {
+  vec3 towardCamera = normalize(vViewPosition);
+  float facing = max(0.0, dot(normal, towardCamera));
+  float beam = smoothstep(0.74, 0.94, towardCamera.z);
+  outgoingLight += beam * (diffuseColor.rgb * (0.08 + 0.44 * facing)
+                 + vec3(0.04, 0.05, 0.07) * pow(facing, 4.0));
+}
+#include <opaque_fragment>`);
       };
     },
   };

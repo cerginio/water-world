@@ -1155,6 +1155,7 @@ function renderFrame(dt) {
 
   timer.begin('post');
   post.render(frame, dt);
+  vaultPreview?.renderOverlay(renderer, scene);
   timer.endFrame();
 }
 
@@ -1244,6 +1245,7 @@ async function still({ shot, frames = 60, dt = 1 / 60 } = {}) {
     raft?.pose(dt, walkerHost?.mode === 'off' ? null : walkerHost?.state);
     minis?.update(dt, walkerHost?.mode === 'off' ? null : walkerHost?.state);
     rig.update(dt);
+    vaultPreview?.update(dt);
     renderFrame(dt);
     if (i === frames - 1) {
       renderer.setRenderTarget(null);

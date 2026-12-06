@@ -3,6 +3,7 @@ import { loadVaultModel, vaultCycle } from './mechanism.js';
 import { createVaultLighting } from './lighting.js';
 import { vaultMountOffset, vaultScale } from './layout.js';
 import { createVaultSurfaces } from './surfaces.js';
+import { createVaultPresentation } from './presentation.js';
 
 const TOUCH_OFFSETS = [[-10, 0], [10, 0], [0, -10], [0, 10]];
 
@@ -64,7 +65,7 @@ function bindHandleTap(canvas, camera, model, handle, onHandleTap) {
  * @param {Vector3} sunDirection
  */
 export async function loadVault(placement, patchProp, sunDirection) {
-  const { model, mechanism, disposeJoints } = await loadVaultModel();
+  const { model, mechanism, disposeRoomDetails } = await loadVaultModel();
   const lighting = createVaultLighting(model, sunDirection);
   const bounds = new Box3().setFromObject(model, true);
   const center = bounds.getCenter(new Vector3());
@@ -95,6 +96,9 @@ export async function loadVault(placement, patchProp, sunDirection) {
 
   let targetTime = 0;
   let unbind = () => {};
+  let updatePresentation = (dt) => {};
+  /** @type {ReturnType<typeof createVaultPresentation> | undefined} */
+  let presentation;
   function toggleVaultDoor() {
     if (mechanism.time !== targetTime) return;
     if (targetTime === vaultCycle.open) {
@@ -113,18 +117,35 @@ export async function loadVault(placement, patchProp, sunDirection) {
     /** @param {HTMLCanvasElement} canvas @param {import('three').Camera} camera */
     bind(canvas, camera) {
       unbind();
+      presentation?.dispose();
+      const hud = createVaultPresentation(model, mechanism.handle, toggleVaultDoor, lighting.setCameraLight);
+      presentation = hud;
+      updatePresentation = (dt) => {
+        const time = mechanism.time;
+        const action = time !== targetTime ? null : time === vaultCycle.open ? 'close' : 'open';
+        const phase = targetTime !== vaultCycle.locked ? null
+          : time < vaultCycle.closed ? 'closing' : time < vaultCycle.locked ? 'locking' : 'locked';
+        hud.update(dt, camera, canvas, action, phase);
+      };
       unbind = bindHandleTap(canvas, camera, model, mechanism.handle, toggleVaultDoor);
     },
     update(dt) {
-      if (mechanism.time === targetTime) return;
-      mechanism.seek(Math.min(targetTime, mechanism.time + dt));
-      lighting.update();
-      surfaces.update();
+      if (mechanism.time !== targetTime) {
+        mechanism.seek(Math.min(targetTime, mechanism.time + dt));
+        lighting.update();
+        surfaces.update();
+      }
+      updatePresentation(dt);
+    },
+    /** @param {import('three').WebGLRenderer} renderer @param {import('three').Scene} scene */
+    renderOverlay(renderer, scene) {
+      presentation?.render(renderer, scene);
     },
     dispose() {
       unbind();
+      presentation?.dispose();
       mechanism.dispose();
-      disposeJoints();
+      disposeRoomDetails();
       group.removeFromParent();
     },
   };

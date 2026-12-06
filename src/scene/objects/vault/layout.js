@@ -11,6 +11,8 @@ export const vaultRoom = {
 };
 export const vaultShell = { minX: -18.054089, maxX: -1.021890, minZ: -7.116637, maxZ: 3.362393 };
 export const vaultOpening = { y: 0.107, z: -1.877, radius: 2.43 };
+// Clear opening of the steel receiver ring, inside the original jamb.
+export const vaultCollar = { minX: -1.777, maxX: -1.437, radius: 2.26 };
 export const vaultDoor = { x: -1.48, y: 0.107, z: -1.896, radius: 2.65 };
 const shellBottom = -4.001;
 const shellRadius = 5.6;

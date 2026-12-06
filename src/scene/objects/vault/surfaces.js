@@ -1,18 +1,18 @@
 import { Vector3 } from 'three';
-import { vaultDoor, vaultOpening, vaultRoom, vaultScale, vaultShell } from './layout.js';
+import { vaultCollar, vaultDoor, vaultOpening, vaultRoom, vaultScale, vaultShell } from './layout.js';
 
 // The circular opening narrows towards the sill. Use the chord at the
 // walking threshold so a full body fits between the jambs.
-const thresholdY = -2.13;
-const halfOpening = Math.sqrt(vaultOpening.radius ** 2 - (thresholdY - vaultOpening.y) ** 2);
+const thresholdY = -2.05;
+const halfOpening = Math.sqrt(vaultCollar.radius ** 2 - (thresholdY - vaultOpening.y) ** 2);
 const left = vaultOpening.z - halfOpening;
 const right = vaultOpening.z + halfOpening;
 const walls = [
   [vaultShell.minX, vaultRoom.minX, vaultShell.minZ, vaultShell.maxZ],
   [vaultRoom.minX, vaultRoom.maxX, vaultShell.minZ, vaultRoom.minZ],
   [vaultRoom.minX, vaultRoom.maxX, vaultRoom.maxZ, vaultShell.maxZ],
-  [vaultRoom.maxX, vaultShell.maxX, vaultShell.minZ, left],
-  [vaultRoom.maxX, vaultShell.maxX, right, vaultShell.maxZ],
+  [vaultCollar.minX, vaultShell.maxX, vaultShell.minZ, left],
+  [vaultCollar.minX, vaultShell.maxX, right, vaultShell.maxZ],
 ];
 
 /** @typedef {{x: number, z: number}} Point */
@@ -82,7 +82,7 @@ export function createVaultSurfaces(model, hinge) {
     /** @param {number} x @param {number} z */
     floorAt(x, z) {
       const p = point(x, z);
-      if (p.x >= vaultRoom.maxX && p.x <= vaultShell.maxX && p.z > left && p.z < right) return threshold;
+      if (p.x >= vaultCollar.minX && p.x <= vaultShell.maxX && p.z > left && p.z < right) return threshold;
       if (p.x >= vaultRoom.minX && p.x <= vaultRoom.maxX &&
           p.z >= vaultRoom.minZ && p.z <= vaultRoom.maxZ) return floor;
       return null;
