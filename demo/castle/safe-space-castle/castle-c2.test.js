@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Raycaster, Vector3 } from 'three';
 import { MAPS } from '../../../src/scene/maps.js';
 import { buildTerrain } from '../../../src/scene/terrainGeometry.js';
 import { TerrainContact } from '../../../src/scene/TerrainContact.js';
@@ -96,14 +97,17 @@ describe('C2 castle',()=>{
   });
   it('mounts meshes and releases geometry/materials when disposed',()=>{
     const castle=buildCastle(ground);
-    expect(castle.group.children).toHaveLength(5);
+    const meshes=castle.group.children;
+    const count=meshes.length;
+    expect(count).toBeGreaterThan(0);
+    expect(new Set(meshes.map(mesh=>mesh.name)).size).toBe(count);
     let disposed=0;
     for(const mesh of castle.group.children) {
       expect([...mesh.geometry.attributes.position.array].every(Number.isFinite)).toBe(true);
       mesh.geometry.addEventListener('dispose',()=>disposed++);
       mesh.material.addEventListener('dispose',()=>disposed++);
     }
-    castle.dispose(); expect(disposed).toBe(10); expect(castle.group.children).toHaveLength(0);
+    castle.dispose(); expect(disposed).toBe(2*count); expect(castle.group.children).toHaveLength(0);
   });
   it('clears lagoon terrain at P0 and reaches the toe on the rendered terrain',()=>{
     const map=MAPS.lagoon,{geometry,heightMap}=buildTerrain(map.heightAt);
@@ -126,4 +130,84 @@ describe('C2 castle',()=>{
       expect(pose.y).toBeCloseTo(spawn.y);
     } finally {contact.texture.dispose();geometry.dispose();heightMap.dispose();}
   });
+});
+
+describe('C3 architecture in the rendered geometry',()=>{
+  const withRays=fn=>{
+    const castle=buildCastle(ground);
+    castle.group.updateMatrixWorld(true);
+    const vector=([x,y,z])=>{const p=toWorld({x,y,z});return new Vector3(p.x,p.y,p.z);};
+    const hits=(start,end)=>{
+      const origin=vector(start), direction=vector(end).sub(origin);
+      return new Raycaster(origin,direction.clone().normalize(),0,direction.length()).intersectObjects(castle.group.children);
+    };
+    try {fn(hits);} finally {castle.dispose();}
+  };
+
+  it('keeps the portal and all 12 arcade bays open, with solid piers',()=>withRays(hits=>{
+    for (const x of [9.61,12,14.39]) for(const y of [.15,1.7,3.09]) {
+      expect(hits([x,y,18.75],[x,y,17.4])).toHaveLength(0);
+    }
+    expect(layout.arcades).toHaveLength(12);
+    for (const {a,b} of layout.arcades) {
+      const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
+      const nx=-dz/length, nz=dx/length;
+      const across=(u,y)=>{
+        const x=a[0]+u*dx/length, z=a[1]+u*dz/length;
+        return [[x-.48*nx,y,z-.48*nz],[x+.48*nx,y,z+.48*nz]];
+      };
+      for (const u of [.56,length/2,length-.56]) {
+        expect(hits(...across(u,2.2))).toHaveLength(0);
+        const [p,q]=across(u,0).map(([x,,z])=>({x,y:0,z}));
+        walk(toWorld(p),[q]);
+      }
+      expect(hits(...across(length/2,3.18)).length).toBeGreaterThan(0);
+      const [x,z]=a;
+      expect(support(toWorld({x,y:0,z}),toWorld({x,y:0,z}),radius)).toBeNull();
+    }
+  }));
+
+  it('keeps actual window openings above solid sills',()=>withRays(hits=>{
+    expect(layout.windows.some(w=>w.y>PLAN.rise*2)).toBe(true);
+    for(const {a,b,y,top} of layout.windows) {
+      const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const dx=(b[1]-a[1])*.64/length,dz=(a[0]-b[0])*.64/length;
+      const across=(h,u=0)=>{
+        const px=x+(b[0]-a[0])*u,pz=z+(b[1]-a[1])*u;
+        return hits([px-dx,h,pz-dz],[px+dx,h,pz+dz]);
+      };
+      const label=`window at ${x.toFixed(2)}, ${z.toFixed(2)} (sill ${y.toFixed(2)})`;
+      for(const u of [-.40,-.2,0,.2,.40]) for(const h of [y+.12,(y+top)/2,top-.12]) {
+        expect(across(h,u),label).toHaveLength(0);
+      }
+      expect(across(y-.25).length).toBeGreaterThan(0);
+    }
+  }));
+
+  it('joins real courtyard wall corners and butts the north partition into a solid return',()=>withRays(hits=>{
+    const [x,z]=planPoint(8,6), h=PLAN.partition/2, level=PLAN.rise*2;
+    const corners=layout.walls.filter(w=>w.id==='P3-court'&&w.a[0]===x&&w.a[1]===z);
+    expect(corners).toHaveLength(2);
+    for(const w of corners) for(const [a,b] of [[x-h,z-h],[x+h,z+h]]) {
+      expect(w.poly.some(([u,v])=>Math.hypot(u-a,v-b)<1e-8)).toBe(true);
+    }
+    // At the outer quadrant of the corner, the old square caps left a gap.
+    expect(hits([x-h*.65,level+1.3,z-h*.65],[x-h*.65,level+.95,z-h*.65]).length).toBeGreaterThan(0);
+    const [nx,nz]=planPoint(12,0);
+    const branch=layout.walls.find(w=>w.id==='P1-partition'&&w.a[0]===nx&&w.a[1]===nz);
+    expect(Math.min(...branch.poly.map(p=>p[1]))).toBeCloseTo(nz+PLAN.wall/2,8);
+    expect(hits([nx,1.8,nz-.65],[nx,1.8,nz+.65]).length).toBeGreaterThan(0);
+  }));
+
+  it('roofs only T-C/T-D and leaves the courtyard, P3 and both P4s open',()=>withRays(hits=>{
+    const down=(x,z,top,bottom)=>hits([x,top,z],[x,bottom,z]);
+    for(const t of TOWERS) {
+      const [x,z]=planPoint(t.x+2.3,t.z);
+      const roof=down(x,z,17,t.stair?10.81:10.45);
+      if(t.stair) expect(roof).toHaveLength(0);
+      else expect(roof.some(hit=>hit.object.name===`castle-${t.id==='T-C'?'darkSlate':'slate'}`)).toBe(true);
+    }
+    expect(down(...planPoint(12,9),17,.01)).toHaveLength(0);
+    expect(down(...planPoint(12,13),17,7.21)).toHaveLength(0);
+  }));
 });

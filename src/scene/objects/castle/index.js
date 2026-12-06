@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { castleLayout, PLAN, SITE, planPoint, toLocal, toWorld } from './layout.js';
+import { addArchitecture, CASTLE_PALETTE, wallFinish } from './architecture.js';
 
 const EPS = 1e-6;
 const UP = Object.freeze({ x:0,y:1,z:0 });
@@ -43,10 +44,16 @@ export function castleSolids(surfaces) {
   });
 }
 
-const distanceToWall = ({a,b,thick},x,z) => {
-  const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
-  const u=((x-a[0])*dx+(z-a[1])*dz)/l, v=((x-a[0])*dz-(z-a[1])*dx)/l;
-  return Math.hypot(Math.max(-u,u-l,0),Math.max(Math.abs(v)-thick/2,0));
+const distanceToWall = (wall,x,z) => {
+  if(covers(wall,x,z)) return 0;
+  const {poly}=wall;
+  let best=Infinity;
+  for(let i=0;i<poly.length;i++) {
+    const [a,b]=poly[i],[c,d]=poly[(i+1)%poly.length], dx=c-a,dz=d-b;
+    const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));
+    best=Math.min(best,Math.hypot(x-a-dx*t,z-b-dz*t));
+  }
+  return best;
 };
 
 /** @param {ReturnType<typeof castleLayout>} layout
@@ -73,8 +80,7 @@ export function castleSupport(layout,solids,ground) {
   };
   for(const p of floor) put(p.bounds,c=>c.support.push(p));
   for(const p of solids) put(p.bounds,c=>c.solids.push(p));
-  for(const w of layout.walls) put([Math.min(w.a[0],w.b[0])-w.thick/2,Math.max(w.a[0],w.b[0])+w.thick/2,
-    Math.min(w.a[1],w.b[1])-w.thick/2,Math.max(w.a[1],w.b[1])+w.thick/2],c=>c.walls.push(w));
+  for(const w of layout.walls) put(w.bounds,c=>c.walls.push(w));
   const foot=(p,tolerance)=>{
     /** @type {(typeof floor)[number] | undefined} */
     let best;
@@ -150,21 +156,21 @@ export function buildCastle(ground) {
   group.name='safe-space-castle-graybox';
   group.position.set(SITE.x,SITE.y,SITE.z);
   group.rotation.y=SITE.yaw;
-  const palette={floor:0xc2c0b9, wall:0x9ea5ae, ramp:0xa98b6f, guard:0x6e7c89, foundation:0x777777};
   const buffers=new Map();
-  const add=(part,kind)=>{ if(!buffers.has(kind)) buffers.set(kind,[]); prism(part,buffers.get(kind)); };
-  for(const p of solids) add(p,p.kind==='ramp'||p.kind==='approach'?'ramp':p.kind==='foundation'?'foundation':'floor');
-  for(const {id,a,b,y,top,thick} of layout.walls) {
-    const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
-    const x=-dz/l*thick/2,z=dx/l*thick/2;
-    const poly=[[a[0]+x,a[1]+z],[b[0]+x,b[1]+z],[b[0]-x,b[1]-z],[a[0]-x,a[1]-z]];
-    add({poly,at:()=>top,bottom:()=>y},id.includes('rail')||id.includes('well')||top-y<=PLAN.guard?'guard':'wall');
+  const buffer=(kind)=>{ if(!buffers.has(kind)) buffers.set(kind,[]); return buffers.get(kind); };
+  for(const p of solids) prism(p,buffer(p.kind==='foundation'?'foundation':p.kind==='ramp'?'stairs':'paving'));
+  const addPrism=(part,kind)=>prism(part,buffer(kind));
+  for(const w of layout.walls) {
+    const {poly,y,top}=w;
+    prism({poly,at:()=>top,bottom:()=>y},buffer(wallFinish(w)));
   }
+  addArchitecture(layout,buffer,addPrism);
   for(const [kind,positions] of buffers) {
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     geo.computeVertexNormals();
-    const mat=new THREE.MeshStandardMaterial({color:palette[kind],roughness:1,side:THREE.DoubleSide});
+    const [color,roughness]=CASTLE_PALETTE[kind];
+    const mat=new THREE.MeshStandardMaterial({color,roughness,side:THREE.DoubleSide});
     const mesh=new THREE.Mesh(geo,mat);
     mesh.name=`castle-${kind}`;
     mesh.receiveShadow=true;

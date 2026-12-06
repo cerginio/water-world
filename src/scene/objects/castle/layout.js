@@ -1,3 +1,5 @@
+import { blocksWindow, wallFootprints } from './wallGeometry.js';
+
 // Original C2 sketch grid. The walkable plan expands this grid horizontally,
 // keeping floor heights, wall thicknesses and the avatar at their original scale.
 export const PLAN_SCALE = 2;
@@ -42,6 +44,13 @@ const holeOf = (t) => [t.x-half,t.x+half,t.z-rear,t.z+rear];
 const angleOf = (t) => Math.atan2(t.door[1]-t.z, t.door[0]-t.x);
 const polar = (t,r,a) => [t.x+r*Math.cos(a),t.z+r*Math.sin(a)];
 const ring = (t,r) => Array.from({ length:P.segments }, (_,i) => polar(t,r,angleOf(t)+2*Math.PI*i/P.segments));
+const towerOutline=(t,closed)=>{
+  const a=angleOf(t),r=t.r-towerWall/2, step=2*Math.PI/P.segments;
+  if(closed) return [...ring(t,r),polar(t,r,a+2*Math.PI)];
+  const gap=Math.asin(P.door/2/r);
+  return [a+gap,...Array.from({length:P.segments-1},(_,i)=>a+(i+1)*step)
+    .filter(v=>v>a+gap&&v<a+2*Math.PI-gap),a+2*Math.PI-gap].map(v=>polar(t,r,v));
+};
 const extent = (poly) => [Math.min(...poly.map(p=>p[0])),Math.max(...poly.map(p=>p[0])),Math.min(...poly.map(p=>p[1])),Math.max(...poly.map(p=>p[1]))];
 
 // A horizontal polygon may have a hole or overlap another footprint. Sweep Z strips,
@@ -91,6 +100,11 @@ export function castleLayout(ground) {
   const walls=[];
   /** @type {{id:string, level:string, center:number[], width:number}[]} */
   const doors=[];
+  /** @type {{a:number[],b:number[],y:number,top:number,thick:number}[]} */
+  const windows=[];
+  const windowHosts=new Map();
+  /** @type {{a:number[],b:number[]}[]} */
+  const arcades=[];
   const surface=(id, poly, at, bottom, kind='floor')=>surfaces.push({id,poly,bounds:extent(poly),at,bottom,kind});
   const slab=(id,poly,y,thick=Number(P.slab),kind='floor')=>surface(id,poly,()=>y,()=>y-thick,kind);
   const wall=(id,a,b,y,h,thick=Number(P.wall))=>walls.push({id,a,b,y,top:y+h,thick});
@@ -105,14 +119,20 @@ export function castleLayout(ground) {
     if(h>height) wall(`${id}-lintel`,l,r,y+height,h-height,thick);
     doors.push({id,level,center,width});
   };
+
   const shell=(a,b,id,y,h,opening=null)=>{
     const axis=a[0]===b[0]?1:0, fixed=1-axis;
     const cuts=[a[axis],b[axis]];
     const excluded=TOWERS.flatMap(t=>{
-      const center=[t.x,t.z], radius=t.r-towerWall/2;
-      const d=Math.sqrt(radius**2-(a[fixed]-center[fixed])**2);
-      if (!Number.isFinite(d)) return [];
-      const l=center[axis]-d,r=center[axis]+d;
+      const outline=towerOutline(t,false), crossings=[];
+      for(let j=0;j<outline.length;j++) {
+        const p=outline[j],q=outline[(j+1)%outline.length], d=q[fixed]-p[fixed];
+        if(Math.abs(d)<1e-8) continue;
+        const u=(a[fixed]-p[fixed])/d;
+        if(u>=0&&u<=1) crossings.push(mix(p[axis],q[axis],u));
+      }
+      if(crossings.length<2) return [];
+      const l=Math.min(...crossings),r=Math.max(...crossings);
       for(const q of [l,r]) if(q>a[axis]&&q<b[axis]) cuts.push(q);
       return [[l,r]];
     });
@@ -121,7 +141,9 @@ export function castleLayout(ground) {
       const l=cuts[i-1],r=cuts[i],m=(l+r)/2;
       if(excluded.some(([p,q])=>m>p&&m<q)) continue;
       const point=(v)=>axis?[a[0],v]:[v,a[1]];
-      line(id,point(l),point(r),y,h,P.wall,opening&&opening.center[axis]>l&&opening.center[axis]<r?opening:null);
+      const door=opening&&opening.center[axis]>l&&opening.center[axis]<r?opening:null;
+      line(id,point(l),point(r),y,h,P.wall,door);
+      if(!door&&y>=0&&h!==P.guard&&r-l>=2.8) windowHosts.set(walls.at(-1),false);
     }
   };
   const envelope=(id,polys,holes,y,thick,kind)=>floorCells(polys,holes).forEach(poly=>slab(id,poly,y,thick,kind));
@@ -142,8 +164,23 @@ export function castleLayout(ground) {
       if(n!==1) for(const [a,b] of edges) wall(`${level}-court`,a,b,y,n===0?h:P.guard,P.partition);
       // P0 core carries the courtyard above; no walkable surface in the core.
       if(n===0) slab('P0-core',rect(P.court),-P.slab,P.rise-P.slab,'core');
-      if(n===1) connect('P1-south','P1-court');
-      if(n===1) connect('P1','P1-south');
+      if(n===1) {
+        // Three open bays per side; the centre bays align with the existing
+        // south approach and north aisle. Shared corner piers are placed once.
+        const corners=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
+        const pier=.56;
+        for(let i=0;i<corners.length;i++) {
+          const a=corners[i], b=corners[(i+1)%corners.length];
+          const bay=(j)=>[mix(a[0],b[0],j/3),mix(a[1],b[1],j/3)];
+          for(let j=0;j<3;j++) {
+            const p=bay(j);
+            wall('P1-arcade-pier',[p[0]-pier/4,p[1]],[p[0]+pier/4,p[1]],y,h,pier);
+            arcades.push({a:p,b:bay(j+1)});
+          }
+        }
+        connect('P1-south','P1-court');
+        connect('P1','P1-south');
+      }
       shell([0,0],[24,0],`${level}-north`,y,h);
       shell([0,18],[24,18],`${level}-south`,y,h,n===1?{center:[12,18],width:P.portal,height:P.portalHeight,level}:null);
       shell([0,0],[0,18],`${level}-west`,y,h);
@@ -170,14 +207,16 @@ export function castleLayout(ground) {
       const id=`${level}-${t.id}`;
       if(n===4) envelope(id,[ring(t,t.r)],[holeOf(t)],y,P.slab,'floor');
       else connect(level,id);
-      const r=t.r-towerWall/2, a=angleOf(t), step=2*Math.PI/P.segments;
-      const halfDoor=Math.asin(P.door/2/r);
-      const angles=[a+halfDoor,...Array.from({length:P.segments-1},(_,i)=>a+(i+1)*step).filter(v=>v>a+halfDoor&&v<a+2*Math.PI-halfDoor), a+2*Math.PI-halfDoor];
-      const towerH=n===4?P.guard:t.stair||n<3?P.rise-P.slab:P.guard;
-      if(n===4) angles.splice(0,angles.length,...Array.from({length:P.segments+1},(_,i)=>a+i*step));
-      for(let i=1;i<angles.length;i++) wall(id,polar(t,r,angles[i-1]),polar(t,r,angles[i]),y,towerH,towerWall);
+      const a=angleOf(t),outline=towerOutline(t,n===4);
+      const towerH=n===4?P.guard:P.rise-P.slab;
+      for(let i=1;i<outline.length;i++) {
+        const left=outline[i-1],right=outline[i];
+        const angle=Math.atan2((left[1]+right[1])/2-t.z,(left[0]+right[0])/2-t.x);
+        wall(id,left,right,y,towerH,towerWall);
+        if(n>0&&n<4&&(!t.stair||n<3)&&Math.cos(angle-a)<-.55&&i%4===0) windowHosts.set(walls.at(-1),true);
+      }
       if(n<4) {
-        const l=polar(t,r,a-halfDoor),b=polar(t,r,a+halfDoor);
+        const l=outline.at(-1),b=outline[0];
         doors.push({id,level,center:[(l[0]+b[0])/2,(l[1]+b[1])/2],width:P.door});
         if(towerH>P.doorHeight) wall(`${id}-lintel`,l,b,y+P.doorHeight,towerH-P.doorHeight,towerWall);
       }
@@ -223,10 +262,39 @@ export function castleLayout(ground) {
     return {...part,poly,bounds:extent(poly),at:(x,z)=>part.at(unscaleX(x),unscaleZ(z)),
       bottom:(x,z)=>part.bottom(unscaleX(x),unscaleZ(z))};
   });
-  const scaledWalls=walls.map(w=>{
+  const runs=walls.map(w=>{
     const map=w.id==='approach-rail'?rampPoint:planPoint;
     return {...w,a:map(w.a[0],w.a[1]),b:map(w.b[0],w.b[1])};
   });
-  return {surfaces:scaledSurfaces,walls:scaledWalls,
+  const scaledWalls=runs.flatMap((w,i)=>{
+    if(!windowHosts.has(walls[i])) return [w];
+    const round=windowHosts.get(walls[i]),d=Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]);
+    const point=u=>[mix(w.a[0],w.b[0],u/d),mix(w.a[1],w.b[1],u/d)];
+    const count=round?1:Math.floor(d/5.6), width=round?d-.54:1.8;
+    if(width<.35) return [w];
+    const sill=w.y+1.15,head=w.y+2.55;
+    const relevant=runs.filter(other=>other!==w&&other.top>sill&&other.y<head);
+    const cuts=[];
+    for(let j=0;j<count;j++) for(const shift of round?[0]:[0,-.8,.8,-1.45,1.45]) {
+      const left=d/count*(j+.5)+shift-width/2,right=left+width;
+      if(left<.27-1e-7||right>d-.27+1e-7||left<(cuts.at(-1)?.[1]??-.48)+.48) continue;
+      if(relevant.some(other=>blocksWindow(point(left),point(right),other))) continue;
+      cuts.push([left,right]);break;
+    }
+    const parts=[];
+    let start=0;
+    for(const [left,right] of cuts) {
+      const a=point(left),b=point(right);
+      parts.push({...w,a:point(start),b:a},{...w,a,b,top:sill},{...w,id:`${w.id}-window-head`,a,b,y:head});
+      windows.push({a,b,y:sill,top:head,thick:w.thick});
+      start=right;
+    }
+    parts.push({...w,a:point(start)});
+    return parts;
+  });
+  const outline=wallFootprints(scaledWalls);
+  const scaleEdge=(a,b)=>({a:planPoint(a[0],a[1]),b:planPoint(b[0],b[1])});
+  return {surfaces:scaledSurfaces,walls:scaledWalls.map((w,i)=>({...w,poly:outline[i],bounds:extent(outline[i])})),
+    windows,arcades:arcades.map(({a,b})=>scaleEdge(a,b)),
     doors:doors.map(d=>({...d,center:planPoint(d.center[0],d.center[1]),width:d.width*PLAN_SCALE})),graph};
 }
