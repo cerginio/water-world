@@ -1,9 +1,10 @@
-import { Box3, Group, Mesh, Raycaster, Vector2, Vector3 } from 'three';
+import { Group, Mesh, Raycaster, Vector2, Vector3 } from 'three';
 import { loadVaultModel, vaultCycle } from './mechanism.js';
 import { createVaultLighting } from './lighting.js';
-import { vaultMountOffset, vaultScale } from './layout.js';
+import { vaultMountOffset, vaultOpening, vaultOriginX, vaultScale, vaultShell } from './layout.js';
 import { createVaultSurfaces } from './surfaces.js';
 import { createVaultPresentation } from './presentation.js';
+import { addVaultApproach } from './approach.js';
 
 const TOUCH_OFFSETS = [[-10, 0], [10, 0], [0, -10], [0, 10]];
 
@@ -63,12 +64,12 @@ function bindHandleTap(canvas, camera, model, handle, onHandleTap) {
  * @param {ReturnType<typeof import('../lagoon.js').lagoonVaultPlacement>} placement
  * @param {(material: import('three').Material) => void} patchProp
  * @param {Vector3} sunDirection
+ * @param {{ groundAt: (x: number, z: number) => { height: number } | null, storageMode: string }} options
  */
-export async function loadVault(placement, patchProp, sunDirection) {
-  const { model, mechanism, disposeRoomDetails } = await loadVaultModel();
+export async function loadVault(placement, patchProp, sunDirection, { groundAt, storageMode }) {
+  const { model, mechanism, storage, disposeRoomDetails } = await loadVaultModel();
+  storage.setMode(storageMode);
   const lighting = createVaultLighting(model, sunDirection);
-  const bounds = new Box3().setFromObject(model, true);
-  const center = bounds.getCenter(new Vector3());
   const group = new Group();
   group.name = 'lagoon-vault';
   group.position.set(placement.x, placement.y + vaultMountOffset, placement.z);
@@ -76,9 +77,11 @@ export async function loadVault(placement, patchProp, sunDirection) {
   group.rotation.y = Math.atan2(-placement.frontZ, placement.frontX);
   const mount = new Group();
   mount.scale.setScalar(vaultScale);
-  mount.position.set(-center.x * vaultScale, -bounds.min.y * vaultScale, -center.z * vaultScale);
+  mount.position.set(-vaultOriginX * vaultScale, -vaultShell.bottomY * vaultScale, -vaultOpening.z * vaultScale);
   mount.add(model);
   group.add(mount);
+  model.updateWorldMatrix(true, true);
+  const disposeApproach = addVaultApproach(model, groundAt);
 
   const materials = new Set();
   model.traverse((object) => {
@@ -88,11 +91,20 @@ export async function loadVault(placement, patchProp, sunDirection) {
     meshMaterials.forEach((material) => materials.add(material));
   });
   for (const material of materials) {
+    const surfaceCompile = material.onBeforeCompile;
+    const surfaceKey = material.customProgramCacheKey();
     patchProp(material);
+    const terrainCompile = material.onBeforeCompile;
+    const terrainKey = material.customProgramCacheKey();
+    material.onBeforeCompile = (shader, renderer) => {
+      terrainCompile.call(material, shader, renderer);
+      surfaceCompile.call(material, shader, renderer);
+    };
+    material.customProgramCacheKey = () => terrainKey + surfaceKey;
     lighting.patchMaterial(material);
   }
   lighting.update();
-  const surfaces = createVaultSurfaces(model, model.getObjectByName('door_hinge'));
+  const surfaces = createVaultSurfaces(model, model.getObjectByName('door_hinge'), storage.walkObstacles);
 
   let targetTime = 0;
   let unbind = () => {};
@@ -114,6 +126,7 @@ export async function loadVault(placement, patchProp, sunDirection) {
   return {
     group,
     ...surfaces,
+    storageTarget: storage.target,
     /** @param {HTMLCanvasElement} canvas @param {import('three').Camera} camera */
     bind(canvas, camera) {
       unbind();
@@ -145,6 +158,7 @@ export async function loadVault(placement, patchProp, sunDirection) {
       unbind();
       presentation?.dispose();
       mechanism.dispose();
+      disposeApproach();
       disposeRoomDetails();
       group.removeFromParent();
     },

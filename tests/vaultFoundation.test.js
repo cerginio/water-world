@@ -15,8 +15,8 @@ test('lagoon sand stays below the vault floor between terrain vertices', () => {
   const contact = new TerrainContact(geometry, ISLAND_SIZE);
   try {
     expect(lagoonHeight(x - 3 * frontX, z - 3 * frontZ)).toBeGreaterThan(floor);
-    for (let forward = -4; forward <= 4; forward += 0.5) {
-      for (let side = -2.5; side <= 2.5; side += 0.5) {
+    for (let forward = -4.5; forward <= 4.5; forward += 0.5) {
+      for (let side = -5; side <= 5; side += 0.5) {
         const px = x + forward * frontX - side * frontZ;
         const pz = z + forward * frontZ + side * frontX;
         expect(contact.at(px, pz).height).toBeLessThan(floor - 0.07);

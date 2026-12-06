@@ -50,7 +50,7 @@ export function stickVector(dx, dy, radius = STICK.radius, dead = STICK.dead) {
 /**
  * @param {{ parent?: HTMLElement, host: { mode: string, setStick: (v: {x: number, y: number}) => void },
  *   onToggle: () => void, labels?: Record<string, string>,
- *   action?: { hint: () => 'take' | 'put' | 'kite' | 'unkite' | 'fly' | null, run: () => unknown },
+ *   action?: { hint: () => 'take' | 'put' | 'store' | 'kite' | 'unkite' | 'fly' | null, run: () => unknown },
  *   flight?: { hint: () => 'fly' | 'land' | 'water' | 'dive' | 'rise' | null, run: () => unknown },
  *   menu?: Menu }} options
  */
@@ -273,14 +273,14 @@ export const MENU = Object.freeze({ slots: 3 });
 const frameWord = (labels, index) => labels.frameN.replace('{n}', String(index + 1));
 
 const LABELS = {
-  en: { stick: 'Walk', leave: 'Out of the body', enter: 'Eyes', take: 'Take', put: 'Put down',
+  en: { stick: 'Walk', leave: 'Out of the body', enter: 'Eyes', take: 'Take', put: 'Put down', store: 'Store in vault',
     kite: 'Kite', unkite: 'Let go of the kite', fly: 'Onto the board', land: 'Land',
     water: 'Into the water', dive: 'Dive', rise: 'Surface',
     release: 'Let it go', sink: 'Sink it', break: 'Let it come apart',
     call: 'Call it back', raise: 'Raise it', gather: 'Gather it', keep: 'Leave it so',
     keepNote: 'The world will remember this.',
     menu: 'Picture', lift: 'Take into the hands', frameN: 'Frame {n}', inHands: 'in the hands', inPack: 'in the backpack' },
-  uk: { stick: 'Іти', leave: 'Вийти з тіла', enter: 'Очима', take: 'Взяти', put: 'Покласти',
+  uk: { stick: 'Іти', leave: 'Вийти з тіла', enter: 'Очима', take: 'Взяти', put: 'Покласти', store: 'Залишити в сховищі',
     kite: 'Кайт', unkite: 'Відпустити кайт', fly: 'На дошку', land: 'Сісти',
     water: 'У воду', dive: 'Пірнути', rise: 'Випливти',
     release: 'Відпустити', sink: 'Втопити', break: 'Дати розпастися',

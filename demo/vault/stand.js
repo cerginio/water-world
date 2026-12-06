@@ -3,12 +3,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createVaultLighting } from '../../src/scene/objects/vault/lighting.js';
 import { loadVaultModel, vaultCycle } from '../../src/scene/objects/vault/mechanism.js';
+import { vaultOpening, vaultOriginX, vaultRoom } from '../../src/scene/objects/vault/layout.js';
 
 const canvas = document.querySelector('#viewport');
 const loading = document.querySelector('#loading');
 const inside = document.querySelector('#inside');
 const outside = document.querySelector('#outside');
 const room = document.querySelector('#room');
+const storageChoice = document.querySelector('#storage');
 const play = document.querySelector('#play');
 const timeline = document.querySelector('#timeline');
 const phase = document.querySelector('#phase');
@@ -38,9 +40,9 @@ async function start() {
   const camera = new PerspectiveCamera(38, 1, 0.05, 80);
   const orbit = new OrbitControls(camera, canvas);
   orbit.minDistance = 2;
-  orbit.maxDistance = 30;
+  orbit.maxDistance = 65;
 
-  const { model, mechanism } = await loadVaultModel();
+  const { model, mechanism, storage } = await loadVaultModel();
   scene.add(model);
   const building = model.getObjectByName('vault_room');
   const doorPanel = model.getObjectByName('door_panel');
@@ -57,7 +59,7 @@ async function start() {
   function showRoom() {
     building.visible = room.checked;
     lighting.setEnabled(room.checked);
-    if (room.checked) light.position.set(8, 2, 3);
+    if (room.checked) light.position.set(8, 6, 3);
     else light.position.set(-5, 6, 3);
   }
   showRoom();
@@ -65,6 +67,17 @@ async function start() {
   let lastFrame;
 
   function setView(showInside) {
+    storageChoice.value = '';
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    if (!showInside && room.checked) {
+      orbit.target.set(vaultOriginX, 2.2, vaultOpening.z);
+      camera.position.set(25, 16, 22);
+      orbit.update();
+      inside.setAttribute('aria-pressed', 'false');
+      outside.setAttribute('aria-pressed', 'true');
+      return;
+    }
     doorPanel.updateWorldMatrix(true, false);
     new Box3().setFromObject(doorPanel, true).getCenter(center);
     const side = showInside ? -1 : 1;
@@ -113,7 +126,29 @@ async function start() {
   timeline.addEventListener('input', () => jumpTo(timeline.valueAsNumber));
   inside.addEventListener('click', () => setView(true));
   outside.addEventListener('click', () => setView(false));
-  room.addEventListener('change', showRoom);
+  room.addEventListener('change', () => {
+    showRoom();
+    setView(!room.checked || inside.getAttribute('aria-pressed') === 'true');
+  });
+  storageChoice.addEventListener('change', () => {
+    if (!storageChoice.value) { setView(false); return; }
+    storage.setMode(storageChoice.value);
+    room.checked = true;
+    showRoom();
+    jumpTo(vaultCycle.open);
+    camera.zoom = 0.88;
+    camera.updateProjectionMatrix();
+    if (storageChoice.value === 'niches') {
+      orbit.target.set((vaultRoom.minX + vaultRoom.maxX) / 2, -0.4, -8.35);
+      camera.position.set(-7.3, 2.0, 3.8);
+    } else {
+      orbit.target.set((vaultRoom.minX + vaultRoom.maxX) / 2, 0.85, vaultRoom.minZ);
+      camera.position.set(-6.9, 2.7, 0.75);
+    }
+    orbit.update();
+    inside.setAttribute('aria-pressed', 'false');
+    outside.setAttribute('aria-pressed', 'false');
+  });
 
   const resize = new ResizeObserver(() => {
     const { clientWidth, clientHeight } = canvas;
@@ -123,7 +158,7 @@ async function start() {
     renderer.setSize(clientWidth, clientHeight, false);
   });
   resize.observe(canvas);
-  setView(true);
+  setView(false);
   showTime(0);
   renderer.setAnimationLoop((now) => {
     if (playing) {
@@ -133,7 +168,7 @@ async function start() {
     }
     renderer.render(scene, camera);
   });
-  for (const control of [inside, outside, room, document.querySelector('#transport')]) control.disabled = false;
+  for (const control of [inside, outside, room, storageChoice, document.querySelector('#transport')]) control.disabled = false;
   loading.hidden = true;
 }
 

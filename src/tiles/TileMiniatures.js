@@ -37,6 +37,8 @@ export const MINI = Object.freeze({
 /** The menu's slot drawings (Q10): CSS px of the image, rendered once per miniature. */
 export const THUMB = Object.freeze({ width: 128, height: 96, margin: 0.08 });
 
+/** @typedef {{id: number, position: THREE.Vector3, rotation: THREE.Quaternion, onShelf?: boolean}} DisplayMount */
+
 const UP = new THREE.Vector3(0, 1, 0);
 const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -106,7 +108,7 @@ export class TileMiniatures extends EventTarget {
       const item = { frameId: frame.id, state: 'ground', found: false, yaw: p.yaw, relYaw: 0, packedAt: 0,
         root: new THREE.Group(), body: new THREE.Group(), radius: 0, fullRadius: 0,
         half: new THREE.Vector2(), center: new THREE.Vector2(), scale: this.scale, corners: [],
-        unfold: null, fold: null, contactGap: 0 };
+        unfold: null, fold: null, mount: null, contactGap: 0 };
       item.root.name = `miniature-f${String(frame.id)}`;
       item.root.position.set(p.x, 0, p.z);
       item.root.add(item.body);
@@ -135,13 +137,13 @@ export class TileMiniatures extends EventTarget {
   }
 
   /**
-   * The nearest miniature on the ground within `reach` of (x, z), or null.
+   * The nearest unmounted miniature on the ground within `reach` of (x, z), or null.
    * @param {number} x @param {number} z @param {number} [reach]
    */
   nearest(x, z, reach = MINI.reach) {
     let best = null, bd = reach;
     for (const item of this.items) {
-      if (item.state !== 'ground' || !item.root.visible) continue;
+      if (item.state !== 'ground' || !item.root.visible || item.mount) continue;
       if (this.pathClear && !this.pathClear({ x, z }, item.root.position, 0)) continue;
       const d = footprintDistance(x - item.root.position.x, z - item.root.position.z, item.corners);
       if (d <= bd) { best = item; bd = d; }
@@ -159,6 +161,7 @@ export class TileMiniatures extends EventTarget {
     this.stow();
     item.state = 'carried';
     item.found = true;
+    item.mount = null;
     item.relYaw = item.yaw - (holder?.yaw ?? 0);
     this.emit('take', item);
     return item;
@@ -189,11 +192,22 @@ export class TileMiniatures extends EventTarget {
   /**
    * Puts the carried miniature down in front of the holder: on the ground, or — where the
    * ground there is under the sea (or there is no terrain) — it unfolds onto the water.
+   * @param {any} holder
+   * @param {DisplayMount | null} [mount]
    * @returns {'ground' | 'unfolding' | null}
    */
-  put(holder) {
+  put(holder, mount = null) {
     const item = this.carried;
     if (!item) return null;
+    if (mount) {
+      item.state = 'ground';
+      item.fold = null;
+      item.mount = mount;
+      item.yaw = holder.yaw;
+      this.display(item);
+      this.emit('put', item);
+      return 'ground';
+    }
     // Q10: from the board it goes down behind — ahead, the board would run onto it while it unfolds
     const back = holder.flight ? -1 : 1;
     const f = { x: back * Math.sin(holder.yaw), z: back * Math.cos(holder.yaw) };
@@ -220,6 +234,18 @@ export class TileMiniatures extends EventTarget {
     }
     this.unfold(item, x, z, f, holder);
     return 'unfolding';
+  }
+
+  /** Center the drawing on its support, including frames with an off-center pivot. */
+  display(item) {
+    const { position, rotation, onShelf } = item.mount;
+    const offset = new THREE.Vector3(item.center.x, onShelf ? 0 : -0.02, item.center.y)
+      .multiplyScalar(item.scale).applyQuaternion(rotation);
+    item.root.position.copy(position).sub(offset);
+    if (onShelf) item.root.position.y += 0.003;
+    item.root.quaternion.copy(rotation);
+    item.root.scale.setScalar(item.scale);
+    item.contactGap = 0;
   }
 
   /**
@@ -451,7 +477,8 @@ export class TileMiniatures extends EventTarget {
       item.fullRadius = Math.max(item.half.length() + item.center.length(), 0.5);
       item.scale = Math.min(this.scale, MINI.maxSide / (2 * Math.max(item.half.x, item.half.y)));
       item.radius = item.fullRadius * item.scale;
-      if (item.state === 'ground') this.lay(item, item.root.position.x, item.root.position.z, item.yaw);
+      if (item.mount) this.display(item);
+      else if (item.state === 'ground') this.lay(item, item.root.position.x, item.root.position.z, item.yaw);
       item.root.visible = item.state !== 'water' && item.state !== 'packed';
     }
   }

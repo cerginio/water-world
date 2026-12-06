@@ -1,10 +1,9 @@
 import { Vector3 } from 'three';
-import { vaultCollar, vaultDoor, vaultOpening, vaultRoom, vaultScale, vaultShell } from './layout.js';
+import { vaultCollar, vaultDoor, vaultOpening, vaultPlinth, vaultRoom, vaultScale, vaultShell, vaultSill } from './layout.js';
 
 // The circular opening narrows towards the sill. Use the chord at the
 // walking threshold so a full body fits between the jambs.
-const thresholdY = -2.05;
-const halfOpening = Math.sqrt(vaultCollar.radius ** 2 - (thresholdY - vaultOpening.y) ** 2);
+const halfOpening = Math.sqrt(vaultCollar.radius ** 2 - (vaultSill.y - vaultOpening.y) ** 2);
 const left = vaultOpening.z - halfOpening;
 const right = vaultOpening.z + halfOpening;
 const walls = [
@@ -42,8 +41,9 @@ function crossesBox(a, b, box, radius) {
 /**
  * @param {import('three').Object3D} model
  * @param {import('three').Object3D} hinge
+ * @param {() => number[][]} [walkObstacles]
  */
-export function createVaultSurfaces(model, hinge) {
+export function createVaultSurfaces(model, hinge, walkObstacles = () => []) {
   model.updateWorldMatrix(true, true);
   const inverse = model.matrixWorld.clone().invert();
   const doorCenter = new Vector3(vaultDoor.x, vaultDoor.y, vaultDoor.z);
@@ -60,13 +60,22 @@ export function createVaultSurfaces(model, hinge) {
     normal: new Vector3(0, 1, 0),
   });
   const floor = ground(vaultRoom.floorY);
-  const threshold = ground(thresholdY);
+  const threshold = ground(vaultSill.y);
+  const plinth = ground(vaultPlinth.topY);
+  function grade(start, from, end, to) {
+    const slope = (to - from) / (end - start);
+    const normal = new Vector3(-slope, 1, 0).transformDirection(model.matrixWorld);
+    return (x) => ({ height: ground(from + (x - start) * slope).height, normal });
+  }
+  const entryRamp = grade(vaultShell.maxX, vaultSill.outerY, vaultSill.endX, vaultPlinth.topY);
+  const innerRamp = grade(vaultSill.startX, vaultRoom.floorY, vaultCollar.minX, vaultSill.innerY);
   const doorPoint = (p) => {
     const x = p.x - doorCenter.x, z = p.z - doorCenter.z;
     return { x: x * doorNormal.x + z * doorNormal.z, z: z * doorNormal.x - x * doorNormal.z };
   };
   const clear = (a, b, radius) => (
     !walls.some((wall) => crossesBox(a, b, wall, radius))
+    && (radius === 0 || !walkObstacles().some((obstacle) => crossesBox(a, b, obstacle, radius)))
     && !crossesBox(doorPoint(a), doorPoint(b), doorBox, radius)
   );
 
@@ -82,9 +91,16 @@ export function createVaultSurfaces(model, hinge) {
     /** @param {number} x @param {number} z */
     floorAt(x, z) {
       const p = point(x, z);
-      if (p.x >= vaultCollar.minX && p.x <= vaultShell.maxX && p.z > left && p.z < right) return threshold;
+      if (Math.abs(p.z - vaultOpening.z) < vaultSill.halfWidth) {
+        if (p.x > vaultShell.maxX && p.x <= vaultSill.endX) return entryRamp(p.x);
+        if (p.x >= vaultCollar.minX && p.x <= vaultShell.maxX && p.z > left && p.z < right) return threshold;
+        if (p.x >= vaultSill.startX && p.x < vaultCollar.minX) return innerRamp(p.x);
+      }
       if (p.x >= vaultRoom.minX && p.x <= vaultRoom.maxX &&
           p.z >= vaultRoom.minZ && p.z <= vaultRoom.maxZ) return floor;
+      const ledge = vaultPlinth.margin - 0.12;
+      if (p.x >= vaultShell.minX - ledge && p.x <= vaultShell.maxX + ledge &&
+          p.z >= vaultShell.minZ - ledge && p.z <= vaultShell.maxZ + ledge) return plinth;
       return null;
     },
     /** @param {number} x @param {number} z */

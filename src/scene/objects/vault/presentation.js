@@ -8,7 +8,10 @@ const labels = {
   es: { open: 'Abrir la cámara acorazada', close: 'Cerrar la cámara acorazada', inside: 'Cámara interior', closing: 'Cerrando la puerta', locking: 'Accionando los cerrojos', locked: 'Cámara acorazada cerrada' },
 };
 
-const handleSamples = [[0, 0], [-8, 0], [8, 0], [0, -8], [0, 8]];
+const handleSamples = [
+  [0, 0], [-4, 0], [4, 0], [0, -4], [0, 4], [-8, 0], [8, 0], [0, -8], [0, 8],
+  [-5, -5], [-5, 5], [5, -5], [5, 5],
+];
 const feedSize = { width: 480, height: 270 };
 const feedTail = 1.35;
 

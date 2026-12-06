@@ -4,6 +4,7 @@ export default {
   enter: 'Ver en primera persona',
   take: 'Tomar',
   put: 'Colocar',
+  store: 'Guardar en la cámara',
   kite: 'Cometa',
   unkite: 'Soltar la cometa',
   fly: 'Subir a la tabla',

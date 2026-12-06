@@ -20,7 +20,7 @@ export const ICONS = Object.freeze({
 /** The scene's buttons (stick.js LABELS) → their subject (§4.2a table). */
 /** @type {Readonly<Record<string, Subject>>} */
 export const SUBJECTS = Object.freeze({
-  take: 'frame', put: 'frame', menu: 'frame',
+  take: 'frame', put: 'frame', store: 'frame', menu: 'frame',
   release: 'frame', sink: 'frame', break: 'frame', call: 'frame', raise: 'frame', gather: 'frame', keep: 'frame',
   land: 'raft', lift: 'raft',
   stick: 'walker', leave: 'walker', enter: 'walker', fly: 'walker', water: 'walker', dive: 'walker', rise: 'walker',

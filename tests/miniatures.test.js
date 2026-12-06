@@ -126,6 +126,44 @@ describe('miniatures', () => {
     expect(minis.counts().found).toBe(1);
   });
 
+  test('a mounted drawing stays upright on rebuild and frees its place when taken', () => {
+    const { field, minis } = setup();
+    const holder = { x: 2, z: 3, yaw: 0 };
+    const item = minis.take('a', holder);
+    const position = new THREE.Vector3(2, 10, 4);
+    const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+    expect(minis.put(holder, { id: 1, position, rotation })).toBe('ground');
+    expect(item.root.quaternion.equals(rotation)).toBe(true);
+    expect(item.root.position.distanceTo(position)).toBeLessThan(0.01);
+    expect(minis.nearest(holder.x, holder.z)).toBeNull();
+    field.rest = { ...field.rest };
+    minis.ensureMeshes();
+    expect(item.root.quaternion.equals(rotation)).toBe(true);
+    expect(item.root.position.distanceTo(position)).toBeLessThan(0.01);
+    minis.take('a', holder);
+    expect(item.mount).toBeNull();
+    expect(minis.put(holder)).toBe('ground');
+    expect(item.root.quaternion.equals(rotation)).toBe(false);
+  });
+
+  test('a drawing laid in a niche rests face up on the shelf and can be retrieved', () => {
+    const { field, minis } = setup();
+    const holder = { x: 2, z: 3, yaw: 0 };
+    const item = minis.take('a', holder);
+    const position = new THREE.Vector3(2, 1.8, 4);
+    const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+    expect(minis.put(holder, { id: 1, position, rotation, onShelf: true })).toBe('ground');
+    field.rest = { ...field.rest };
+    minis.ensureMeshes();
+    const center = item.root.localToWorld(new THREE.Vector3(item.center.x, 0, item.center.y));
+    expect(center.x).toBeCloseTo(position.x);
+    expect(center.z).toBeCloseTo(position.z);
+    expect(center.y - position.y).toBeCloseTo(0.003, 5);
+    expect(item.root.quaternion.equals(rotation)).toBe(true);
+    expect(minis.nearest(holder.x, holder.z)).toBeNull();
+    expect(minis.take('a', holder)).toBe(item);
+  });
+
   test('a miniature goes on the vault floor and stays clear of the wall', () => {
     const field = fakeField();
     const floor = 3;

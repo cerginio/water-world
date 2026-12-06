@@ -415,15 +415,25 @@ function layoutMinis() {
 function miniAction() {
   if (!minis?.active || walkerHost?.mode !== 'eyes') return null;
   const s = walkerHost.state;
-  const near = minis.nearest(s.x, s.z);
+  const { mount, stored } = pictureSlot(s);
+  if (minis.carried && mount && !stored) return minis.put(s, mount);
+  const near = stored ?? minis.nearest(s.x, s.z);
   if (near) return minis.take(near.frameId, s) && 'carried';
   return minis.carried ? minis.put(s) : null;
 }
-/** What the button would do now: 'take', 'put' or null. */
+function pictureSlot(holder) {
+  const mount = vaultPreview?.storageTarget(holder, walkerHost.walker.eyes().position.y);
+  const stored = mount && minis.items.find((item) => item.mount?.id === mount.id);
+  return { mount, stored };
+}
+
+/** What the action button can do in the current pose. */
 function miniHint() {
   if (!minis?.active || walkerHost?.mode !== 'eyes') return null;
   const s = walkerHost.state;
-  return minis.nearest(s.x, s.z) ? 'take' : minis.carried ? 'put' : null;
+  const { mount, stored } = pictureSlot(s);
+  if (minis.carried && mount && !stored) return 'store';
+  return stored || minis.nearest(s.x, s.z) ? 'take' : minis.carried ? 'put' : null;
 }
 /** B: the next miniature out of the backpack into the hands, or the one held into it. */
 function packAction() {
@@ -453,7 +463,8 @@ function liftAction() {
 /** The menu: the carried one down where the walker is — 'ground', 'unfolding' or null. */
 function putAction() {
   if (!minis?.carried || walkerHost?.mode !== 'eyes') return null;
-  return minis.put(walkerHost.state);
+  const { mount, stored } = pictureSlot(walkerHost.state);
+  return minis.put(walkerHost.state, stored ? null : mount);
 }
 /** The menu's slots: the miniature in the hands, then the backpack in the order they went in. */
 function menuSlots() {
@@ -1463,8 +1474,11 @@ applySun();
 views[ui.view]();
 if (vaultPlacement) {
   const { x, y, z, frontX, frontZ } = vaultPlacement;
-  setShot(x + 16 * frontX - 8 * frontZ, y + 4.5, z + 16 * frontZ + 8 * frontX, x, y + 2.3, z);
-  import('./scene/objects/vault/index.js').then(({ loadVault }) => loadVault(vaultPlacement, terrain.patchProp, env.sun.direction))
+  setShot(x + 20 * frontX - 12 * frontZ, y + 7, z + 20 * frontZ + 12 * frontX, x, y + 2.6, z);
+  import('./scene/objects/vault/index.js').then(({ loadVault }) => loadVault(vaultPlacement, terrain.patchProp, env.sun.direction, {
+    groundAt: walkGround,
+    storageMode: args.has('vault-hanging') ? 'hanging' : 'niches',
+  }))
     .then((vault) => {
       if (disposed) { vault.dispose(); return; }
       vaultPreview = vault;

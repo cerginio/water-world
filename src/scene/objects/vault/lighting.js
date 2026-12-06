@@ -1,5 +1,5 @@
 import { Matrix4, Vector3 } from 'three';
-import { vaultCollar, vaultDoor, vaultOpening, vaultRoom, vaultShell } from './layout.js';
+import { vaultCollar, vaultDoor, vaultOpening, vaultPortalRadius, vaultRoom, vaultShell } from './layout.js';
 
 // Coordinates in vault.glb before placement on the island.
 const portalLighting = /* glsl */ `
@@ -13,7 +13,7 @@ varying vec3 vVaultPosition;
 varying vec3 vVaultNormal;
 
 const vec3 vaultPortal = vec3(${vaultShell.maxX}, ${vaultOpening.y}, ${vaultOpening.z});
-const float vaultPortalRadius = ${vaultOpening.radius};
+const float vaultPortalRadius = ${vaultPortalRadius};
 const float vaultCollarRadius = ${vaultCollar.radius};
 const vec3 vaultRoomMin = vec3(${vaultRoom.minX}, ${vaultRoom.floorY}, ${vaultRoom.minZ});
 const vec3 vaultRoomMax = vec3(${vaultRoom.maxX}, ${vaultRoom.ceilingY}, ${vaultRoom.maxZ});
@@ -49,7 +49,7 @@ void applyVaultLighting(inout ReflectedLight lighting) {
   vec3 point = vVaultPosition + face * 0.025;
   bool inRoom = all(greaterThan(point, vaultRoomMin - vec3(0.002)))
              && all(lessThan(point, vaultRoomMax + vec3(0.002)));
-  bool inDoorway = point.x >= vaultRoomMax.x && point.x < vaultPortal.x
+  bool inDoorway = point.x >= vaultRoomMax.x && point.x < vaultPortal.x && face.x < 0.35
                 && length((point - vaultPortal).yz) <= vaultPortalRadius;
   if (!inRoom && !inDoorway) return;
 
@@ -60,9 +60,10 @@ void applyVaultLighting(inout ReflectedLight lighting) {
   }
   vec3 toPortal = vaultPortal - point;
   float radiusSquared = vaultCollarRadius * vaultCollarRadius;
-  float sky = openArea * radiusSquared / (radiusSquared + dot(toPortal, toPortal));
+  // Approximate multiple reflections off the concrete once sky reaches the room.
+  float sky = openArea * sqrt(radiusSquared / (radiusSquared + dot(toPortal, toPortal)));
   float facing = max(0.0, dot(face, normalize(toPortal)));
-  float bounced = sky * mix(0.2, 1.0, facing);
+  float bounced = sky * mix(0.52, 1.0, facing);
   // Two nearby planes form an inside corner. Fade the reflected sky into
   // that contact, including at the independently textured faces' edges.
   if (inRoom) {
