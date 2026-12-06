@@ -77,6 +77,11 @@ const map = vaultPlacement
 const heightAt = map.heightAt, heroRock = map.heroRock();
 /** @type {Awaited<ReturnType<typeof import('./scene/objects/vault/index.js').loadVault>> | undefined} */
 let vaultPreview;
+/** @type {ReturnType<typeof import('./scene/objects/castle/index.js').buildCastle> | undefined} */
+let castlePreview;
+const previewCastle = baseMap.id === 'lagoon' && args.has('castle-preview');
+/** @type {{x:number,z:number,yaw:number} | undefined} */
+let castleSpawn;
 const quality = mobile
   ? { resolution: 0.6, msaa: 2, reflections: true, reflectionScale: 0.35, autoResolution: true }
   : { resolution: 1, msaa: 4, reflections: true, reflectionScale: 0.5 };
@@ -330,6 +335,7 @@ function setLocale(locale) {
 }
 const OVERVIEW_HOLD = 1200;   // ms on the island overview before the descent
 function walkerSpawn() {
+  if (castleSpawn) return castleSpawn;
   const { coast: c } = storyAnchor(), out = storyAnchor().out;
   const inward = new THREE.Vector2(-c.x, -c.y).normalize();
   const p = c.clone();
@@ -339,6 +345,7 @@ function walkerSpawn() {
 async function walkerReady() {
   walkerLoading ??= createWalkerHost({ scene, rig, ground: storyGround,
     constrainWalk: (from, to, radius) => vaultPreview?.constrainWalk(from, to, radius) ?? to,
+    resolveWalk: previewCastle ? (from, to, radius) => castlePreview?.resolveWalk(from, to, radius) : undefined,
     canvas: renderer.domElement, isEditing,
     decks: () => raft?.decks() ?? [],
     pull: { active: () => !!raft?.kite.up, course: (dir) => raft?.course(dir) }, water: () => walkerWater,
@@ -1459,6 +1466,9 @@ window.app.lifecycle = {
       chan.port1.close(); chan.port2.close();
       vaultPreview?.dispose();
       vaultPreview = undefined;
+      castlePreview?.dispose();
+      castlePreview = undefined;
+      castleSpawn = undefined;
       controls.dispose();
       tiles.groupOrder.dispose();
       renderer.dispose();
@@ -1490,11 +1500,20 @@ if (vaultPlacement) {
 // a link with ?story or ?tiles opens on the field once it has loaded and been placed (?story wins);
 // with ?walk it opens instead on the overview and goes down into the walker's eyes once the
 // field is there (Q2b: loading the story used to throw the camera out of the eyes)
+const castleOpening = previewCastle ? import('./scene/objects/castle/index.js').then(({ buildCastle, previewSpawn, previewShot }) => {
+  if (disposed) return;
+  castlePreview = buildCastle(walkGround);
+  castleSpawn = previewSpawn();
+  scene.add(castlePreview.group);
+  const {camera: eye, target}=previewShot();
+  setShot(eye.x, eye.y, eye.z, target.x, target.y, target.z);
+}) : Promise.resolve();
+castleOpening.catch((error) => console.error('[castle-preview]', error));
 const walking = args.has('walk');
 const showField = () => { if (tiles.loaded && !walking) viewController.setValue('Tiles'); };
 const opening = args.has('story') ? loadStory(args.get('story')).then(showField)
   : tilesUi.source !== 'none' ? loadTiles(tilesUi.source).then(showField) : Promise.resolve();
-if (walking) opening.then(() => startWalk()).catch((e) => console.error('[walker]', e));
+if (walking) Promise.all([opening, castleOpening]).then(() => !disposed && startWalk()).catch((e) => console.error('[walker]', e));
 // in a product's iframe (STORY-QUEST-SPEC §4.4): the contract's commands over postMessage
 if (args.has('embed')) {
   // the product's panel has the weather and the story: the scene's own mood pad and station rail

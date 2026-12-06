@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { MAPS } from '../../../src/scene/maps.js';
+import { buildTerrain } from '../../../src/scene/terrainGeometry.js';
+import { TerrainContact } from '../../../src/scene/TerrainContact.js';
+import { lagoonDecor } from '../../../src/scene/lagoonDecor.js';
+import { castleLayout, PLAN, SITE, TOWERS, planPoint, toLocal, toWorld } from '../../../src/scene/objects/castle/layout.js';
+import { buildCastle, castleSolids, castleSupport } from '../../../src/scene/objects/castle/index.js';
+import { walkOnGround } from '../../../src/walker/groundWalk.js';
+
+const ground=()=>({height:.2,normal:{x:0,y:1,z:0}});
+const layout=castleLayout(ground);
+const support=castleSupport(layout,castleSolids(layout.surfaces),ground);
+const world={ground,resolveWalk:support,moveOnSheet:(p,d)=>({...p,x:p.x+d.x,z:p.z+d.z})};
+const radius=.255;
+const coord=(x,z)=>{const [u,v]=planPoint(x,z);return {x:u,z:z>PLAN.depth&&x===12?z:v};};
+const at=(x,y,z)=>toWorld({...coord(x,z),y});
+const check=(x,y,z)=>support(at(x,y,z),at(x,y,z),radius);
+
+const walk=(pose,points,w=world)=>{
+  const trace=[];
+  for(const {x,z} of points) {
+    const target=toWorld({x,y:0,z});
+    pose=walkOnGround(pose,{x:target.x-pose.x,z:target.z-pose.z},w);
+    const p=toLocal(pose);
+    expect(Math.hypot(p.x-x,p.z-z),`target ${x},${z}; stopped at ${JSON.stringify(p)}`).toBeLessThan(.001);
+    trace.push(p);
+  }
+  return {pose,trace};
+};
+
+describe('C2 castle',()=>{
+  it('keeps canonical coordinates, distinct openings, and a connected layout graph',()=>{
+    const p=toLocal(at(12,-3.6,18));
+    expect(p.x).toBeCloseTo(12); expect(p.y).toBeCloseTo(-3.6); expect(p.z).toBeCloseTo(18);
+    const ids=layout.doors.map(d=>d.id);
+    expect(ids).toHaveLength(35); expect(new Set(ids).size).toBe(ids.length);
+    expect(layout.doors.find(d=>d.id==='P1-south')).toMatchObject({center:[12,18],width:4.8});
+    expect(layout.doors.filter(d=>d.id!=='P1-south').every(d=>d.width===2.6)).toBe(true);
+    const ramp=layout.surfaces.find(s=>s.id==='approach');
+    expect(ramp.bounds).toEqual([9,15,18,36]);
+    const queue=['P1'],seen=new Set(queue);
+    for (const id of queue) for (const next of layout.graph[id]) if(!seen.has(next)) {seen.add(next);queue.push(next);}
+    expect(seen.size).toBe(Object.keys(layout.graph).length);
+    expect(layout.graph['P4-T-A']).toEqual(['P3-T-A']);
+    expect(layout.graph['P4-T-B']).toEqual(['P3-T-B']);
+  });
+  it('selects each stacked floor by pose and rejects the courtyard edge',()=>{
+    for (const y of [-3.6,0,3.6,7.2]) expect(check(12,y,5)?.y).toBeCloseTo(y+SITE.y);
+    expect(check(12,0,9)?.y).toBeCloseTo(SITE.y);
+    for (const y of [3.6,7.2]) {
+      expect(check(12,y,9)).toBeUndefined();
+      expect(support(at(12,y,5.76),at(12,y,5.88),radius)).toBeNull();
+    }
+  });
+  it('walks out and back through the same portal and rejects the adjacent wall',()=>{
+    const {pose,trace}=walk(at(12,.2-SITE.y,37),[coord(12,9),coord(12,37)]);
+    expect(trace[0].y).toBeCloseTo(0); expect(pose.y).toBeCloseTo(.2);
+    expect(support(at(13.45,0,17.65),at(13.45,0,17.8),radius)).toBeNull();
+  });
+  it('crosses all internal door openings at avatar width and loops both ways on P0–P3',()=>{
+    for (const door of layout.doors.filter(d=>d.id!=='P1-south')) {
+      const {id,level,center:[x,z]}=door, y=(Number(level[1])-1)*PLAN.rise;
+      const tower=TOWERS.find(t=>id===`${level}-${t.id}`);
+      const [tx,tz]=tower?planPoint(tower.x,tower.z):[x,z];
+      const dx=tower?x-tx:/(?:-W|-E)$/.test(id)?1:0;
+      const dz=tower?z-tz:dx?0:1;
+      const length=Math.hypot(dx,dz), u=dx/length,v=dz/length;
+      for (const offset of [-.7,0,.7]) {
+        const p={x:x-u*.48-v*offset,z:z-v*.48+u*offset};
+        const q={x:x+u*.48-v*offset,z:z+v*.48+u*offset};
+        walk(toWorld({...p,y}),[q,p]);
+      }
+    }
+    const ring=[coord(17.1,5),coord(17.1,13),coord(6.9,13),coord(6.9,5)];
+    for(const y of [-3.6,0,3.6,7.2]) {
+      const start=at(6.9,y,5);
+      walk(start,ring);walk(start,[...ring].reverse().slice(1).concat(ring.at(-1)));
+    }
+  });
+  for(const t of TOWERS.filter(t=>t.stair)) it(`walks ${t.id} P0→P4→P0 at full capsule width and 2.2 m clearance`,()=>{
+    const p=(u,v)=>coord(t.x+u,t.z+t.stair*v);
+    const lane=(PLAN.divider+PLAN.flightWidth)/2;
+    const points=[p(-lane,3.12),p(-lane,-2),p(lane,-2),p(lane,3.12)];
+    expect(layout.surfaces.filter(s=>s.kind==='ramp').every(s=>Math.abs(s.bounds[1]-s.bounds[0]-2.6)<1e-8)).toBe(true);
+    let pose=toWorld({...points[0],y:-3.6});
+    for(let i=0;i<4;i++) {
+      const next=walk(pose,points);
+      expect(next.trace[1].y).toBeCloseTo((i-1)*PLAN.rise+PLAN.rise/2);
+      expect(next.trace[3].y).toBeCloseTo(i*PLAN.rise);
+      pose=next.pose;
+    }
+    for(let i=3;i>=0;i--) {
+      pose=walk(pose,[...points].reverse()).pose;
+      expect(toLocal(pose).y).toBeCloseTo((i-1)*PLAN.rise);
+    }
+  });
+  it('mounts meshes and releases geometry/materials when disposed',()=>{
+    const castle=buildCastle(ground);
+    expect(castle.group.children).toHaveLength(5);
+    let disposed=0;
+    for(const mesh of castle.group.children) {
+      expect([...mesh.geometry.attributes.position.array].every(Number.isFinite)).toBe(true);
+      mesh.geometry.addEventListener('dispose',()=>disposed++);
+      mesh.material.addEventListener('dispose',()=>disposed++);
+    }
+    castle.dispose(); expect(disposed).toBe(10); expect(castle.group.children).toHaveLength(0);
+  });
+  it('clears lagoon terrain at P0 and reaches the toe on the rendered terrain',()=>{
+    const map=MAPS.lagoon,{geometry,heightMap}=buildTerrain(map.heightAt);
+    const contact=new TerrainContact(geometry,geometry.parameters.width), real=(x,z)=>contact.at(x,z);
+    try {
+      const data=castleLayout(real),resolveWalk=castleSupport(data,castleSolids(data.surfaces),real);
+      const actual={...world,ground:real,resolveWalk};
+      const deck=data.surfaces.filter(p=>p.kind==='floor'&&p.id.startsWith('P0'));
+      const clear=(q)=>{
+        const p=at(q[0],0,q[1]);
+        return real(p.x,p.z).height;
+      };
+      for(const part of deck) for (const q of part.poly) expect(clear(q)).toBeLessThan(SITE.y-PLAN.rise-PLAN.slab);
+      const decor=lagoonDecor(map.heightAt);
+      const overlaps=(x,z)=>deck.some(({bounds:[l,r,n,s]})=>x>l&&x<r&&z>n&&z<s);
+      expect(decor.palms.map(toLocal).filter(({x,z})=>overlaps(x,z))).toEqual([]);
+      const spawn=at(12,0,38);
+      spawn.y=real(spawn.x,spawn.z).height;
+      const {pose}=walk(spawn,[coord(12,9),coord(12,38)],actual);
+      expect(pose.y).toBeCloseTo(spawn.y);
+    } finally {contact.texture.dispose();geometry.dispose();heightMap.dispose();}
+  });
+});

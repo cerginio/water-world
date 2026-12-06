@@ -80,12 +80,13 @@ export function clearOfWater(ground, x, z, radius, options = {}) {
  * One move of the walker. `pose` = { x, y, z }; `offset` = { x, z } on the ground plane.
  * Returns { x, y, z, normal } with y and normal from `ground` at the new point.
  * @param {{ moveOnSheet: Function, ground: (x: number, z: number) => ({ height: number, normal: any } | null),
- *   bodyScale?: number, wade?: number, piece?: number, candidates?: Function, constrainWalk?: Function }} world
+ *   bodyScale?: number, wade?: number, piece?: number, candidates?: Function, constrainWalk?: Function,
+ *   resolveWalk?: WalkSupport }} world
  *   `candidates` — Tilecraft obstacles for moveOnSheet (none on the island yet).
  */
 export function walkOnGround(pose, offset, world) {
   const { moveOnSheet, ground, bodyScale = WALK.bodyScale, wade = WALK.wade, piece = WALK.piece,
-    candidates = () => [], constrainWalk } = world;
+    candidates = () => [], constrainWalk, resolveWalk } = world;
   const radius = 0.15 * bodyScale;   // Tilecraft avatarBodyOf
   const length = Math.hypot(offset.x, offset.z);
   const pieces = Math.max(1, Math.ceil(length / piece));
@@ -95,6 +96,13 @@ export function walkOnGround(pose, offset, world) {
     const sheet = { y: p.y, bounds: { min: { x: p.x - 2 * piece - 1, z: p.z - 2 * piece - 1 },
       max: { x: p.x + 2 * piece + 1, z: p.z + 2 * piece + 1 } } };
     const moved = moveOnSheet(p, { x: offset.x / pieces, z: offset.z / pieces }, sheet, bodyScale, candidates);
+    const support = resolveWalk?.(p, moved, radius);
+    if (support !== undefined) {
+      if (!support) break;
+      p = { x: support.x, y: support.y, z: support.z };
+      normal = support.normal;
+      continue;
+    }
     // Standing in deep water already (a spawn, a dropped pose): walk freely, never deeper.
     const wet = isWater(ground, p.x, p.z, wade);
     const next = wet ? moved : clearOfWater(ground, moved.x, moved.z, radius, { wade });
@@ -106,3 +114,7 @@ export function walkOnGround(pose, offset, world) {
   }
   return { ...p, normal };
 }
+
+/** @typedef {{x: number, y: number, z: number}} WalkPose */
+/** @typedef {(from: WalkPose, to: WalkPose, radius: number) => (WalkPose & {normal: any}) | null | undefined} WalkSupport
+ * undefined delegates to island walking; null refuses the substep. */

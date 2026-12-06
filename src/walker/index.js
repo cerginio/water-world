@@ -39,12 +39,13 @@ export const BOARD = KITEBOARD;
  *   canvas: HTMLElement, isEditing: (target: EventTarget | null) => boolean,
  *   character?: string, decks?: () => import('./deck.js').Deck[],
  *   pull?: { active: () => boolean, course: (dir: { x: number, z: number } | null) => void },
- *   water?: (x: number, z: number) => number, calm?: () => boolean, constrainWalk?: Function }} options
+ *   water?: (x: number, z: number) => number, calm?: () => boolean, constrainWalk?: Function,
+ *   resolveWalk?: import('./groundWalk.js').WalkSupport }} options
  *   calm — prefers-reduced-motion: the board only planes (Q9)
  */
-export async function createWalkerHost({ scene, rig, ground, canvas, isEditing, character = 'explorer', decks, pull, water, calm, constrainWalk }) {
+export async function createWalkerHost({ scene, rig, ground, canvas, isEditing, character = 'explorer', decks, pull, water, calm, constrainWalk, resolveWalk }) {
   const { moveOnSheet, createGamifierAvatar } = await loadWalkerModules();
-  const walker = createWalker({ moveOnSheet, ground, decks, water, calm, constrainWalk });
+  const walker = createWalker({ moveOnSheet, ground, decks, water, calm, constrainWalk, resolveWalk });
   const avatar = createGamifierAvatar();
   avatar.setCharacter(character);
   avatar.group.name = 'walker';
