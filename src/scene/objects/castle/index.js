@@ -182,12 +182,21 @@ export function buildCastle(ground) {
     group.add(mesh);
   }
   group.add(...castleLights());
-  return {group,studioTarget,resolveWalk:castleSupport(layout,solids,ground,interior),dispose(){
-    group.removeFromParent();
-    for(const child of [...group.children]) {
-      if(child instanceof THREE.Mesh) { child.geometry.dispose();child.material.dispose(); }
-      if(child instanceof THREE.PointLight) child.dispose();
-      group.remove(child);
-    }
-  }};
+  /** @type {import('../../../walker/groundWalk.js').WalkSupport | undefined} */
+  let support=castleSupport(layout,solids,ground,interior);
+  return {group,
+    studioTarget: (holder)=>support ? studioTarget(holder) : undefined,
+    /** @type {import('../../../walker/groundWalk.js').WalkSupport} */
+    resolveWalk: (from,to,radius)=>support?.(from,to,radius),
+    dispose(){
+      if(!support) return;
+      support=undefined;
+      group.removeFromParent();
+      for(const child of [...group.children]) {
+        if(child instanceof THREE.Mesh) { child.geometry.dispose();child.material.dispose(); }
+        if(child instanceof THREE.PointLight) child.dispose();
+        group.remove(child);
+      }
+    },
+  };
 }

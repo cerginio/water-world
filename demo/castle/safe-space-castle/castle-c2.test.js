@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Raycaster, Vector3 } from 'three';
+import { Group, Raycaster, Vector3 } from 'three';
 import { MAPS } from '../../../src/scene/maps.js';
 import { buildTerrain } from '../../../src/scene/terrainGeometry.js';
 import { TerrainContact } from '../../../src/scene/TerrainContact.js';
@@ -116,6 +116,22 @@ describe('C2 castle',()=>{
       light.addEventListener('dispose',()=>disposed++);
     }
     castle.dispose(); expect(disposed).toBe(2*count+lights.length); expect(castle.group.children).toHaveLength(0);
+  });
+  it('detaches the root and invalidates retained collision callbacks on every dispose',()=>{
+    const scene=new Group(), unrelated=new Group();
+    scene.add(unrelated);
+    const p=at(12,0,9), blocked=at(13.45,0,17.8), from=at(13.45,0,17.65);
+    for(let i=0;i<3;i++) {
+      const castle=buildCastle(ground), resolve=castle.resolveWalk;
+      scene.add(castle.group);
+      expect(resolve(p,p,radius)?.y).toBeCloseTo(SITE.y);
+      expect(resolve(from,blocked,radius)).toBeNull();
+      castle.dispose();
+      castle.dispose();
+      expect(resolve(p,p,radius)).toBeUndefined();
+      expect(resolve(from,blocked,radius)).toBeUndefined();
+      expect(scene.children).toEqual([unrelated]);
+    }
   });
   it('clears lagoon terrain at P0 and reaches the toe on the rendered terrain',()=>{
     const map=MAPS.lagoon,{geometry,heightMap}=buildTerrain(map.heightAt);

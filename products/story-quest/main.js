@@ -54,7 +54,7 @@ const textByLocale = { ...TEXT, es };
 // the route of §2 is the product: the walker and the miniatures always (Q7)
 const ROUTE = ['walk', 'minis'];
 // the scene's own switches a product link may carry through
-const PASS = ['stick', 'mobile', 'desktop', 'fps', 'controls', 'debug', 'vault-preview', 'vault-hanging'];
+const PASS = ['stick', 'mobile', 'desktop', 'fps', 'controls', 'debug', 'vault-preview', 'vault-hanging', 'castle-preview'];
 
 const params = new URLSearchParams(location.search);
 let story = params.get('story');
