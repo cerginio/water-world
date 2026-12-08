@@ -3,5 +3,5 @@ import base from '../../../vitest.config.js';
 
 export default defineConfig({
   ...base,
-  test: { ...base.test, include: [...base.test.include, 'demo/castle/safe-space-castle/castle-c2.test.js'] },
+  test: { ...base.test, include: [...base.test.include, 'demo/castle/safe-space-castle/castle-*.test.js'] },
 });

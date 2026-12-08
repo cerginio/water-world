@@ -1,6 +1,65 @@
 # QA: castle — Safe Space Castle
 
-Desktop: чинний Vite на `http://localhost:5199/`. Якщо стенд не працює: з кореня Ultra-Water `npm run dev -- --port 5199 --strictPort`. Для проби потрібен встановлений Chrome; чинна сцена може завантажувати ресурси через мережу. Ця фаза не потребує деплою. Фізичний телефон — тільки драфт Story Quest на Netlify за правилом `AGENTS.md`.
+Desktop: чинний Vite на `http://localhost:5199/`. Якщо стенд не працює: з кореня Ultra-Water `npm run dev -- --port 5199 --strictPort`. Для проби потрібен встановлений Chrome; чинна сцена може завантажувати ресурси через мережу. Фізичний телефон — тільки драфт Story Quest на Netlify за правилом `AGENTS.md`.
+
+## C5. Optimization & integration — закрито
+
+**Прийняття 2026-12-08:** власник закрив C5 та зовнішній обліт командою `handoff:next`. Замок лишається за `castle-preview`; обліт прийнято на локальному стенді, без нового деплою. Підстави: desktop-профіль 36,13 с, маршрут 57 ділянок / 245 точок за 31,10 с, мобільний відгук 30–40 FPS з/без замку, локальний запис обльоту 24,13 с із 16 PNG та focused 54/54. Окремий сенсорний маршрут і мобільний обліт не зараховувалися як перевірені.
+
+### QA-CASTLE-TOUR. Зовнішній обліт
+
+- У [локальному прев’ю](http://localhost:5199/?map=lagoon&castle-preview) натиснути `Castle flyover` над воротами. Перевірити два кола, плавний набір висоти між ними та повернення до початкового ракурсу. Окремо зупинити клавішею Escape або кнопкою ×. Камера першого кола трохи піднімається над рельєфом біля південного фасаду, щоб не зайти в землю.
+- З кореня Ultra-Water: `CASTLE_CHROME_CHANNEL=chrome node demo/castle/safe-space-castle/capture-tour.mjs`. Проба перевіряє натискання справжньої кнопки, 16 іменованих ракурсів і відновлення пози камери. `CASTLE_TOUR_OUT` перевизначає `D:/temp`, `CASTLE_TOUR_URL` — адресу стенду.
+- Результат локальної проби: `D:/temp/castle-tour-lVfQNA/` — 16 різних PNG 1280×800, `report.json`, WebM 1280×800 (24,13 с, декодується без помилок). Guard: 0 помилок типів, focused: 54/54. Переривання маршруту перевірене в тесті CameraRig; новий обліт на фізичному телефоні не перевірено.
+
+### QA-C5-PROFILE. Зіставний desktop-профіль і демонтаж
+
+**qa:mode:** cli
+**qa:open:** Git Bash у корені Ultra-Water, Vite на `http://localhost:5199/`.
+**qa:action:** `TMPDIR='C:/Users/adminn/AppData/Local/hermes/cache/scratch' CASTLE_CHROME_CHANNEL=chrome node demo/castle/safe-space-castle/probe-c5.mjs`
+**qa:inspect:** `report.json` і пари PNG із каталогу `out`. Порівняй `profile.island` і `profile.castle` в ракурсах `c1` і `overview`; для геометрії читай `opaque`, не лічильник наприкінці кадру. Окремо переглянь `lifecycle` і `shutdown`.
+**qa:expected:** у типовому огляді приріст не перевищує 100 000 трикутників і 100 draw calls; у фінальному кадрі замок видимий тільки в `castle-*.png`. Усі три цикли повертають геометрії, текстури й кореневі вузли до baseline; resolver після `dispose()` не дає опори, нових DOM-listener’ів немає. Кеш спільних шейдерів може зрости один раз, але не на кожному циклі. `errors: []`.
+
+### QA-C5-ROUTE. Основний маршрут і повернення на острів
+
+**qa:mode:** cli
+**qa:open:** Git Bash у корені Ultra-Water, Vite на `http://localhost:5199/`.
+**qa:action:** `TMPDIR='C:/Users/adminn/AppData/Local/hermes/cache/scratch' CASTLE_CHROME_CHANNEL=chrome node demo/castle/safe-space-castle/probe-c2.mjs --interior`
+**qa:inspect:** траса P0, обидві P4, `artwork`, `returned`, панорами і `errors`.
+**qa:expected:** 57 ділянок, 245 контрольних точок, та сама мініатюра повертається зі столу P2; аватар виходить на рельєф без плавання. `errors: []`. Для огляду наживо: [хід від входу](http://localhost:5199/?map=lagoon&castle-preview&walk).
+
+### QA-C5-VAULT. Чинний маршрут сховища без замку
+
+**qa:mode:** cli
+**qa:open:** Git Bash у корені Ultra-Water, Vite на `http://localhost:5199/`.
+**qa:action:** `TMPDIR='C:/Users/adminn/AppData/Local/hermes/cache/scratch' CASTLE_CHROME_CHANNEL=chrome node demo/castle/safe-space-castle/probe-c1.mjs`
+**qa:inspect:** `vault.signedDistances`, `errors` і кадри відчинених дверей та інтер’єру.
+**qa:expected:** двері відчиняються; відстань переходить від >4 м до <0 м і знову >4 м без плавання. `errors: []`. Перенесення малюнків у самому сховищі ця проба не перевіряє.
+
+### Результати C5 — 2026-12-07
+
+- **Guard:** PASS, 0 помилок типів (0,27 с); SVG-плани C2/C3 збігаються з геометрією. **Focused:** 105/105 у 7 файлах (2,34 с).
+- **Профіль:** 36,13 с, Chrome headless, Windows / Radeon 890M (ANGLE/D3D11), viewport і drawing buffer 1280×800, MSAA 4, reflections 0,5, `reducedMotion: reduce`. П’ять відліків FPS для кожної пари «ракурс × режим» після 1,5 с прогріву. Лічильники геометрії взяті в основному opaque-проході; це не сума всіх GPU-проходів.
+
+| Ракурс | Трикутники без → з (Δ) | Draw calls без → з (Δ) | FPS, медіана без → з |
+| --- | ---: | ---: | ---: |
+| C1, підхід | 191 230 → 250 014 (+58 784) | 6 → 24 (+18) | 55,40 → 54,83 |
+| Типовий огляд | 193 186 → 255 334 (+62 148) | 7 → 29 (+22) | 55,16 → 55,43 |
+
+- **Демонтаж:** 3/3 цикли в живій сцені. Геометрії `26 → 48 → 26`, текстури `55 → 55 → 55`, дочірні вузли сцени `7 → 8 → 7`, нових DOM-listener’ів `0`. У кеші залишилось 4 варіанти програм спільних матеріалів (`33 → 38 → 37`, без накопичення у циклах 2 і 3). При вимкненні сцени штатний `lifecycle.dispose()` від’єднав активний замок і спорожнив його групу.
+- **Маршрут:** 57 ділянок / 245 точок, P0 і обидві P4, 31,10 с, без помилок. **Сховище:** `5,000 → −0,161 → 4,147 м`, 17,44 с, без помилок і HTTP-відмов.
+- **Кадри та звіт:** тимчасові каталоги `castle-c5-VmesGi/`, `castle-c4-cf67LH/` і `castle-c1-7KGMRJ/` під `C:/Users/adminn/AppData/Local/hermes/cache/scratch/`. Команди вище відтворюють їх.
+
+### Мобільна перевірка C5
+
+Фізичний пристрій: Samsung Galaxy A56. Драфт Story Quest, Netlify deploy `6b17e1bb124aee69504c9589`; production не змінено. На живому драфті Chrome з сенсорною емуляцією підтвердив готовність історії та наявність замку тільки за `castle-preview`.
+
+- [Із замком + FPS](https://story-quest--edge-of-elements.netlify.app/products/story-quest/?story=public-test/frog-fairy-full&map=lagoon&fps&castle-preview)
+- [Без замку + FPS](https://story-quest--edge-of-elements.netlify.app/products/story-quest/?story=public-test/frog-fairy-full&map=lagoon&fps)
+
+**FPS на Galaxy A56 — прийнято власником:** 30–40 FPS на обох QA-стендах, із замком і без. Власник не помітив проблем із продуктивністю. Точну різницю FPS, drawing buffer і render scale не зафіксовано.
+
+Окремого результату маршруту від входу до оглядової й назад тільки дотиками не зафіксовано.
 
 ## C4. Interior — закрито
 

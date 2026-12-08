@@ -28,6 +28,8 @@ export class CameraRig {
     this.following = null;
     this.riding = null;
     this.keys = new Set();
+    /** @type {{step:(dt:number)=>{position:THREE.Vector3,target:THREE.Vector3}, end:()=>void, token:ReturnType<CameraRig['lock']>, pose:ReturnType<CameraRig['pose']>, clamp:boolean}|null} */
+    this.trace = null;
     this.steering = { forward: 0, strafe: 0 };
     this.listeners = new Set();
     this._pose = { position: new THREE.Vector3(), target: new THREE.Vector3() };
@@ -70,6 +72,7 @@ export class CameraRig {
 
   /** Puts the camera at a pose at once; stops a flight and a follow. */
   place(position, target) {
+    this.stopTrace();
     this.dismount();
     this.following = null;
     this._endFlight();
@@ -108,6 +111,7 @@ export class CameraRig {
    * @param {{ onProgress?: (share: number) => void }} [options]
    */
   flyTo(to, { onProgress } = {}) {
+    this.stopTrace();
     this.dismount();
     this.following = null;
     const previous = this.flight;
@@ -131,8 +135,31 @@ export class CameraRig {
 
   /** Stops a flight or a follow where it is; the controls are the person's at once. */
   interrupt() {
+    this.stopTrace();
     this.following = null;
     if (this.flight) this._endFlight(false);
+  }
+
+  /** Temporarily takes the camera without dismounting the walker; the caller owns the timeline.
+   * @param {(dt:number)=>{position:THREE.Vector3,target:THREE.Vector3}} step
+   * @param {()=>void} end
+   */
+  startTrace(step, end, { clamp = true } = {}) {
+    this.interrupt();
+    this.holdStill();
+    this.trace = { step, end, token: this.lock('camera-route'), pose: this.pose(), clamp };
+  }
+
+  stopTrace() {
+    const trace = this.trace;
+    if (!trace) return;
+    this.trace = null;
+    this.camera.position.copy(trace.pose.position);
+    this.controls.target.copy(trace.pose.target);
+    this.camera.lookAt(this.controls.target);
+    this.holdStill();
+    this.release(trace.token);
+    trace.end();
   }
 
   // --- follow -----------------------------------------------------------------------
@@ -329,6 +356,14 @@ export class CameraRig {
 
   /** Once a frame, before rendering. */
   update(dt) {
+    if (this.trace) {
+      const { position, target } = this.trace.step(dt);
+      this.camera.position.copy(position);
+      this.controls.target.copy(target);
+      if (this.trace.clamp) this._clamp();
+      this.camera.lookAt(target);
+      return;
+    }
     if (this.flight) this._stepFlight(dt);
     else if (this.riding) this._stepRide(dt);
     else {

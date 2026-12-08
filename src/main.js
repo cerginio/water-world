@@ -82,6 +82,8 @@ let castlePreview;
 const previewCastle = baseMap.id === 'lagoon' && args.has('castle-preview');
 /** @type {{x:number,z:number,yaw:number} | undefined} */
 let castleSpawn;
+/** @type {ReturnType<typeof import('./scene/objects/castle/tour.js').createCastleTours> | undefined} */
+let castleTours;
 const quality = mobile
   ? { resolution: 0.6, msaa: 2, reflections: true, reflectionScale: 0.35, autoResolution: true }
   : { resolution: 1, msaa: 4, reflections: true, reflectionScale: 0.5 };
@@ -1284,6 +1286,7 @@ window.app = {
   still, map: map.id, openSea: map.openSea, decor,
   camera, controls, scene, env, post, surface, ocean, terrain, timer, views, quality, renderer, floaters, query, underwater, spray, snow, caustics, floatShadow, tiles, catalog, loadStory,
   walk, startWalk, get walker() { return walkerHost; }, get walkerStick() { return walkerStick; }, ground: walkGround,
+  get castleTours() { return castleTours; },
   get minis() { return minis; }, layoutMinis, miniAction, miniHint, packAction,
   liftTarget, liftAction, putAction, menuSlots, menuActions,
   get locale() { return sceneLocale; }, setLocale,
@@ -1383,7 +1386,7 @@ function tick(now) {
   last = now;
   fatesUpdate(dt);
   raftUpdate(dt);
-  walkerHost?.update(dt, now);
+  if (!castleTours?.playing) walkerHost?.update(dt, now);
   raft?.pose(dt, walkerHost && walkerHost.mode !== 'off' ? walkerHost.state : null);
   minis?.update(dt, walkerHost?.mode === 'off' ? null : walkerHost?.state);
   walkerStick?.update();
@@ -1392,6 +1395,7 @@ function tick(now) {
   stations.update();
   vaultPreview?.update(dt);
   renderFrame(dt);
+  castleTours?.afterRender();
   frames++;
   for (const resolve of activationWaiters) resolve(lifecycleState());
   activationWaiters.clear();
@@ -1457,7 +1461,7 @@ window.app.lifecycle = {
     resumeRendering();
     return rendering() && !stillMode ? new Promise((resolve) => activationWaiters.add(resolve)) : lifecycleState();
   },
-  deactivate() { active = false; stopRendering(); return lifecycleState(); },
+  deactivate() { rig.stopTrace(); active = false; stopRendering(); return lifecycleState(); },
   dispose() {
     if (!disposed) {
       active = false;
@@ -1467,6 +1471,8 @@ window.app.lifecycle = {
       chan.port1.close(); chan.port2.close();
       vaultPreview?.dispose();
       vaultPreview = undefined;
+      castleTours?.dispose();
+      castleTours = undefined;
       castlePreview?.dispose();
       castlePreview = undefined;
       castleSpawn = undefined;
@@ -1501,11 +1507,16 @@ if (vaultPlacement) {
 // a link with ?story or ?tiles opens on the field once it has loaded and been placed (?story wins);
 // with ?walk it opens instead on the overview and goes down into the walker's eyes once the
 // field is there (Q2b: loading the story used to throw the camera out of the eyes)
-const castleOpening = previewCastle ? import('./scene/objects/castle/index.js').then(({ buildCastle, previewSpawn, previewShot }) => {
+const castleOpening = previewCastle ? Promise.all([
+  import('./scene/objects/castle/index.js'), import('./scene/objects/castle/tour.js'), import('./scene/objects/castle/tourRoutes.js'),
+]).then(([{ buildCastle, previewSpawn, previewShot }, { createCastleTours }, { exteriorTour, mainGateTour }]) => {
   if (disposed) return;
   castlePreview = buildCastle(walkGround);
   castleSpawn = previewSpawn();
   scene.add(castlePreview.group);
+  castleTours = createCastleTours({ rig, group: castlePreview.group, canvas: renderer.domElement, blockers: [terrain.group] });
+  castleTours.addRoute(exteriorTour);
+  castleTours.addTrigger(mainGateTour);
   const {camera: eye, target}=previewShot();
   setShot(eye.x, eye.y, eye.z, target.x, target.y, target.z);
 }) : Promise.resolve();

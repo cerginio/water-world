@@ -1,0 +1,18 @@
+/* Only the controls are overlays: the scene canvas stays unobstructed. */
+.castle-tour-trigger,
+.castle-tour-stop {
+  position: fixed;
+  z-index: 20;
+  min-height: 44px;
+  min-width: 44px;
+  border: 1px solid #e6c890;
+  border-radius: 999px;
+  padding: 0 12px;
+  background: #232d34f2;
+  color: #fff3d4;
+  font: 600 14px/1 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.castle-tour-trigger { transform: translate(-50%, -50%); }
+.castle-tour-stop { top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); font-size: 24px; }
