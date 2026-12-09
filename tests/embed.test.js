@@ -16,6 +16,12 @@ describe('embed parent boundary', () => {
     expect(parentOrigin(location('http://127.0.0.1:8184'), { devOrigin: 'http://127.0.0.1:8184' })).toBe('http://127.0.0.1:8184');
     expect(parentOrigin(location('https://explore.storytilecraft.space.evil.example'))).toBe(null);
   });
+  it('allows the Workspace hosts exactly, without wildcard', () => {
+    for (const origin of ['https://ws.storytilecraft.space', 'https://stc-demo-workspace.onrender.com', 'https://stc-sim-islands.onrender.com', 'https://workspace.stc.test:41834'])
+      expect(parentOrigin(location(origin))).toBe(origin);
+    expect(parentOrigin(location('http://localhost:41834'))).toBe(null);
+    expect(parentOrigin(location('https://workspace.stc.test'))).toBe(null);
+  });
   it('requires the exact parent and origin, and is inactive in a standalone tab', () => {
     const parent = {}, target = { parent };
     expect(acceptsParent({ source: parent, origin: 'allowed' }, target, 'allowed')).toBe(true);

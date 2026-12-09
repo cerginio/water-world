@@ -438,6 +438,7 @@ async function ruleEmbedParent(files) {
     if (parentOrigin(location(denied)) !== null) failures.push(`shared/embed-origin.js: production дозволяє ${denied}`);
   }
   if (parentOrigin(location('https://explore.storytilecraft.space')) !== 'https://explore.storytilecraft.space') failures.push('shared/embed-origin.js: explore не дозволений');
+  if (parentOrigin(location('https://ws.storytilecraft.space')) !== 'https://ws.storytilecraft.space') failures.push('shared/embed-origin.js: Workspace не дозволений');
   const parent = {}, target = { parent };
   if (!acceptsParent({ source: parent, origin }, target, origin)
     || acceptsParent({ source: {}, origin }, target, origin)
