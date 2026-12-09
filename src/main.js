@@ -872,6 +872,13 @@ async function loadStory(id) {
     console.error('[catalog]', e);
   }
 }
+// a story the host passed as bytes (embed story.load, GS §5.3): no R2, no address in the URL;
+// a failure throws, so the host hears it instead of waiting for a field that never comes
+async function loadStoryBytes(bytes) {
+  await loadTiles(await catalog.accept(bytes));
+  if (!tiles.loaded) throw new Error(tiles.status);
+  showField();
+}
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {
   e.preventDefault();
@@ -1284,7 +1291,7 @@ async function still({ shot, frames = 60, dt = 1 / 60 } = {}) {
 }
 window.app = {
   still, map: map.id, openSea: map.openSea, decor,
-  camera, controls, scene, env, post, surface, ocean, terrain, timer, views, quality, renderer, floaters, query, underwater, spray, snow, caustics, floatShadow, tiles, catalog, loadStory,
+  camera, controls, scene, env, post, surface, ocean, terrain, timer, views, quality, renderer, floaters, query, underwater, spray, snow, caustics, floatShadow, tiles, catalog, loadStory, loadStoryBytes,
   walk, startWalk, get walker() { return walkerHost; }, get walkerStick() { return walkerStick; }, ground: walkGround,
   get castleTours() { return castleTours; },
   get minis() { return minis; }, layoutMinis, miniAction, miniHint, packAction,

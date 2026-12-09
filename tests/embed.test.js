@@ -134,7 +134,7 @@ describe('embed commands', () => {
       'catalog.list', 'catalog.read',
       'fate.give', 'fate.keep', 'fate.undo', 'fly.land', 'fly.takeOff', 'fly.to', 'kite.set',
       'minis.hydrate', 'minis.lift', 'minis.put', 'minis.stow', 'minis.take', 'minis.unpack', 'mood.quiet', 'mood.set', 'raft.board', 'raft.moveTo',
-      'scene.locale', 'scene.tech', 'state.read',
+      'scene.locale', 'scene.tech', 'state.read', 'story.load',
       'swim.dive', 'swim.in', 'swim.rise', 'walker.eyes', 'walker.look', 'walker.place', 'walker.shore']);
     expect(Object.isFrozen(createCommands(world()))).toBe(true);
   });
@@ -165,6 +165,24 @@ describe('embed commands', () => {
     expect(seen).toEqual([{ local: true }]);
     const down = createCommands(world({ catalog: { list: async () => { throw Object.assign(new Error('down'), { code: 'network' }); } } }));
     await expect(down['catalog.list']({})).rejects.toMatchObject({ reason: 'catalog-failed' });
+  });
+
+  it('story.load: the ack carries the SHA-256 of the bytes received; the scene gets the same bytes', async () => {
+    const bytes = new TextEncoder().encode('{"layers":[{"tiles":[]}]}');
+    const got = [];
+    const c = createCommands(world({ loadStory: async (b) => { got.push(b); }, story: () => 'bytes', fingerprint: () => 'fnv1a-x' }));
+    const ack = await c['story.load']({ bytes: bytes.buffer });
+    const expected = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+    expect(ack).toMatchObject({ sha256: expected, story: 'bytes', fingerprint: 'fnv1a-x' });
+    expect(Array.from(got[0])).toEqual(Array.from(bytes));
+  });
+
+  it('story.load: no bytes is bad-args before the scene is touched; a story the scene refuses is story-failed', async () => {
+    const touched = createCommands(world({ loadStory: async () => { throw new Error('touched'); } }));
+    for (const bytes of [undefined, 'text', new Uint8Array(0), { length: 3 }])
+      await expect(touched['story.load']({ bytes })).rejects.toMatchObject({ reason: 'bad-args' });
+    const refused = createCommands(world({ loadStory: async () => { throw Object.assign(new Error('bad'), { code: 'invalid' }); } }));
+    await expect(refused['story.load']({ bytes: new Uint8Array([123]) })).rejects.toMatchObject({ reason: 'story-failed' });
   });
 
   it('catalog.read: the state and the error code as plain data', async () => {

@@ -16,6 +16,12 @@ export const WAIT = Object.freeze({
 });
 const KINDS = ['release', 'sink', 'break'];
 
+/** @param {Uint8Array} bytes @returns {Promise<string>} */
+async function sha256Hex(bytes) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice()));   // slice: an own ArrayBuffer, not a shared one
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** The catalog as plain data (the `catalog.change` event carries the same). */
 export const catalogState = (catalog) => ({ state: catalog.state, story: catalog.story?.id ?? null,
   error: catalog.error ? { code: catalog.error.code ?? 'unknown', message: String(catalog.error.message ?? '') } : null });
@@ -329,6 +335,21 @@ export function createCommands(world, { wait = {} } = {}) {
       } catch (e) {
         throw new EmbedError('catalog-failed', `${e.code ?? 'unknown'}: ${String(e.message ?? e)}`);
       }
+    },
+    /**
+     * The story as bytes from the host (GS §5.3): a private story never goes through R2. The ack
+     * carries the SHA-256 of the bytes received — the host checks it against its own.
+     */
+    'story.load': async ({ bytes }) => {
+      const view = bytes instanceof ArrayBuffer ? new Uint8Array(bytes)
+        : ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : null;
+      if (!view?.byteLength) throw new EmbedError('bad-args', 'bytes: the story model as UTF-8 JSON');
+      const sha256 = await sha256Hex(view);
+      try { await world.loadStory(view); } catch (e) {
+        throw new EmbedError('story-failed', `the story did not load: ${e.code ?? String(e.message ?? e)}`);
+      }
+      await ready();
+      return { sha256, story: world.story(), fingerprint: world.fingerprint?.() ?? null, frames: world.frames().length };
     },
     /** Where the catalog is: the story in the address, loading, loaded, or failed with a code. */
     'catalog.read': async () => catalogState(world.catalog),

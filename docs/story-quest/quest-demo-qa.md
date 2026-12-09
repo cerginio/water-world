@@ -120,10 +120,12 @@ QA-сценарії Q1–Q5b щоразу починаються з довгог
 | `mood.set` | `v`, `a`, `t` | погода |
 | `catalog.list` | `local` | історії за папками (`{ stories, errors, fallback }`); `local` — і фікстури dev (стенд); сцени не чекає (QDb) |
 | `catalog.read` | — | стан каталогу: `{ state, story, error }` (QDb) |
+| `story.load` | `bytes` | історія від хоста байтами (UTF-8 JSON моделі, ≤ 16 МіБ), без R2 і без адреси в URL; відповідь `{ sha256, story: 'bytes', fingerprint, frames }` — SHA-256 отриманих байтів (Workspace GS §5.3) |
 | `scene.tech` | `controls`, `fps` | технічні панелі сцени й частота кадрів (зона «Тех», QDb) |
 
 Відмови: `unknown-command`, `bad-args`, `unknown-anchor`, `unknown-frame`,
-`not-on-water`, `no-miniature`, `not-possible`, `story-failed`, `catalog-failed`, `timeout`.
+`not-on-water`, `no-miniature`, `not-possible`, `story-failed`, `catalog-failed`, `timeout`
+(`story.load`: `bad-args` без байтів, `story-failed` — не JSON, не модель, завелика).
 Події: `scene.ready` / `scene.failed`, `minis.take|put|unfold|hydrate|pack|unpack|lift`,
 `raft.board|leave|kite|sea|takeoff|land`, `fate.change`, `catalog.change` (одразу, без
 сцени: `{ state, story, error }`).

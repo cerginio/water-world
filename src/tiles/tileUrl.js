@@ -28,8 +28,8 @@ export function writeTileUrl(source, params) {
     url.searchParams.set('story', source.id);
   } else {
     url.searchParams.delete('story');
-    // Local files cannot be reconstructed from a link.
-    url.searchParams.set('tiles', source instanceof File ? 'none' : source);
+    // Local files and stories passed as bytes cannot be reconstructed from a link.
+    url.searchParams.set('tiles', typeof source === 'object' && source !== null ? 'none' : source);
   }
   for (const name of [...Object.keys(TILE_RANGES), 'mode', 'frame']) {
     url.searchParams.set(key(name), String(params[name]));

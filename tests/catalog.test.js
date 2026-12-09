@@ -4,7 +4,7 @@
 // 'HTTP <n>' / 'Invalid …'. The stand-in calls the fetcher it is given, as the real one
 // does, so the signal reaching the network is what is under test.
 import { describe, expect, it } from 'vitest';
-import { createCatalog, errorCode, parseStoryId } from '../src/catalog/catalog.js';
+import { BYTES_STORY, createCatalog, errorCode, fingerprintOf, MAX_STORY_BYTES, parseStoryId } from '../src/catalog/catalog.js';
 
 const INDEX = (folder) => ({ stories: [{ slug: `${folder}-a`, title: `A ${folder}`, credit: '', frameCount: 3, sizeBytes: 10, publishedAt: '2026-11-07T15:01:09.000Z' }] });
 const MODEL = { frames: [{ id: 1 }], layers: [{ tiles: [{ x: 0, y: 0, f: 1 }] }] };
@@ -23,6 +23,7 @@ function network({ down = new Set(), status = {}, hang = false } = {}) {
   return { fetcher, calls };
 }
 const runtime = () => Promise.resolve({
+  validateStory: (model) => { if (!Array.isArray(model?.layers) || !model.layers.length) throw new Error('Invalid story model'); return model; },
   forCatalog: ({ folder }) => client(folder),
   forBase: () => client('local'),
 });
@@ -189,5 +190,42 @@ describe('list', () => {
     const catalog = createCatalog({ runtime, fetcher });
     await expect(catalog.list()).rejects.toMatchObject({ code: 'network' });
     expect(catalog.parse('local/x')).toBeNull();
+  });
+});
+
+describe('catalog.accept (a story passed as bytes, GS §5.3)', () => {
+  const encode = (value) => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value));
+
+  it('ready with the fingerprint of the model, and no request at all (GS-A10)', async () => {
+    const { fetcher, calls } = network();
+    const catalog = createCatalog({ runtime, fetcher });
+    const seen = states(catalog);
+    const payload = await catalog.accept(encode(MODEL));
+    expect(payload).toEqual({ id: 'bytes', model: MODEL, world: null, sidecar: null, fingerprint: fingerprintOf(MODEL) });
+    expect(payload.story).toBeUndefined();
+    expect(catalog).toMatchObject({ state: 'ready', story: BYTES_STORY, fingerprint: fingerprintOf(MODEL), error: null });
+    expect(seen).toEqual(['pending', 'ready']);
+    expect(calls).toEqual([]);
+  });
+
+  it('not JSON, not UTF-8, not a model, too large → failed with a kind, nothing fetched', async () => {
+    const { fetcher, calls } = network();
+    const catalog = createCatalog({ runtime, fetcher });
+    for (const bytes of [encode('{nope'), new Uint8Array([0xff, 0xfe]), encode({ frames: [] }), new Uint8Array(MAX_STORY_BYTES + 1)]) {
+      await expect(catalog.accept(bytes)).rejects.toMatchObject({ code: 'invalid' });
+      expect(catalog).toMatchObject({ state: 'failed', story: BYTES_STORY, error: { code: 'invalid' } });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('supersedes a catalog load in flight', async () => {
+    const { fetcher, calls } = network({ hang: true });
+    const catalog = createCatalog({ runtime, fetcher });
+    const inFlight = catalog.load('public-test/frog');
+    await new Promise((r) => setTimeout(r, 0));
+    await catalog.accept(encode(MODEL));
+    await expect(inFlight).rejects.toMatchObject({ name: 'AbortError' });
+    expect(calls[0].signal.aborted).toBe(true);
+    expect(catalog.state).toBe('ready');
   });
 });

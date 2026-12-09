@@ -13,6 +13,10 @@ export const DEFAULT_FOLDER = 'public-test';
 /** the dev fallback: Tilecraft's fixtures/catalog/, served by the dev server only (spec §5) */
 export const LOCAL_FOLDER = 'local';
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A story a host passed as bytes (GS §5.3): no folder, no address, never written to the URL. */
+export const BYTES_STORY = Object.freeze({ id: 'bytes', folder: null, slug: null });
+/** The bytes a host may pass: the same cap as Tilecraft's embed (MAX_STORY_BYTES). */
+export const MAX_STORY_BYTES = 16 * 1024 * 1024;
 
 /**
  * `folder/slug` or a bare `slug` (→ DEFAULT_FOLDER) → { id, folder, slug }, or null when
@@ -73,7 +77,7 @@ export function createCatalog({ runtime, fetcher = (...a) => fetch(...a), folder
     parse: (value) => parseStoryId(value, known),
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
-    list, load,
+    list, load, accept,
   };
 
   function set(state, story, error = null, fingerprint = null) {
@@ -156,6 +160,26 @@ export function createCatalog({ runtime, fetcher = (...a) => fetch(...a), folder
       signal?.removeEventListener('abort', onAbort);
       if (current === own) current = null;
     }
+  }
+
+  // a story the host passed as bytes: supersedes a load in flight; no network (GS-A10)
+  /** @param {Uint8Array} bytes */
+  async function accept(bytes) {
+    current?.abort();
+    current = null;
+    set('pending', BYTES_STORY);
+    let model;
+    try {
+      if (bytes.byteLength > MAX_STORY_BYTES) throw new Error('Response is too large');
+      model = (await runtime()).validateStory(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+    } catch (e) {
+      const code = e instanceof SyntaxError || e instanceof TypeError ? 'invalid' : errorCode(e);
+      set('failed', BYTES_STORY, { code, message: String(e?.message ?? e) });
+      throw Object.assign(new Error(String(e?.message ?? e)), { code, cause: e });
+    }
+    const fingerprint = fingerprintOf(model);
+    set('ready', BYTES_STORY, null, fingerprint);
+    return { id: BYTES_STORY.id, model, world: null, sidecar: null, fingerprint };
   }
 
   return catalog;

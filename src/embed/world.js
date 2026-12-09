@@ -9,6 +9,7 @@
  *   map?: () => string,
  *   openSea?: () => ({ x: number, z: number, yaw: number } | null),
  *   ensureHost: () => Promise<any>,
+ *   loadStory: (bytes: Uint8Array) => Promise<void>,
  *   ground: (x: number, z: number) => ({ height: number } | null),
  *   spawn: () => { x: number, z: number, yaw: number },
  *   center: () => { x: number, z: number },
@@ -44,6 +45,8 @@ export function worldFromApp({ app, spawn }) {
     openSea: () => app.openSea ?? null,
     // the walker host without the overview flight: startWalk() resolves once it is there
     ensureHost: async () => app.walker ?? app.startWalk({ overview: false }),
+    // a story the host passed as bytes (story.load): the catalog validates, the field is built
+    loadStory: (bytes) => app.loadStoryBytes(bytes),
     ground: app.ground,
     spawn,
     center: () => ({ x: app.tiles.center.x, z: app.tiles.center.z }),
