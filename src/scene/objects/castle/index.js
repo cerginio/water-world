@@ -138,7 +138,7 @@ export function castleSupport(layout,solids,ground,interior=castleInterior()) {
   };
 }
 
-function prism(part, positions) {
+function prism(part, positions, edgeMaterial=undefined) {
   const poly=part.poly;
   for(let i=1;i<poly.length-1;i++) {
     for(const k of [0,i,i+1]) {const [x,z]=poly[k]; positions.push(x,part.at(x,z),z);}
@@ -147,7 +147,8 @@ function prism(part, positions) {
   for(let i=0;i<poly.length;i++) {
     const [x,z]=poly[i],[u,v]=poly[(i+1)%poly.length];
     const a=[x,part.at(x,z),z],b=[u,part.at(u,v),v],c=[u,part.bottom(u,v),v],d=[x,part.bottom(x,z),z];
-    positions.push(...a,...c,...b,...a,...d,...c);
+    const out=edgeMaterial?.edge===i?edgeMaterial.positions:positions;
+    out.push(...a,...c,...b,...a,...d,...c);
   }
 }
 
@@ -161,7 +162,8 @@ export function buildCastle(ground) {
   const buffers=new Map();
   const buffer=(kind)=>{ if(!buffers.has(kind)) buffers.set(kind,[]); return buffers.get(kind); };
   for(const p of solids) prism(p,buffer(p.kind==='foundation'?'foundation':p.kind==='ramp'?'stairs':'paving'));
-  const addPrism=(part,kind)=>prism(part,buffer(kind));
+  const addPrism=(part,kind,outside=undefined)=>prism(part,buffer(kind),
+    outside&&{edge:outside.edge,positions:buffer(outside.kind)});
   for(const w of layout.walls) {
     const {poly,y,top}=w;
     prism({poly,at:()=>top,bottom:()=>y},buffer(wallFinish(w)));
@@ -178,6 +180,8 @@ export function buildCastle(ground) {
     if(kind==='amber') { mat.emissive.setHex(0xff9f40); mat.emissiveIntensity=.58; }
     const mesh=new THREE.Mesh(geo,mat);
     mesh.name=`castle-${kind}`;
+    // Exterior accents are visual only, even when a caller raycasts the scene.
+    if(kind.startsWith('facade')) mesh.raycast=()=>{};
     mesh.receiveShadow=true;
     group.add(mesh);
   }

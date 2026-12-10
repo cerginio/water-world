@@ -186,19 +186,27 @@ describe('C4 interior',()=>{
 });
 
 describe('C3 architecture in the rendered geometry',()=>{
-  const withRays=fn=>{
+  const withRays=(fn,geometryOnly=false)=>{
     const castle=buildCastle(ground);
     castle.group.updateMatrixWorld(true);
     const vector=([x,y,z])=>{const p=toWorld({x,y,z});return new Vector3(p.x,p.y,p.z);};
     const hits=(start,end)=>{
       const origin=vector(start), direction=vector(end).sub(origin);
-      return new Raycaster(origin,direction.clone().normalize(),0,direction.length()).intersectObjects(castle.group.children);
+      const ray=new Raycaster(origin,direction.clone().normalize(),0,direction.length());
+      if(!geometryOnly) return ray.intersectObjects(castle.group.children);
+      // The clearance gate must see all actual triangles, including those
+      // deliberately excluded from app raycasts for interaction.
+      return castle.group.children.filter(m=>m.isMesh).flatMap(m=>{
+        const intersections=[];
+        Object.getPrototypeOf(m).raycast.call(m,ray,intersections);
+        return intersections;
+      });
     };
     try {fn(hits);} finally {castle.dispose();}
   };
 
   it('keeps the portal and all 12 arcade bays open, with solid piers',()=>withRays(hits=>{
-    for (const x of [9.61,12,14.39]) for(const y of [.15,1.7,3.09]) {
+    for (const x of [9.61,12,14.39]) for(const y of [.025,.15,1.7,3.09]) {
       expect(hits([x,y,18.75],[x,y,17.4])).toHaveLength(0);
     }
     expect(layout.arcades).toHaveLength(12);
@@ -218,7 +226,7 @@ describe('C3 architecture in the rendered geometry',()=>{
       const [x,z]=a;
       expect(support(toWorld({x,y:0,z}),toWorld({x,y:0,z}),radius)).toBeNull();
     }
-  }));
+  },true));
 
   it('keeps actual window openings above solid sills',()=>withRays(hits=>{
     expect(layout.windows.some(w=>w.y>PLAN.rise*2)).toBe(true);
@@ -230,12 +238,23 @@ describe('C3 architecture in the rendered geometry',()=>{
         return hits([px-dx,h,pz-dz],[px+dx,h,pz+dz]);
       };
       const label=`window at ${x.toFixed(2)}, ${z.toFixed(2)} (sill ${y.toFixed(2)})`;
-      for(const u of [-.40,-.2,0,.2,.40]) for(const h of [y+.12,(y+top)/2,top-.12]) {
+      for(const u of [-.49,-.40,0,.40,.49]) for(const h of [y+.018,(y+top)/2,top-.018]) {
         expect(across(h,u),label).toHaveLength(0);
       }
       expect(across(y-.25).length).toBeGreaterThan(0);
     }
-  }));
+  },true));
+
+  it('shows portal piers and a keystone without exposing them to interaction rays',()=>{
+    const across=(x,y)=>[[x,y,18.75],[x,y,18.24]];
+    const rays=[across(9.43,1.7),across(14.55,1.7),across(12,4.0)];
+    withRays(hits=>{
+      for(const ray of rays) expect(hits(...ray).some(h=>h.object.name.startsWith('castle-facade'))).toBe(true);
+    },true);
+    withRays(hits=>{
+      for(const ray of rays) expect(hits(...ray)).toHaveLength(0);
+    });
+  });
 
   it('joins real courtyard wall corners and butts the north partition into a solid return',()=>withRays(hits=>{
     const [x,z]=planPoint(8,6), h=PLAN.partition/2, level=PLAN.rise*2;
