@@ -3,12 +3,14 @@ import { mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { TOWERS, PLAN, SITE, planPoint } from '../../../src/scene/objects/castle/layout.js';
+import { baselineReport, exterior, manifest, preset, profile } from './baseline-cv11.mjs';
 
 const started=performance.now();
-const interior=process.argv.includes('--interior');
+const baseline=process.argv.includes('--baseline');
+const interior=baseline || process.argv.includes('--interior');
 const base=process.env.TILES_URL ?? 'http://localhost:5199/';
 assert.ok(process.env.TMPDIR, 'Set TMPDIR to the QA scratch directory');
-const out=await mkdtemp(join(process.env.TMPDIR,interior?'castle-c4-':'castle-c2-'));
+const out=await mkdtemp(join(process.env.TMPDIR,baseline?'castle-cv11-':interior?'castle-c4-':'castle-c2-'));
 console.log(JSON.stringify({out}));
 const browser=await chromium.launch({channel:process.env.CASTLE_CHROME_CHANNEL||undefined,args:['--use-angle=d3d11']});
 try {
@@ -17,7 +19,11 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{ if(m.type()==='error' && !m.location().url.endsWith('/favicon.ico')) errors.push(m.text()); });
   const url=new URL('?map=lagoon&castle-preview',base);
-  const capture=(name)=>page.screenshot({path:join(out,`${name}.png`),timeout:12000});
+  const presets={}, profiles={};
+  const capture=async (name)=>{
+    if(baseline) presets[name]=await preset(page);
+    await page.screenshot({path:join(out,`${name}.png`),timeout:12000});
+  };
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.app?.scene.getObjectByName('safe-space-castle-graybox')&&Number.isFinite(window.app.fps()));
   await capture('south');
@@ -28,6 +34,13 @@ try {
     rig.place(vector({x:43,y:16,z:-75}),vector({x:12,y:6,z:0}));
   });
   await capture('sea');
+  let structure;
+  if(baseline) {
+    structure=await manifest(page,out);
+    console.log(JSON.stringify({structure}));
+    profiles.exterior=await profile(page);
+    await exterior(page,capture);
+  }
   url.searchParams.set('walk','');
   if(interior) {
     url.searchParams.set('tiles','story-8-frames-hibrid');
@@ -117,15 +130,44 @@ try {
     const corners=[[6.9,5,y],[17.1,5,y],[17.1,13,y],[6.9,13,y]];
     await way(`${level}: обидва напрями`,[...corners,corners[0],...corners.slice(1).reverse(),corners[0]]);
   };
+  const towerRooms=async (level,y)=>{
+    const [c,d]=TOWERS.filter(t=>!t.stair);
+    for (const [t,x,z] of [[c,17.1,5],[d,6.9,13]]) {
+      const outer=towerDoor(t,1), inner=towerDoor(t,-1);
+      await way(`${level}-${t.id} room`,[[x,z,y],outer,inner,[t.x,t.z,y]]);
+      await view(`${level}-${t.id}-room`,Math.atan2(t.x-x,t.z-z),-.07);
+      await way(`${level}-${t.id} return`,[inner,outer,[x,z,y]]);
+      if(t===c) await way(`${level} south aisle`,[[17.1,13,y]]);
+    }
+    await way(`${level} west aisle`,[[6.9,5,y]]);
+  };
+  // Enter each body room through the actual doorway, then return to the aisle.
+  const rooms=async (level,y,done=[])=>{
+    const doors=[['NW',9,5,9,2.7,Math.PI],['NE',15,5,15,2.7,Math.PI],
+      ['W',6.9,9,4.7,9,-Math.PI/2],['E',17.1,9,19.5,9,Math.PI/2],
+      ['SW',8.15,13,8.15,15.4,0],['SE',15.85,13,15.85,15.4,0]];
+    const rim=[[6.9,5],[17.1,5],[17.1,13],[6.9,13]];
+    for (const [i,names] of [['NW','NE'],['E'],['SW','SE'],['W']].entries()) {
+      for (const [id,x,z,rx,rz,yaw] of doors.filter(([id])=>names.includes(id)&&!done.includes(id))) {
+        await way(`${level}-${id} room`,[[x,z,y],[rx,rz,y]]);
+        await view(`${level}-${id}-room`,yaw,-.07);
+        await way(`${level}-${id} return`,[[x,z,y]]);
+      }
+      await way(`${level} inventory corner ${i+1}`,[[...rim[(i+1)%4],y]]);
+    }
+    await towerRooms(level,y);
+  };
   await way('P1 north aisle',[[12,5,0]]);
   if(interior) {
     await way('P1 furnished rooms',[[9,5,0],[9,2.4,0]]);
     await view('P1-hearth',Math.PI,-.08);
+    if(baseline) profiles.interior=await profile(page);
     await way('P1 bedroom',[[9,5,0],[15,5,0],[15,2.55,0]]);
     await view('P1-bedroom',Math.PI,-.12);
     await way('P1 return to ring',[[15,5,0]]);
   }
   await loop('P1',0);
+  if(baseline) await rooms('P1',0,['NW','NE']);
   await way('P1→T-A',[[12,5,0],...linkA(0),spanA[3]]);
   await way('T-A: P1→P0',[...spanA].reverse());
   await capture('P0');
@@ -137,6 +179,7 @@ try {
     await way('P0 return to ring',[[9,5,-3.6]]);
   }
   await loop('P0',-3.6);
+  if(baseline) await rooms('P0',-3.6,['NW']);
   await way('P0→T-A',linkA(-3.6));
   for(const n of [0,1,2,3]) await way(`T-A: P${n}→P${n+1}`,spanA);
   for(const n of [4,3,2,1]) await way(`T-A: P${n}→P${n-1}`,[...spanA].reverse());
@@ -145,6 +188,7 @@ try {
   await capture('T-A-upper');
   await way('P2 north aisle',[...linkA(3.6).reverse()]);
   await loop('P2',3.6);
+  if(baseline) await rooms('P2',3.6,['E']);
   let artwork;
   if(interior) {
     // Fixture setup only: the action under test is the real G binding at the table.
@@ -186,6 +230,7 @@ try {
   }
   await way('P3 west aisle',[[6.9,13,7.2],[6.9,5,7.2]]);
   await loop('P3',7.2);
+  if(baseline) await towerRooms('P3',7.2);
   await way('P3→T-A',[...linkA(7.2),spanA[0]]);
   await way('T-A: P3→P4',spanA);
   await capture('P4-T-A');
@@ -211,6 +256,8 @@ try {
     return {...toLocal(state),swim:!!state.swim,ground:window.app.ground(state.x,state.z).height};
   });
   assert.ok(!returned.swim && Math.abs(returned.y+SITE.y-returned.ground)<.01, JSON.stringify(returned));
+  const summary={segments:trace.length,waypoints:trace.flatMap(t=>t.points).length,returned,artwork,errors,seconds:(performance.now()-started)/1000};
+  if(baseline) await baselineReport(out,{...summary,structure,trace,presets,profiles});
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({segments:trace.length,waypoints:trace.flatMap(t=>t.points).length,returned,artwork,errors,seconds:(performance.now()-started)/1000}));
+  console.log(JSON.stringify(summary));
 } finally { await browser.close(); }
