@@ -123,10 +123,27 @@ try {
     }
     return { baseline, cycles, listenerAdds: adds };
   });
-  const report = { profile, geometry, shutdown, lifecycle, errors, seconds: (performance.now() - started) / 1000 };
+  // Re-enter through the production preview, not by calling the builder again.
+  // This is a clean scene re-entry, not a persisted save restore.
+  await page.goto(new URL('?map=lagoon&castle-preview&walk', base).href);
+  await page.waitForFunction(() => {
+    const a = window.app;
+    return a?.map === 'lagoon' && a.walker?.mode === 'eyes' &&
+      a.lifecycle.read().frames >= 2 && a.scene.getObjectByName('safe-space-castle-graybox');
+  }, null, { timeout: 30000 });
+  const reentry = await page.evaluate(() => {
+    const { scene, walker, lifecycle } = window.app;
+    return {
+      castleRoots: scene.children.filter(node => node.name === 'safe-space-castle-graybox').length,
+      walkerMode: walker.mode,
+      disposed: lifecycle.read().disposed,
+    };
+  });
+  const report = { profile, geometry, shutdown, lifecycle, reentry, errors, seconds: (performance.now() - started) / 1000 };
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ out, geometry, shutdown, lifecycle, errors, seconds: report.seconds }));
+  console.log(JSON.stringify({ out, geometry, shutdown, lifecycle, reentry, errors, seconds: report.seconds }));
   assert.deepEqual(errors, []);
+  assert.deepEqual(reentry, { castleRoots: 1, walkerMode: 'eyes', disposed: false });
   assert.deepEqual(shutdown, { disposed: true, detached: true, children: 0 });
   assert.ok(profile.castle.overview.opaque.triangles > profile.island.overview.opaque.triangles,
     'overview must measure a pass that sees the castle');

@@ -248,14 +248,33 @@ export function buildCastle(ground) {
   addArchitecture(layout,buffer,addPrism);
   const interior=castleInterior(), palette={...CASTLE_PALETTE,...INTERIOR_PALETTE,plinthStone:[0xffffff,.91]};
   for(const part of interior) addPrism(part,part.kind);
+  // Non-interactive exterior accents share one opaque draw. Retain the exact
+  // linear-sRGB tint per vertex and use a common matte stone roughness.
+  const tintBatch=(target,kinds)=>{
+    const colors=[];
+    for(const [kind,positions] of buffers) {
+      if(!kinds.includes(kind)) continue;
+      const {r,g,b}=new THREE.Color(palette[kind][0]), merged=buffer(target);
+      for(let i=0;i<positions.length;i+=3) {
+        merged.push(positions[i],positions[i+1],positions[i+2]);
+        colors.push(r,g,b);
+      }
+      buffers.delete(kind);
+    }
+    return colors;
+  };
+  const facadeColors=tintBatch('facadeAccents',['facadeIvory','facadeSand','facadeGold','facadeClay']);
+  // The new chimney extends the bounds of the brick batch; draw the matte
+  // brick, clay and firebox as one batch without touching furniture collisions.
+  const ceramicColors=tintBatch('interiorCeramic',['brick','clay','soot']);
   for(const [kind,positions] of buffers) {
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     geo.computeVertexNormals();
-    const [color,roughness]=palette[kind];
-    const masonry=kind==='plinthStone';
-    if(masonry) geo.setAttribute('color',new THREE.Float32BufferAttribute(stoneColors,3));
-    const mat=new THREE.MeshStandardMaterial({color,roughness,side:THREE.DoubleSide,vertexColors:masonry});
+    const [color,roughness]=kind==='facadeAccents'?[0xffffff,.88]:kind==='interiorCeramic'?[0xffffff,.89]:palette[kind];
+    const colors=kind==='plinthStone'?stoneColors:kind==='facadeAccents'?facadeColors:kind==='interiorCeramic'?ceramicColors:undefined;
+    if(colors) geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    const mat=new THREE.MeshStandardMaterial({color,roughness,side:THREE.DoubleSide,vertexColors:!!colors});
     if(kind==='amber') { mat.emissive.setHex(0xff9f40); mat.emissiveIntensity=.58; }
     const mesh=new THREE.Mesh(geo,mat);
     mesh.name=`castle-${kind}`;

@@ -9,6 +9,8 @@ export const INTERIOR_PALETTE = {
 
 /** Dimensions are in metres; only furniture anchors use the sketch grid. */
 export const STUDIO = Object.freeze({ x: 21, z: 8.15, width: 3.6, depth: 1.15, height: .94, id: -1 });
+export const HEARTH = Object.freeze({ x:12, z:1.75 }); // Shared NW/NE partition, under the north roof wing.
+
 const floorY = (level) => (level-1)*PLAN.rise;
 const studioY = floorY(2);
 
@@ -21,10 +23,11 @@ export function castleInterior() {
     pieces.push({kind,poly:[[a,c],[b,c],[b,e],[a,e]],bounds:[a,b,c,e],y,top,at:()=>top,bottom:()=>y,solid});
   };
   const bench=(x,y,z,back=1)=>{
-    for(const dx of [-.85,.85]) box('clay',x+dx,y,z,.22,.46,.54);
-    box('oak',x,y+.46,z,2.2,.11,.68);
-    box('oak',x,y+.57,z+back*.28,2.2,.42,.12);
-    box('brass',x,y+.93,z+back*.28,2.24,.07,.15);
+    const piece=(kind,dx,h,dz,w,rise,d)=>box(kind,x+dx,y+h,z+dz,w,rise,d);
+    for(const dx of [-.85,.85]) piece('clay',dx,0,0,.22,.46,.54);
+    piece('oak',0,.46,0,2.2,.11,.68);
+    piece('oak',0,.57,back*.28,2.2,.42,.12);
+    piece('brass',0,.93,back*.28,2.24,.07,.15);
   };
   const table=(x,y,z,w,d,h)=>{
     for(const dx of [-1,1]) for(const dz of [-1,1])
@@ -39,10 +42,11 @@ export function castleInterior() {
     box('sage',x+s*.21,y+s*.89,z-s*.08,s*.46,s*.48,s*.42);
   };
   const shelves=(x,y,z)=>{
-    for(const dx of [-.98,.98]) box('oak',x+dx,y,z,.12,2.02,.54);
-    for(const h of [.07,.65,1.3,1.99]) box('oak',x,y+h,z,2.08,.09,.54);
+    const piece=(kind,dx,h,dz,w,rise,d)=>box(kind,x+dx,y+h,z+dz,w,rise,d);
+    for(const dx of [-.98,.98]) piece('oak',dx,0,0,.12,2.02,.54);
+    for(const h of [.07,.65,1.3,1.99]) piece('oak',0,h,0,2.08,.09,.54);
     for(const row of [0,1,2]) for(let i=0;i<6-row;i++) {
-      box(i%3===0?'brick':i%3===1?'teal':'linen',x-.76+i*.24+row*.12,y+[.16,.74,1.39][row],z+.02,.14,.29+i%3*.045,.32);
+      piece(i%3===0?'brick':i%3===1?'teal':'linen',-.76+i*.24+row*.12,[.16,.74,1.39][row],.02,.14,.29+i%3*.045,.32);
     }
   };
   const sconce=(x,y,z)=>{
@@ -52,38 +56,52 @@ export function castleInterior() {
   };
   const levelBox=(level,px,pz,fn)=>{const [x,z]=planPoint(px,pz);fn(x,floorY(level),z);};
 
-  // P1: use the four courtyard quadrants, leaving all three bays per side open.
-  for(const [px,pz,back] of [[9.55,7.3,-1],[14.45,7.3,-1],[9.55,10.7,1],[14.45,10.7,1]]) {
-    levelBox(1,px,pz,(x,y,z)=>{
-      bench(x,y,z,back);
-      plant(x-1.42,y,z+back*.45,.68);
-      plant(x+1.42,y,z+back*.45,.9);
-    });
-  }
-  levelBox(1,9,1.05,(x,y,z)=>{
-    // Hearth opening between jambs; warm ember inset, not a blocking wall or effect.
-    box('brick',x,y,z,2.65,.18,1.1);
-    for(const dx of [-1,1]) box('brick',x+dx*.94,y+.18,z-.13,.56,1.12,.78);
-    box('soot',x,y+.18,z-.48,1.4,1.07,.15);
-    box('clay',x,y+1.3,z-.13,2.58,.22,.9);
-    box('oak',x,y+1.52,z-.13,2.76,.14,1.05);
-    box('amber',x,y+.19,z-.22,.76,.14,.23);
-    bench(x+3,y,z+1.8,-1);
-    box('teal',x+.8,y+.002,z+2.6,2.75,.014,1.62,false);
+  // Keep the courtyard open as circulation between all twelve arcade bays.
+  levelBox(1,HEARTH.x,HEARTH.z,(x,y,z)=>{
+    for (const side of [-1,1]) {
+      const face=x+side*PLAN.partition/2;
+      const part=(kind,across,h,out,w,rise,d)=>box(kind,face+side*out,y+h,z+across,d,rise,w);
+      part('brick',0,0,.69,2.52,.14,1.38);
+      for(const jamb of [-1,1]) part('brick',jamb*.91,.14,.43,.53,1.12,.86);
+      part('soot',0,.14,.065,1.32,1.12,.13);
+      part('brick',0,1.26,.46,2.36,.18,.92);
+      part('clay',0,1.44,.49,2.5,.12,.98);
+      part('brick',0,1.56,.36,1.88,.38,.72);
+      part('brick',0,1.94,.30,1.36,PLAN.rise-PLAN.slab-1.94,.60);
+      part('soot',0,.14,.37,.85,.08,.42);
+      for(const ember of [-.25,0,.25]) part('amber',ember,.22,.36,.18,.07,.13);
+      // Separate passages either side of the partition, in one masonry stack.
+      part('brick',0,PLAN.rise,.30,1.36,PLAN.rise-PLAN.slab,.60);
+    }
+    const roof=floorY(3);
+    box('brick',x,roof,z,1.38,1.18,1.36);
+    // Two outlets with visible open throats above the common crown.
+    box('clay',x,roof+1.18,z,1.50,.12,1.48);
+    for (const side of [-1,1]) {
+      const mouth=x+side*.35;
+      box('soot',mouth,roof+1.30,z,.33,.02,.39);
+      for (const edge of [-1,1]) {
+        box('brick',mouth+edge*.23,roof+1.32,z,.13,.34,.65);
+        box('brick',mouth,roof+1.32,z+edge*.26,.33,.34,.13);
+      }
+    }
   });
-  levelBox(1,15,1.5,(x,y,z)=>{
+  levelBox(1,10.8,3.575,(x,y,z)=>{bench(x,y,z,1);plant(x-1.55,y,z-.32,.58);});
+  levelBox(1,16.3,.73,(x,y,z)=>{
     box('oak',x,y,z,1.48,.46,2.38);
     box('linen',x,y+.46,z,1.38,.22,2.27);
     box('teal',x,y+.68,z+.34,1.4,.09,1.46);
     box('paper',x,y+.68,z-.78,.94,.13,.43);
     table(x+1.2,y,z-.63,.61,.6,.65);
   });
-  levelBox(1,2.2,8.15,(x,y,z)=>table(x,y,z,2.55,1.35,.86));
-  levelBox(1,21,6.65,shelves);
-  levelBox(2,15,1.05,shelves);
-  levelBox(2,2.8,7.1,(x,y,z)=>{bench(x,y,z,-1);plant(x+1.65,y,z,.73);});
-  levelBox(0,8.7,1.2,shelves);
-  levelBox(0,21,7.1,bench);
+  levelBox(1,2.15,6.41,(x,y,z)=>table(x,y,z,2.55,1.35,.86));
+  levelBox(1,21,6.185,shelves);
+  levelBox(1,6.7,17.69,(x,y,z)=>{bench(x,y,z,1);plant(x+1.65,y,z,.73);});
+  levelBox(1,17.15,17.69,(x,y,z)=>{bench(x,y,z,1);plant(x-1.65,y,z,.73);});
+  levelBox(2,13.4,3.615,shelves);
+  levelBox(2,2.8,6.225,(x,y,z)=>{bench(x,y,z,-1);plant(x+1.65,y,z,.73);});
+  levelBox(0,8.7,.25,shelves);
+  levelBox(0,21,6.225,(x,y,z)=>bench(x,y,z,-1));
 
   // P2: a place to lay down the existing story miniature, not a new editor.
   levelBox(2,STUDIO.x,STUDIO.z,(x,y,z)=>{
@@ -111,7 +129,7 @@ export function castleInterior() {
 }
 
 export function castleLights() {
-  return [[9.7,0,5.05,29,6], [14.3,0,12.95,29,6], [9,1,1.8,17,5], [21,2,8.15,23,5]]
+  return [[9.7,0,5.05,29,6], [14.3,0,12.95,29,6], [HEARTH.x,1,HEARTH.z,17,5], [21,2,8.15,23,5]]
     .map(([px,level,pz,power,range],i)=>{
       const [x,z]=planPoint(px,pz), light=new PointLight(0xffbf80,power,range,2);
       light.name=`castle-warm-P${level}-${i}`;

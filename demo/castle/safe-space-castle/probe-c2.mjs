@@ -40,6 +40,13 @@ try {
     console.log(JSON.stringify({structure}));
     profiles.exterior=await profile(page);
     await exterior(page,capture);
+    await page.evaluate(async()=>{
+      const {toWorld}=await import('/src/scene/objects/castle/layout.js');
+      const {rig,camera}=window.app;
+      const vector=(p)=>{const {x,y,z}=toWorld(p);return camera.position.clone().set(x,y,z);};
+      rig.place(vector({x:18,y:15,z:-24}),vector({x:12,y:8,z:-14.5}));
+    });
+    await capture('P1-chimney-exterior');
   }
   url.searchParams.set('walk','');
   if(interior) {
@@ -162,8 +169,10 @@ try {
     await way('P1 furnished rooms',[[9,5,0],[9,2.4,0]]);
     await view('P1-hearth',Math.PI,-.08);
     if(baseline) profiles.interior=await profile(page);
+    await view('P1-hearth-NW',Math.atan2(6,-1.3),-.12);
     await way('P1 bedroom',[[9,5,0],[15,5,0],[15,2.55,0]]);
     await view('P1-bedroom',Math.PI,-.12);
+    await view('P1-hearth-NE',Math.atan2(-6,-1.6),-.12);
     await way('P1 return to ring',[[15,5,0]]);
   }
   await loop('P1',0);
@@ -224,9 +233,11 @@ try {
   if(interior) {
     await way('P3 panoramic edge',[[12,16.9,7.2]]);
     await view('P3-panorama-island',0,-.045);
-    await way('P3 north edge',[[12,13,7.2],[17.1,13,7.2],[17.1,5,7.2],[12,5,7.2],[12,1.1,7.2]]);
+    await way('P3 chimney access',[[12,13,7.2],[17.1,13,7.2],[17.1,5,7.2],[12,5,7.2],[12,2.55,7.2]]);
+    await view('P3-chimney-access',Math.PI,.05);
+    await way('P3 north edge',[[11.1,2.55,7.2],[11.1,1.1,7.2],[12,1.1,7.2]]);
     await view('P3-panorama-sea',Math.PI,-.045);
-    await way('P3 return to ring',[[12,5,7.2],[17.1,5,7.2],[17.1,13,7.2],[12,13,7.2]]);
+    await way('P3 return to ring',[[11.1,1.1,7.2],[11.1,2.55,7.2],[12,5,7.2],[17.1,5,7.2],[17.1,13,7.2],[12,13,7.2]]);
   }
   await way('P3 west aisle',[[6.9,13,7.2],[6.9,5,7.2]]);
   await loop('P3',7.2);

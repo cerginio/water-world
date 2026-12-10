@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { Group, Raycaster, Vector3 } from 'three';
+import { Color, Group, Raycaster, Vector3 } from 'three';
 import { MAPS } from '../../../src/scene/maps.js';
 import { buildTerrain } from '../../../src/scene/terrainGeometry.js';
 import { TerrainContact } from '../../../src/scene/TerrainContact.js';
 import { lagoonDecor } from '../../../src/scene/lagoonDecor.js';
 import { castleLayout, PLAN, PLAN_SCALE, SITE, TOWERS, planPoint, toLocal, toWorld } from '../../../src/scene/objects/castle/layout.js';
 import { buildCastle, castleSolids, castleSupport } from '../../../src/scene/objects/castle/index.js';
-import { STUDIO, studioTarget } from '../../../src/scene/objects/castle/interior.js';
+import { addArchitecture, CASTLE_PALETTE } from '../../../src/scene/objects/castle/architecture.js';
+import { HEARTH, STUDIO, castleInterior, studioTarget } from '../../../src/scene/objects/castle/interior.js';
 import { walkOnGround } from '../../../src/walker/groundWalk.js';
 
 const ground=()=>({height:.2,normal:{x:0,y:1,z:0}});
@@ -170,7 +171,35 @@ describe('C4 interior',()=>{
       const start=toWorld({x:x+dx,y:3.6,z:z+1.25});
       expect(support(start,toWorld({x:x+dx,y:3.6,z:z+.7}),radius)).toBeNull();
     }
-    expect(check(9.55,0,7.3)).toBeNull();
+    expect(check(9.55,0,7.3)?.y).toBeCloseTo(SITE.y);
+    for (const side of [-1,1]) expect(check(HEARTH.x+side*.3,0,HEARTH.z+.455)).toBeNull();
+  });
+
+  it('keeps both doorways clear and gives both hearths a shared internal stack approachable from P3',()=>{
+    const pieces=castleInterior(), [x,z]=planPoint(HEARTH.x,HEARTH.z), [,north]=planPoint(0,0), [,south]=planPoint(12,3.8);
+    const hits=(part,[a,b,c,d])=>part.bounds[0]<b&&part.bounds[1]>a&&part.bounds[2]<d&&part.bounds[3]>c;
+    const [cl,cn]=planPoint(8,6),[cr,cs]=planPoint(16,12);
+    const atP1=pieces.filter(p=>p.solid&&p.y<PLAN.rise&&p.top>0);
+    expect(atP1.filter(p=>hits(p,[cl,cr,cn,cs]))).toEqual([]);
+    for (const id of ['P1-NW','P1-NE']) {
+      const door=layout.doors.find(d=>d.id===id);
+      expect(atP1.filter(p=>hits(p,[door.center[0]-door.width/2,door.center[0]+door.width/2,z,south+.4]))).toEqual([]);
+    }
+    for (const y of [0,PLAN.rise]) expect(layout.walls.some(w=>w.a[0]===x&&w.b[0]===x&&
+      w.y===y&&w.a[1]<z-1.26&&w.b[1]>z+1.26)).toBe(true);
+    const aprons=atP1.filter(p=>p.kind==='brick'&&p.y===0);
+    expect(aprons).toHaveLength(2);
+    expect(aprons[0].bounds[1]).toBeCloseTo(x-PLAN.partition/2);
+    expect(aprons[1].bounds[0]).toBeCloseTo(x+PLAN.partition/2);
+    for (const p of aprons) expect((p.bounds[2]+p.bounds[3])/2).toBeCloseTo(z);
+    const roof=2*PLAN.rise;
+    const stack=pieces.find(p=>p.kind==='brick'&&p.y===roof);
+    expect(stack).toBeDefined();
+    expect((stack.bounds[0]+stack.bounds[1])/2).toBeCloseTo(x);
+    expect((stack.bounds[2]+stack.bounds[3])/2).toBeCloseTo((north+south)/2,0);
+    expect(pieces.filter(p=>p.kind==='soot'&&p.y>roof)).toHaveLength(2);
+    expect(check(HEARTH.x,roof,HEARTH.z)).toBeNull();
+    walk(at(12,roof,5),[[12,2.55],[11.1,2.55],[11.1,1.1],[12,1.1]].map(([u,v])=>coord(u,v)));
   });
 
   it('offers the existing shelf contract only from the worktop side on P2',()=>{
@@ -325,6 +354,46 @@ describe('C3 architecture in the rendered geometry',()=>{
         const origin=v3(x,z), delta=v3(u,v).sub(origin);
         expect(new Raycaster(origin,delta.clone().normalize(),0,delta.length()).intersectObject(mesh).length).toBeGreaterThan(0);
       }
+    } finally {castle.dispose();}
+  });
+
+  it('draws facade accents in one mesh without dropping triangles or tints',()=>{
+    const castle=buildCastle(ground);
+    try {
+      const source=new Map();
+      const buffer=kind=>{
+        if(!source.has(kind)) source.set(kind,[]);
+        return source.get(kind);
+      };
+      addArchitecture(layout,buffer,({poly,at,bottom},_kind,outside)=>{
+        if(!outside?.kind.startsWith('facade')) return;
+        const [x,z]=poly[outside.edge], [u,v]=poly[(outside.edge+1)%poly.length];
+        const a=[x,at(x,z),z], b=[u,at(u,v),v], c=[u,bottom(u,v),v], d=[x,bottom(x,z),z];
+        buffer(outside.kind).push(...a,...c,...b,...a,...d,...c);
+      });
+      const meshes=castle.group.children.filter(m=>m.isMesh&&m.name.startsWith('castle-facade'));
+      expect(meshes).toHaveLength(1);
+      const [mesh]=meshes;
+      expect(mesh.material.vertexColors).toBe(true);
+      const pos=mesh.geometry.getAttribute('position'), tint=mesh.geometry.getAttribute('color');
+      expect(tint.count).toBe(pos.count);
+      const packed=(positions,c)=>{
+        const [r,g,b]=new Color(c).toArray().map(Math.fround);
+        return positions.map(v=>`${v},${r},${g},${b}`);
+      };
+      const expected=[...source].filter(([kind])=>kind.startsWith('facade')).flatMap(([kind,positions])=>{
+        const vertices=[];
+        for(let i=0;i<positions.length;i+=9) vertices.push(positions.slice(i,i+9).map(Math.fround).join(','));
+        return packed(vertices,CASTLE_PALETTE[kind][0]);
+      });
+      expect(expected.length).toBeGreaterThan(0);
+      const actual=[];
+      for(let i=0;i<pos.count;i+=3) {
+        for(const j of [i+1,i+2]) expect([tint.getX(j),tint.getY(j),tint.getZ(j)]).toEqual([tint.getX(i),tint.getY(i),tint.getZ(i)]);
+        const triangle=Array.from(pos.array.slice(i*3,i*3+9));
+        actual.push(`${triangle},${tint.getX(i)},${tint.getY(i)},${tint.getZ(i)}`);
+      }
+      expect(actual.sort()).toEqual(expected.sort());
     } finally {castle.dispose();}
   });
 
