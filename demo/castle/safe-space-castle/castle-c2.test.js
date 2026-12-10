@@ -197,6 +197,13 @@ describe('C3 architecture in the rendered geometry',()=>{
       // The clearance gate must see all actual triangles, including those
       // deliberately excluded from app raycasts for interaction.
       return castle.group.children.filter(m=>m.isMesh).flatMap(m=>{
+        if(!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const localRay=ray.ray.clone().applyMatrix4(m.matrixWorld.clone().invert());
+        // Bound this to the actual ray segment; a bay at P2 does not need
+        // to traverse the foundation batch several floors below it.
+        const boxHit=localRay.intersectBox(m.geometry.boundingBox,new Vector3());
+        if(!boxHit||(!m.geometry.boundingBox.containsPoint(localRay.origin)&&
+          boxHit.applyMatrix4(m.matrixWorld).distanceToSquared(origin)>ray.far**2)) return [];
         const intersections=[];
         Object.getPrototypeOf(m).raycast.call(m,ray,intersections);
         return intersections;
@@ -244,6 +251,82 @@ describe('C3 architecture in the rendered geometry',()=>{
       expect(across(y-.25).length).toBeGreaterThan(0);
     }
   },true));
+
+  it('keeps terrace details outside the walking edge and below the original cap',()=>{
+    const castle=buildCastle(ground);
+    try {
+      const mesh=castle.group.getObjectByName('castle-terraceStone');
+      const pos=mesh.geometry.getAttribute('position');
+      const hosts=layout.walls.filter(w=>/^P3-(north|south|west|east)$|^P4-T-[AB]$/.test(w.id));
+      const seen=new Set();
+      expect(pos.count).toBeGreaterThan(0);
+      for(let i=0;i<pos.count;i+=3) {
+        const host=hosts.find(w=>{
+          const t=TOWERS.find(t=>w.id===`P4-${t.id}`);
+          const [cx,cz]=t?planPoint(t.x,t.z):planPoint(PLAN.width/2,PLAN.depth/2);
+          const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],span=Math.hypot(dx,dz);
+          const normal=(x,z)=>(dx*(z-w.a[1])-dz*(x-w.a[0]))/span;
+          const outward=-Math.sign(normal(cx,cz));
+          return [i,i+1,i+2].every(j=>{
+            const x=pos.getX(j),y=pos.getY(j),z=pos.getZ(j);
+            const u=(dx*(x-w.a[0])+dz*(z-w.a[1]))/span;
+            const d=outward*normal(x,z)-w.thick/2;
+            return u>0&&u<span&&d>=-.026&&d<=.106&&y>w.y&&y<w.top-.10;
+          });
+        });
+        if(!host) throw Error(`Relief triangle ${i/3} leaves the outside of its guard`);
+        seen.add(host.id);
+      }
+      expect(seen).toEqual(new Set(hosts.map(w=>w.id)));
+    } finally {castle.dispose();}
+  });
+
+  it('keeps the colored plinth triangles on the old vertical foundation faces',()=>{
+    const castle=buildCastle(ground);
+    try {
+      const mesh=castle.group.getObjectByName('castle-plinthStone');
+      const pos=mesh.geometry.getAttribute('position');
+      const colors=mesh.geometry.getAttribute('color');
+      const foundation=castleSolids(layout.surfaces).filter(p=>p.kind==='foundation');
+      const lowerWalls=layout.walls.filter(w=>/^P0-(north|south|west|east|T-[A-D])$/.test(w.id)).map(w=>{
+        const t=TOWERS.find(t=>w.id===`P0-${t.id}`);
+        const [x,z]=t?planPoint(t.x,t.z):planPoint(PLAN.width/2,PLAN.depth/2);
+        const i=(w.b[0]-w.a[0])*(z-w.a[1])>(w.b[1]-w.a[1])*(x-w.a[0])?2:0;
+        return {poly:w.poly.slice(i,i+2),at:()=>w.top,bottom:()=>w.y,lowerWall:true};
+      });
+      const sides=[...foundation,...lowerWalls].flatMap(p=>p.poly.map((a,i)=>{
+        const b=p.poly[(i+1)%p.poly.length];
+        const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+        return {a,dx,dz,len,top:p.at(...a),bottom:p.bottom(...a),lowerWall:p.lowerWall};
+      })).filter(s=>s.len>1e-8);
+      const vertices=[new Vector3(),new Vector3(),new Vector3()];
+      const normal=new Vector3(), edge=new Vector3();
+      let area=0;
+      expect(mesh.material.vertexColors).toBe(true);
+      expect(colors.count).toBe(pos.count);
+      for(let i=0;i<pos.count;i+=3) {
+        vertices.forEach((v,j)=>v.fromBufferAttribute(pos,i+j));
+        const [a,b,c]=vertices;
+        normal.subVectors(b,a).cross(edge.subVectors(c,a));
+        if(Math.abs(normal.y)>1e-5||!sides.some(({a,dx,dz,len,top,bottom})=>vertices.every(v=>{
+          const u=((v.x-a[0])*dx+(v.z-a[1])*dz)/len;
+          const d=((v.z-a[1])*dx-(v.x-a[0])*dz)/len;
+          return u>=-1e-5&&u<=len+1e-5&&Math.abs(d)<1e-5&&v.y<=top+1e-5&&v.y>=bottom-1e-5;
+        }))) throw Error(`Plinth triangle ${i/3} leaves the existing foundation face`);
+        area+=normal.length()/2;
+      }
+      expect(area).toBeGreaterThan(500);
+      // Internal strip seams should not be tessellated: the warm material
+      // covers just the outside of the existing swept footprint.
+      expect(area).toBeLessThan(sides.reduce((sum,s)=>sum+s.len*(s.top-s.bottom)*(s.lowerWall?.5:.25),0));
+      castle.group.updateMatrixWorld(true);
+      for(const [x,z,u,v] of [[12,-28,12,-16],[12,26,12,17],[-17,0,-10,0],[41,0,34,0]]) {
+        const v3=(x,z)=>{const p=toWorld({x,y:-4.41,z});return new Vector3(p.x,p.y,p.z);};
+        const origin=v3(x,z), delta=v3(u,v).sub(origin);
+        expect(new Raycaster(origin,delta.clone().normalize(),0,delta.length()).intersectObject(mesh).length).toBeGreaterThan(0);
+      }
+    } finally {castle.dispose();}
+  });
 
   it('shows portal piers and a keystone without exposing them to interaction rays',()=>{
     const across=(x,y)=>[[x,y,18.75],[x,y,18.24]];

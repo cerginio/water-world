@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { castleLayout, PLAN, SITE, planPoint, toLocal, toWorld } from './layout.js';
+import { castleLayout, PLAN, SITE, TOWERS, planPoint, toLocal, toWorld } from './layout.js';
 import { addArchitecture, CASTLE_PALETTE, wallFinish } from './architecture.js';
 import { castleInterior, castleLights, INTERIOR_PALETTE, studioTarget } from './interior.js';
 
@@ -138,7 +138,12 @@ export function castleSupport(layout,solids,ground,interior=castleInterior()) {
   };
 }
 
-function prism(part, positions, edgeMaterial=undefined) {
+function quadSide(out,a,b,bottomA,bottomB=bottomA) {
+  const c=[b[0],bottomB,b[2]],d=[a[0],bottomA,a[2]];
+  out.push(...a,...c,...b,...a,...d,...c);
+}
+
+function prism(part, positions, edgeMaterial=undefined, side=undefined) {
   const poly=part.poly;
   for(let i=1;i<poly.length-1;i++) {
     for(const k of [0,i,i+1]) {const [x,z]=poly[k]; positions.push(x,part.at(x,z),z);}
@@ -146,9 +151,45 @@ function prism(part, positions, edgeMaterial=undefined) {
   }
   for(let i=0;i<poly.length;i++) {
     const [x,z]=poly[i],[u,v]=poly[(i+1)%poly.length];
-    const a=[x,part.at(x,z),z],b=[u,part.at(u,v),v],c=[u,part.bottom(u,v),v],d=[x,part.bottom(x,z),z];
-    const out=edgeMaterial?.edge===i?edgeMaterial.positions:positions;
-    out.push(...a,...c,...b,...a,...d,...c);
+    const a=[x,part.at(x,z),z],b=[u,part.at(u,v),v],bottom=part.bottom(x,z);
+    if(side) {side(a,b,bottom); continue;}
+    quadSide(edgeMaterial?.edge===i?edgeMaterial.positions:positions,a,b,bottom,part.bottom(u,v));
+  }
+}
+
+// Color the existing vertical face in place: the masonry is coplanar,
+// non-overlapping tessellation, not a second skin or a wider foundation.
+const plinthStones=[0xa99a85,0xb4a38c,0xa59580,0xaf9e87,0xb9a68e].map(hex=>new THREE.Color(hex));
+const plinthMortar=new THREE.Color(0x958672);
+function masonryFace(positions,colors,a,b,base) {
+  const axis=Math.abs(b[0]-a[0])>=Math.abs(b[2]-a[2])?0:2;
+  const lo=Math.min(a[axis],b[axis]),hi=Math.max(a[axis],b[axis]);
+  const length=hi-lo;
+  if(length<1e-8) return;
+  const ascending=b[axis]>a[axis];
+  const point=(u,y)=>{
+    const t=(u-a[axis])/(b[axis]-a[axis]);
+    return [a[0]+(b[0]-a[0])*t,y,a[2]+(b[2]-a[2])*t];
+  };
+  const quad=(l,r,bottom,top,color)=>{
+    if(r-l<1e-8||top-bottom<1e-8) return;
+    const s=ascending?l:r,t=ascending?r:l;
+    const p=point(s,top), q=point(t,top), m=point(t,bottom), n=point(s,bottom);
+    positions.push(...p,...m,...q,...p,...n,...m);
+    for(let i=0;i<6;i++) colors.push(color.r,color.g,color.b);
+  };
+  const course=.80, width=2.15;
+  for(let row=0,top=a[1];top>base+1e-8;row++,top-=course) {
+    const bottom=Math.max(base,top-course), bed=Math.min(top,bottom+.035);
+    quad(lo,hi,bottom,bed,plinthMortar);
+    const shift=(row%2)*width/2;
+    for(let col=Math.floor((lo-shift)/width);col*width+shift<hi;col++) {
+      const start=col*width+shift,l=Math.max(lo,start),r=Math.min(hi,start+width);
+      const joint=Math.min(r,Math.max(l,start+width-.045));
+      const n=plinthStones.length, i=((col*7+row*3)%n+n)%n;
+      quad(l,joint,bed,top,plinthStones[i]);
+      quad(joint,r,bed,top,plinthMortar);
+    }
   }
 }
 
@@ -161,27 +202,65 @@ export function buildCastle(ground) {
   group.rotation.y=SITE.yaw;
   const buffers=new Map();
   const buffer=(kind)=>{ if(!buffers.has(kind)) buffers.set(kind,[]); return buffers.get(kind); };
-  for(const p of solids) prism(p,buffer(p.kind==='foundation'?'foundation':p.kind==='ramp'?'stairs':'paving'));
+  const stoneColors=[], foundation=solids.filter(p=>p.kind==='foundation');
+  for(const p of solids) {
+    if(p.kind==='foundation') prism(p,buffer('foundation'),undefined,(a,b,base)=>{
+      const masonry=(l,r)=>masonryFace(buffer('plinthStone'),stoneColors,l,r,base);
+      if(Math.abs(a[2]-b[2])>1e-8) {masonry(a,b); return;}
+      // Across a sweep seam, only tile the exposed portions. Retain the
+      // original coplanar faces on covered portions without tessellating them.
+      const z=a[2], lo=Math.min(a[0],b[0]),hi=Math.max(a[0],b[0]),forward=b[0]>a[0];
+      const covered=foundation.filter(q=>q!==p).flatMap(q=>{
+        const edge=q.poly.filter(v=>Math.abs(v[1]-z)<1e-8);
+        if(edge.length!==2) return [];
+        const l=Math.max(lo,Math.min(edge[0][0],edge[1][0]));
+        const r=Math.min(hi,Math.max(edge[0][0],edge[1][0]));
+        return r-l>1e-8?[[l,r]]:[];
+      }).sort((u,v)=>u[0]-v[0]);
+      const part=(l,r,visible)=>{
+        if(r-l<=1e-8) return;
+        const s=[forward?l:r,a[1],z],t=[forward?r:l,a[1],z];
+        if(visible) masonry(s,t);
+        else quadSide(buffer('foundation'),s,t,base);
+      };
+      let x=lo;
+      for(const [l,h] of covered) {part(x,l,true); part(Math.max(x,l),h,false); x=Math.max(x,h);}
+      part(x,hi,true);
+    });
+    else prism(p,buffer(p.kind==='ramp'?'stairs':'paving'));
+  }
   const addPrism=(part,kind,outside=undefined)=>prism(part,buffer(kind),
     outside&&{edge:outside.edge,positions:buffer(outside.kind)});
   for(const w of layout.walls) {
-    const {poly,y,top}=w;
-    prism({poly,at:()=>top,bottom:()=>y},buffer(wallFinish(w)));
+    const {id,a,b,poly,y,top}=w;
+    const stone=buffer(wallFinish(w));
+    const outer= /^P0-(north|south|west|east|T-[A-D])$/.test(id);
+    if(!outer) {prism({poly,at:()=>top,bottom:()=>y},stone);continue;}
+    const tower=TOWERS.find(t=>id===`P0-${t.id}`);
+    const [x,z]=tower?planPoint(tower.x,tower.z):planPoint(PLAN.width/2,PLAN.depth/2);
+    const inside=(b[0]-a[0])*(z-a[1])-(b[1]-a[1])*(x-a[0]);
+    let edge=0;
+    prism({poly,at:()=>top,bottom:()=>y},stone,undefined,(p,q,base)=>{
+      if(edge++===(inside>0?2:0)) masonryFace(buffer('plinthStone'),stoneColors,p,q,base);
+      else quadSide(stone,p,q,base);
+    });
   }
   addArchitecture(layout,buffer,addPrism);
-  const interior=castleInterior(), palette={...CASTLE_PALETTE,...INTERIOR_PALETTE};
+  const interior=castleInterior(), palette={...CASTLE_PALETTE,...INTERIOR_PALETTE,plinthStone:[0xffffff,.91]};
   for(const part of interior) addPrism(part,part.kind);
   for(const [kind,positions] of buffers) {
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     geo.computeVertexNormals();
     const [color,roughness]=palette[kind];
-    const mat=new THREE.MeshStandardMaterial({color,roughness,side:THREE.DoubleSide});
+    const masonry=kind==='plinthStone';
+    if(masonry) geo.setAttribute('color',new THREE.Float32BufferAttribute(stoneColors,3));
+    const mat=new THREE.MeshStandardMaterial({color,roughness,side:THREE.DoubleSide,vertexColors:masonry});
     if(kind==='amber') { mat.emissive.setHex(0xff9f40); mat.emissiveIntensity=.58; }
     const mesh=new THREE.Mesh(geo,mat);
     mesh.name=`castle-${kind}`;
     // Exterior accents are visual only, even when a caller raycasts the scene.
-    if(kind.startsWith('facade')) mesh.raycast=()=>{};
+    if(kind.startsWith('facade')||kind==='terraceStone') mesh.raycast=()=>{};
     mesh.receiveShadow=true;
     group.add(mesh);
   }

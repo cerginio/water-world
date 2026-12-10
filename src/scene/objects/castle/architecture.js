@@ -9,6 +9,7 @@ export const CASTLE_PALETTE = {
   darkSlate: [0x384554,.74], copper: [0x9e754d,.73],
   facadeIvory: [0xf3e7d0,.86], facadeSand: [0xd8c8ad,.91],
   facadeGold: [0xddaa43,.85], facadeClay: [0xb75d46,.88],
+  terraceStone: [0xe3cfb1,.88],
 };
 
 const at = (a,b,t) => [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
@@ -34,7 +35,7 @@ export function wallFinish({id,y,top}) {
 
 /** @param {ReturnType<typeof import('./layout.js').castleLayout>} layout
  * @param {(material:keyof typeof CASTLE_PALETTE)=>number[]} buffer
- * @param {(part:{poly:number[][],at:()=>number,bottom:()=>number},kind:keyof typeof CASTLE_PALETTE,outside?:{edge:number,kind:keyof typeof CASTLE_PALETTE})=>void} addPrism */
+ * @param {(part:{poly:number[][],at:(x:number,z:number)=>number,bottom:()=>number},kind:keyof typeof CASTLE_PALETTE,outside?:{edge:number,kind:keyof typeof CASTLE_PALETTE})=>void} addPrism */
 export function addArchitecture(layout,buffer,addPrism) {
   const quad=(out,a,b,c,d)=>out.push(...a,...b,...c,...a,...c,...d);
   // An extruded convex profile in the vertical plane of a wall or arcade.
@@ -192,8 +193,26 @@ export function addArchitecture(layout,buffer,addPrism) {
     }
     if((shell.test(id)&&level===3||tower.test(id)&&level===4)&&Math.abs(top-y-PLAN.guard)<1e-6) {
       band('trim',a,b,top-.08,top+.06,thick+.07);
+      const t=TOWERS.find(t=>id===`P4-${t.id}`);
+      const sign=-sideOf(a,b,t?planPoint(t.x,t.z):bodyCenter);
+      // Relieve the outside face below the original cap. Join successive
+      // polygon chords without crossing onto the walking side of the guard.
+      const span=length(a,b), inset=Math.min(.09,span*.1), face=thick/2;
+      const profile=(u,v,low,high,relief)=>{
+        const n=normal(a,b);
+        const point=(s,d)=>offset(at(a,b,s/span),n,sign*(face+d));
+        const poly=[point(u,-.025),point(v,-.025),point(v,relief),point(u,relief)];
+        if(sign>0) poly.reverse();
+        // Slope outward: neither the molding nor its supports read as steps.
+        addPrism({poly,bottom:()=>low,at:(x,z)=>high-.6*Math.max(0,sign*(n[0]*(x-a[0])+n[1]*(z-a[1]))-face)},'terraceStone');
+      };
+      profile(inset,span-inset,top-.25,top-.115,.105);
+      const bays=Math.max(1,Math.round(span/2.5));
+      for(let j=0;j<bays;j++) {
+        const mid=span*(j+.5)/bays, half=Math.min(.15,span*.15);
+        profile(mid-half,mid+half,top-.64,top-.25,.075);
+      }
       // The continuous parapet remains the safety barrier under the merlons.
-      const span=length(a,b);
       const count=Math.max(1,Math.round(span/1.65));
       for(let j=0;j<count;j++) {
         strip('limestone',at(a,b,(j+.18)/count),at(a,b,(j+.68)/count),top+.05,top+.55,thick-.025);
