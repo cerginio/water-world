@@ -4,7 +4,7 @@ import { MAPS } from '../../../src/scene/maps.js';
 import { buildTerrain } from '../../../src/scene/terrainGeometry.js';
 import { TerrainContact } from '../../../src/scene/TerrainContact.js';
 import { lagoonDecor } from '../../../src/scene/lagoonDecor.js';
-import { castleLayout, PLAN, SITE, TOWERS, planPoint, toLocal, toWorld } from '../../../src/scene/objects/castle/layout.js';
+import { castleLayout, PLAN, PLAN_SCALE, SITE, TOWERS, planPoint, toLocal, toWorld } from '../../../src/scene/objects/castle/layout.js';
 import { buildCastle, castleSolids, castleSupport } from '../../../src/scene/objects/castle/index.js';
 import { STUDIO, studioTarget } from '../../../src/scene/objects/castle/interior.js';
 import { walkOnGround } from '../../../src/walker/groundWalk.js';
@@ -262,5 +262,35 @@ describe('C3 architecture in the rendered geometry',()=>{
     }
     expect(down(...planPoint(12,9),17,.01)).toHaveLength(0);
     expect(down(...planPoint(12,13),17,7.21)).toHaveLength(0);
+  }));
+
+  it('seats one roof per room tower and distinguishes their scaled silhouettes',()=>withRays(hits=>{
+    const seat=3*PLAN.rise-PLAN.slab;
+    const shoulders=[];
+    for(const id of ['T-C','T-D']) {
+      const t=TOWERS.find(t=>t.id===id);
+      const [x,z]=planPoint(t.x,t.z), r=t.r*PLAN_SCALE;
+      const height=2*r*(id==='T-C'?.96:.65);
+      const slate=id==='T-C'?'castle-darkSlate':'castle-slate';
+      for(const theta of [.13,1.68,3.26,4.87]) {
+        const atRadius=(f,y)=>[x+f*r*Math.cos(theta),y,z+f*r*Math.sin(theta)];
+        const column=hits(atRadius(.46,seat+2*r),atRadius(.46,seat-.01));
+        expect(column.filter(h=>h.object.name===slate)).toHaveLength(1);
+        const underside=column.filter(h=>h.object.name==='castle-trim');
+        expect(underside).toHaveLength(1);
+        expect(underside[0].point.y-SITE.y).toBeCloseTo(seat,4);
+        const eave=hits(atRadius(1.12,seat+.16),atRadius(.95,seat+.16));
+        expect(eave.filter(h=>h.object.name==='castle-trim')).toHaveLength(1);
+        const y=seat+.29+.36*height;
+        const shoulder=hits(atRadius(1.1,y),atRadius(0,y)).filter(h=>h.object.name===slate);
+        expect(shoulder).toHaveLength(1);
+        if(theta===.13) shoulders.push(1.1-shoulder[0].distance/r);
+      }
+      const crown=hits([x+.068,seat+2*r+1,z+.037],[x+.068,seat,z+.037])
+        .find(h=>h.object.name==='castle-copper');
+      expect(crown?.point.y-SITE.y-seat).toBeGreaterThan(height+.5);
+      expect(crown?.point.y-SITE.y-seat).toBeLessThan(height+1.25);
+    }
+    expect(shoulders[1]-shoulders[0]).toBeGreaterThan(.09);
   }));
 });

@@ -102,21 +102,30 @@ export function addArchitecture(layout,buffer,addPrism) {
     const {y,top,kind}=bands[i];
     addPrism({poly,at:()=>top,bottom:()=>y},kind);
   });
-  // Only the two room towers have roofs. Build curved conical profiles with
-  // narrow raised slate courses; P3 and both lookout towers stay open to sky.
-  for(const t of TOWERS.filter(t=>!t.stair)) {
-    const [x,z]=planPoint(t.x,t.z), r=t.r*PLAN_SCALE;
+  // Replace only the decorative room-tower roofs in their existing slots.
+  // Retain the seat and eave footprint; P3 and both lookout towers stay open.
+  for(const t of TOWERS) {
+    if(t.id!=='T-C'&&t.id!=='T-D') continue;
+    const [x,z]=planPoint(t.x,t.z), r=t.r*PLAN_SCALE, diameter=2*r;
     const y=3*PLAN.rise-PLAN.slab;
-    const height=t.id==='T-C'?4.5:3.85;
-    const material=t.id==='T-C'?'darkSlate':'slate';
+    const tall=t.id==='T-C';
+    const height=diameter*(tall?.96:.65);
+    const material=tall?'darkSlate':'slate';
     /** @type {[number,number,keyof typeof CASTLE_PALETTE][]} */
     const profile=[[0,0,'trim'],[r,0,'trim'],[r+.27,.06,'trim'],[r+.29,.20,'trim'],[r+.14,.29,material]];
+    // T-C flares at the eave and tapers into a needle. T-D holds a broad
+    // lower shoulder before the steeper upper cone, ending in a copper knob.
     const courses=10;
     for(let i=1;i<courses;i++) {
-      const u=i/courses, radius=(r+.14)*(1-u)**1.22;
+      const u=i/courses;
+      const shape=tall?(1-u)**1.46:u<=.30?1-.62*u:.814*(1-u)/.70;
+      const radius=.13+(r+.14-.13)*shape;
       profile.push([radius,.29+u*height,material],[radius+.055,.325+u*height,material]);
     }
-    profile.push([.13,.29+height,material],[.2,.35+height,'copper'],[0,.62+height,'copper']);
+    const crown=.29+height;
+    profile.push([.13,crown,material]);
+    if(tall) profile.push([.20,crown+.09,'copper'],[0,crown+.95,'copper']);
+    else profile.push([.16,crown+.12,'copper'],[.27,crown+.27,'copper'],[.23,crown+.45,'copper'],[0,crown+.56,'copper']);
     const point=(radius,h,i)=>{const a=i*2*Math.PI/PLAN.segments;return [x+radius*Math.cos(a),y+h,z+radius*Math.sin(a)];};
     for(let j=1;j<profile.length;j++) {
       const [a,u]=profile[j-1], [b,v,kind]=profile[j], out=buffer(kind);
