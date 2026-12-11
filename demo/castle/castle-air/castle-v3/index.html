@@ -107,7 +107,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
 import { KINDS, SIDES, SCALE, OPEN, VIEW, SPACES, GROUPS, LINK_TYPES, EXTERNAL, LINKS, clamp, ease, smooth, rand,
-  footprint, centroid, polyArea, inPoly, segDist, polyDist, lineDist, STREAM, CLIFF_Z, CRAG, baseH, groundH } from './plan.js';
+  footprint, centroid, polyArea, inPoly, segDist, polyDist, lineDist, STREAM, CLIFF_Z, CRAG, baseH, groundH, PERIMETER } from './plan.js';
 import { checkPlan, entryGrade, TARGET } from './check.js';
 import { createWalk, EYE, viewRotation, WALK_LIMITS } from './walk.js';
 import { buildMassModel, endFloor, miters } from './mass.js';
@@ -362,6 +362,11 @@ function buildMass(m){
     else if (W.type === 'gallery'){ sides(post, .15, -.25, 1.0); band(roof, W.sides, -hw - .2, hw + .2, 2.6, 2.8); }
   }
   for (const r of m.roofs) for (const [a, b, c] of r.tris) roof.tri(a, b, c);
+  // периметр: мур тими ж брусками, що й стіни; живопліт — зелені бруски
+  const hedge = new Solid();
+  for (const w of m.fence) wall.beam(w.a, w.b, w.t, w.y0, w.y1);
+  for (const w of m.hedges) hedge.beam(w.a, w.b, w.t, w.y0, w.y1);
+  g.add(hedge.mesh(new THREE.MeshStandardMaterial({ color:0x4f7a46, roughness:1, flatShading:true })));
   g.add(wall.mesh(grey(0xbdb8ae)), post.mesh(grey(0xa9a49a)), step.mesh(grey(0xa6a197, -2)), strip.mesh(grey(0x96918a, -2)), roof.mesh(grey(0x8f8a84)));
   // плити: контур підлоги з люками, видавлений на товщину
   const slabMat = grey(0x9d988f);
@@ -640,6 +645,25 @@ furnish('stars', d => {            // зоряний компас на трав�
     d.seg(V(45,43.03,46), V(45+Math.cos(a)*l, 43.03, 46+Math.sin(a)*l), i%2 ? 'faint' : 'solid'); }
 });
 
+// млин: водяне колесо в потоці біля східної стіни (вісь уздовж x); брама: арка з ґратами над потоком
+const WHEEL = { x:.5, y:43.3, z:50.3, r:3, w:.8, n:8 };   // верх колеса над підлогою млина: видно крізь вікно
+const GRATE = { z:[54.5, 59.5], x0:-.4, x1:3.6, y0:42, y1:44.8 };
+furnish('mill', d => {
+  const ring = (x, r) => Array.from({length:16}, (_,i) => { const a = i/16*Math.PI*2; return V(x, WHEEL.y + Math.sin(a)*r, WHEEL.z + Math.cos(a)*r); });
+  for (const x of [WHEEL.x - WHEEL.w/2, WHEEL.x + WHEEL.w/2]){ d.ring(ring(x, WHEEL.r)); d.ring(ring(x, .3), 'faint'); }
+  for (let i=0;i<WHEEL.n;i++){ const a = i/WHEEL.n*Math.PI*2, y = WHEEL.y + Math.sin(a)*WHEEL.r, z = WHEEL.z + Math.cos(a)*WHEEL.r;
+    d.seg(V(WHEEL.x - WHEEL.w/2, WHEEL.y, WHEEL.z), V(WHEEL.x - WHEEL.w/2, y, z), 'faint');
+    d.seg(V(WHEEL.x - WHEEL.w/2, y, z), V(WHEEL.x + WHEEL.w/2, y, z)); }
+  d.seg(V(-1.5, WHEEL.y, WHEEL.z), V(WHEEL.x + WHEEL.w/2 + .3, WHEEL.y, WHEEL.z));          // вал крізь стіну до жорен
+  box(d, -4.2, 48.2, -2.6, 49.8, 45.5, 46.3);                                               // жорна
+});
+furnish('gate', d => {
+  for (const z of GRATE.z){
+    for (let x = GRATE.x0; x <= GRATE.x1 + .01; x += .5) d.seg(V(x, GRATE.y0, z), V(x, GRATE.y1 - Math.abs(x - (GRATE.x0+GRATE.x1)/2)*.35, z), 'faint');
+    d.seg(V(GRATE.x0, 43.2, z), V(GRATE.x1, 43.2, z), 'faint');
+  }
+});
+
 const lantern = buildLantern();
 layers.volumes.add(lantern.group);
 { const t = tag('ліхтар дому', lantern.top, 'tick', 10); t.element.style.color = '#ffc56b'; layers.labels.add(t); }
@@ -720,8 +744,31 @@ layers.world.add(buildTerrain(), buildSea());
 
 /* ---------- перемикач «каркас ↔ об'єм» ----------
    Об'єм — окрема група з mass.js; у ньому ховаються лінії просторів і шляхів (шари volumes, links), решта шарів як є. */
-const massModel = buildMassModel({ SPACES, LINKS, footprint, centroid });
+const massModel = buildMassModel({ SPACES, LINKS, footprint, centroid, PERIMETER, groundH });
 const mass = buildMass(massModel); mass.visible = false; scene.add(mass);
+// периметр у каркасі — ті самі шматки, що й в об'ємі (хвіртки вже вирізано): верх і низ муру, верх живоплоту пунктиром
+{ const d = new Draft(), top = (w, y) => [V(w.a[0], y, w.a[1]), V(w.b[0], y, w.b[1])];
+  for (const w of massModel.fence){ d.seg(...top(w, w.y1)); d.seg(...top(w, w.y0 + .3), 'faint'); }
+  for (const w of massModel.hedges) d.seg(...top(w, w.y1), 'dash');
+  const g = realize(d, matSet(0xc9b98f, { solid:.75, faint:.3, dash:.6 })); layers.volumes.add(g);
+  const mid = PERIMETER.line[Math.floor(PERIMETER.line.length / 2) - 2];
+  layers.labels.add(tag('периметр', V(mid[0], groundH(mid[0], mid[1]) + 3, mid[1]), 'tick', 8)); }
+// колесо млина й ґрати брами в об'ємі — лише для ока, у перевірку проходів не входять
+{ const k = new Solid(), deco = grey(0x8a7560), x0 = WHEEL.x - WHEEL.w/2, x1 = WHEEL.x + WHEEL.w/2;
+  const at = (ang, r) => [WHEEL.y + Math.sin(ang)*r, WHEEL.z + Math.cos(ang)*r];          // [y, z] у площині колеса
+  for (let i=0;i<WHEEL.n*2;i++){
+    const a = i/(WHEEL.n*2)*Math.PI*2, b = (i+1)/(WHEEL.n*2)*Math.PI*2;
+    const c = [at(a, WHEEL.r), at(b, WHEEL.r), at(b, WHEEL.r - .25), at(a, WHEEL.r - .25)];   // обід
+    k.hexa(c.map(([y, z]) => [x0, y, z]), c.map(([y, z]) => [x1, y, z]));
+    if (i % 2) continue;
+    const n = [Math.cos(a)*.07, -Math.sin(a)*.07], o = at(a, 0), e = at(a, WHEEL.r - .25);   // лопать-спиця
+    const q = [[o[0]+n[0], o[1]+n[1]], [e[0]+n[0], e[1]+n[1]], [e[0]-n[0], e[1]-n[1]], [o[0]-n[0], o[1]-n[1]]];
+    k.hexa(q.map(([y, z]) => [x0, y, z]), q.map(([y, z]) => [x1, y, z]));
+  }
+  mass.add(k.mesh(deco));
+  const bars = new Solid();
+  for (const z of GRATE.z) for (let x = GRATE.x0; x <= GRATE.x1 + .01; x += .5) bars.beam([x - .05, z], [x + .05, z], .1, GRATE.y0, GRATE.y1 - Math.abs(x - (GRATE.x0+GRATE.x1)/2)*.35);
+  mass.add(bars.mesh(grey(0x5d5a55))); }
 scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x3b3529, 1.1));
 { const sun = new THREE.DirectionalLight(0xfff1da, 1.7); sun.position.set(80, 120, -60); scene.add(sun); }
 let model = 'frame';
@@ -737,7 +784,7 @@ function setModel(m){
 window.__view = (pos, target) => { if (mode !== 'overview') return false;
   camera.position.set(...pos); controls.target.set(...target); camera.lookAt(controls.target); controls.update(); return true; };
 // для проби (probe.mjs) і QA: що побудовано
-window.__mass = () => ({ model, visible: mass.visible, camera: camera.position.toArray().map(v => +v.toFixed(2)), walls: massModel.walls.length, slabs: massModel.slabs.length,
+window.__mass = () => ({ model, visible: mass.visible, fence: massModel.fence.length, hedges: massModel.hedges.length, gates: new Set(massModel.gates.map(g => g.link)).size, camera: camera.position.toArray().map(v => +v.toFixed(2)), walls: massModel.walls.length, slabs: massModel.slabs.length,
   holes: massModel.slabs.reduce((n, s) => n + s.holes.length, 0), posts: massModel.posts.length, skipped: massModel.skipped.length,
   steps: massModel.steps.length, roofs: massModel.roofs.length,
   doors: massModel.openings.filter(o => o.kind === 'door').length, windows: massModel.openings.filter(o => o.kind === 'window').length,
@@ -1060,7 +1107,7 @@ function renderDetails(){
 
 function renderCheck(){
   // ті самі числа, що друкує node check.mjs: правила лише в check.js
-  const r = checkPlan({ SPACES, LINKS, STREAM, footprint, polyDist }), e = r.entries;
+  const r = checkPlan({ SPACES, LINKS, STREAM, footprint, polyDist, PERIMETER, inPoly }), e = r.entries, pm = r.perimeter;
   const name = id => spaceById[id]?.name ?? id;
   const by = (cnt, arr) => arr.map((w,i) => cnt[i] ? `${w}: <b>${cnt[i]}</b>` : '').filter(Boolean).join(' · ');
   const list = (cls, sym, arr) => arr.length ? `<div class="${cls}">${arr.map(t => `${sym} ${t}`).join('<br>')}</div>` : '';
@@ -1072,6 +1119,7 @@ function renderCheck(){
     <div style="margin-top:6px">Рівні підлог: <b>+${r.floors.min}…+${r.floors.max} м</b>, найвища точка <b>+${r.floors.top} м</b></div>
     <div>Простори за висотою (0–10 / 10–25 / 25–35 / 35–45 / 45+): <b>${r.bands.join(' / ')}</b></div>
     <div>Переходів через потік: <b>${r.crossings}</b></div>
+    ${pm ? `<div>Периметр: <b>${pm.length} м</b>, простори всередині <b class="${pm.outside.length?'warn':'ok'}">${pm.inside}/${r.spaces}</b> <span>(на лінії: ${pm.onLine.map(name).join(', ') || '—'}; назовні крізь лінію: ${pm.exits.map(([a,b]) => `${name(a)} → ${EXTERNAL[b] ?? name(b)}`).join(', ') || '—'})</span></div>` : ''}
     <div>Масштаб — ${by(r.scale, SCALE)}</div>
     <div>Огляд — ${by(r.view, VIEW)}</div>
     <div style="margin-top:6px">Шляхи: ${Object.entries(r.types).map(([k,v]) => `${LINK_TYPES[k]} <b>${v}</b>`).join(' · ')}</div>

@@ -2,8 +2,9 @@
 // Будується лише з SPACES/LINKS (plan.js), другого опису геометрії немає. Чиста математика без THREE:
 // модель бере сторінка (index.html → buildMass) і консольна перевірка проходів (node mass.mjs).
 //
-// Тверді тіла, крізь які не можна пройти: стіни (сегменти з товщиною) і горизонтальні плити (підлоги,
-// пласкі дахи) з люками. Похилі дахи (gable/pyramid/dome) — лише поверхні для ока, у перевірку не входять.
+// Тверді тіла, крізь які не можна пройти: стіни (сегменти з товщиною), горизонтальні плити (підлоги,
+// пласкі дахи) з люками, мур і живопліт периметра. Похилі дахи (gable/pyramid/dome) — лише поверхні для ока,
+// у перевірку не входять.
 
 export const WALL = 0.4;          // товщина стіни, м
 export const SLAB = 0.3;          // товщина підлоги й плаского даху, м
@@ -16,6 +17,8 @@ export const DOOR = { pad: 0.3, min: 1.0, head: 2.3 };   // отвір = шир�
 export const WINDOW = { sill: 0.9, top: 2.3, width: 1.2, every: 3.2 };
 
 const r2 = v => Math.round(v * 100) / 100;
+const EYE_H = 1.7;                // висота очей (walk.js → EYE) для перевірки погляду понад периметром
+export const FENCE_PIECE = 1;     // периметр будується шматками по 1 м: хвіртка — шматки, яких торкається маршрут
 
 /** Тип оболонки простору: closed — суцільні стіни; court — відкритий двір з огорожею або стінами
  *  (дах none); posts — відкритий павільйон: стовпи й дах. */
@@ -87,7 +90,8 @@ export function miters(pts){
 }
 
 /**
- * @param plan { SPACES, LINKS, footprint, centroid } з plan.js (LINKS уже розв'язані: y:null → рельєф)
+ * @param plan { SPACES, LINKS, footprint, centroid } з plan.js (LINKS уже розв'язані: y:null → рельєф);
+ *             з PERIMETER і groundH модель має ще й периметр маєтку (fence, hedges)
  * @returns {{ walls, slabs, posts, roofs, steps, strips, openings, spaces }}
  *   walls  — { space, a:[x,z], b:[x,z], y0, y1, t } суцільні шматки стін між отворами
  *   slabs  — { space, kind:'floor'|'roof', P, y0, y1, holes:[[x0,z0,x1,z1]] }
@@ -97,8 +101,10 @@ export function miters(pts){
  *   strips — { link, a, b, w, type } пласкі відрізки сходів між маршами
  *   ways   — { link, type, w, h, deck, sides } решта шляхів суцільною стрічкою (див. miters)
  *   openings — { space, link?, edge, kind:'door'|'window'|'bay', u0, u1, y0, y1 } для звіту
+ *   fence, hedges — шматки муру й живоплоту периметра { space:'perimeter', a, b, y0, y1, t };
+ *   gates — хвіртки { link, kind:'fence'|'hedge', n } — де маршрут перетинає периметр
  */
-export function buildMassModel({ SPACES, LINKS, footprint, centroid }){
+export function buildMassModel({ SPACES, LINKS, footprint, centroid, PERIMETER, groundH }){
   const byId = Object.fromEntries(SPACES.map(s => [s.id, s]));
   const walls = [], slabs = [], posts = [], roofs = [], steps = [], strips = [], openings = [];
 
@@ -142,7 +148,7 @@ export function buildMassModel({ SPACES, LINKS, footprint, centroid }){
     }
   }
 
-  const skipped = [], routes = LINKS.map(L => ({ id: `${L.a}→${L.b}`, S: sampleRoute(routePoints(L, byId), 0.1) }));
+  const skipped = [], routes = LINKS.map(L => ({ id: `${L.a}→${L.b}`, w: L.w ?? 2, S: sampleRoute(routePoints(L, byId), 0.1) }));
   for (const sp of SPACES){
     const P = footprint(sp), n = P.length, shell = shellOf(sp), [cx, cz] = centroid(P);
     const top = wallTop(sp), y0 = sp.y, base = sp.base ?? sp.y;
@@ -255,7 +261,81 @@ export function buildMassModel({ SPACES, LINKS, footprint, centroid }){
     if (byId[L.b]) sides = trimStart(sides.slice().reverse(), footprint(byId[L.b])).reverse();
     ways.push({ link: id, type: L.type, w, h: L.h, deck: pts, sides });
   }
-  return { walls, slabs, posts, skipped, roofs, steps, strips, ways, openings, byId };
+  const { fence, hedges, gates } = PERIMETER && groundH ? buildPerimeter(PERIMETER, groundH, SPACES.map(footprint), routes)
+    : { fence: [], hedges: [], gates: [] };
+  return { walls, slabs, posts, skipped, roofs, steps, strips, ways, openings, fence, hedges, gates, byId };
+}
+
+/**
+ * Периметр маєтку: мур по лінії PERIMETER.line і живопліт ззовні на відстані hedge.off, шматками по FENCE_PIECE.
+ * Шматок стоїть на рельєфі (низ на 0,3 м нижче землі, верх — висота над середнім рельєфом шматка). Шматка
+ * немає, якщо його середина в контурі простору (брама замикає лінію своїми стінами), або якщо його торкається
+ * маршрут: тіло людини чи ширина шляху з запасом DOOR.pad — так з'являються хвіртки.
+ */
+export function buildPerimeter(PERIMETER, groundH, prints, routes){
+  const line = PERIMETER.line.map(([x, z]) => [x, 0, z]), m = miters(line);
+  // назовні — бік, протилежний центру маєтку (центроїд лінії, замкненої морем)
+  const cx = line.reduce((s, p) => s + p[0], 0) / line.length, cz = (line.reduce((s, p) => s + p[2], 0) + 2 * PERIMETER.closeZ) / (line.length + 2);
+  const k = Math.hypot(line[1][0] + m[1][0] - cx, line[1][2] + m[1][1] - cz) > Math.hypot(line[1][0] - cx, line[1][2] - cz) ? 1 : -1;
+  const hedgeLine = line.map((p, i) => [p[0] + m[i][0] * k * PERIMETER.hedge.off, 0, p[2] + m[i][1] * k * PERIMETER.hedge.off]);
+  const boxes = routes.map(R => { const xs = R.S.map(s => s[0]), zs = R.S.map(s => s[2]);
+    return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]; });
+  const gates = [];
+  const pieces = (pts, { h, t }, kind) => {
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++){
+      const a = pts[i], b = pts[i + 1], len = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.max(1, Math.ceil(len / FENCE_PIECE));
+      for (let j = 0; j < n; j++){
+        const p = [a[0] + (b[0] - a[0]) * j / n, a[2] + (b[2] - a[2]) * j / n], q = [a[0] + (b[0] - a[0]) * (j + 1) / n, a[2] + (b[2] - a[2]) * (j + 1) / n];
+        const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        if (prints.some(P => inPoly(mid[0], mid[1], P))) continue;
+        const gp = groundH(p[0], p[1]), gq = groundH(q[0], q[1]), y0 = Math.min(gp, gq) - 0.3, y1 = (gp + gq) / 2 + h;
+        const by = routes.findIndex((R, ri) => { const near = t / 2 + Math.max(BODY.r, (R.w + DOOR.pad) / 2), bx = boxes[ri];
+          if (mid[0] < bx[0] - near - 1 || mid[0] > bx[2] + near + 1 || mid[1] < bx[1] - near - 1 || mid[1] > bx[3] + near + 1) return false;
+          return R.S.some(s => bodyIn(s[1], y0, y1) && segDist2(s[0], s[2], p, q) < near); });
+        if (by >= 0){
+          const g = gates.find(g => g.link === routes[by].id && g.kind === kind);
+          if (g) g.n++; else gates.push({ link: routes[by].id, kind, n: 1 });
+          continue;
+        }
+        out.push({ space: 'perimeter', a: p.map(r2), b: q.map(r2), y0: r2(y0), y1: r2(y1), t, hedge: kind === 'hedge' });
+      }
+    }
+    return out;
+  };
+  return { fence: pieces(line, PERIMETER.wall, 'fence'), hedges: pieces(hedgeLine, PERIMETER.hedge.w != null ? { h: PERIMETER.hedge.h, t: PERIMETER.hedge.w } : PERIMETER.hedge, 'hedge'), gates };
+}
+function segDist2(x, z, a, b){ const dx = b[0] - a[0], dz = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ((dx * dx + dz * dz) || 1))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); }
+
+/**
+ * Чи закриває периметр погляди (SPEC.md, етап 2а: межа читається, але не відгороджує вид). Промінь не має
+ * проходити нижче верху муру чи живоплоту там, де перетинає їх у плані. Рельєф і будівлі тут не рахуються.
+ * Два набори поглядів:
+ *   court — з очей подвір'я брами на кожен наземний простір (центр контуру, 1 м над підлогою);
+ *   look  — перший погляд кожного простору (eye → look): панорами назовні йдуть понад периметром.
+ * Погляди з-за муру (з підходів з острова) сюди не входять: на гребені пагорба будь-який мур ховає низькі
+ * далекі простори, які й так закриває рельєф.
+ * @returns {{ sights:{court,look}, blocked:[{ set, from, to, by:'fence'|'hedge', at:[x,z] }] }}
+ */
+export function perimeterView(plan, model){
+  const { byId, fence, hedges } = model, pieces = [...fence, ...hedges], blocked = [];
+  const ground = plan.SPACES.filter(s => s.side !== 'under');
+  const target = sp => { const [x, z] = plan.centroid(plan.footprint(sp)); return [x, sp.y + 1, z]; };
+  const eyeOf = sp => [sp.eye[0], sp.y + EYE_H, sp.eye[1]];
+  const sight = (set, from, to, p, q) => {
+    for (const w of pieces){
+      const d = (q[0] - p[0]) * (w.b[1] - w.a[1]) - (q[2] - p[2]) * (w.b[0] - w.a[0]); if (Math.abs(d) < 1e-9) continue;
+      const u = ((w.a[0] - p[0]) * (w.b[1] - w.a[1]) - (w.a[1] - p[2]) * (w.b[0] - w.a[0])) / d;
+      const v = ((w.a[0] - p[0]) * (q[2] - p[2]) - (w.a[1] - p[2]) * (q[0] - p[0])) / d;
+      if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+      if (p[1] + (q[1] - p[1]) * u < w.y1){ blocked.push({ set, from, to, by: w.hedge ? 'hedge' : 'fence', at: [r2(p[0] + (q[0] - p[0]) * u), r2(p[2] + (q[2] - p[2]) * u)] }); return; }
+    }
+  };
+  const court = byId.court, sights = { court: 0, look: 0 };
+  if (court) for (const sp of ground) if (sp.id !== 'court'){ sights.court++; sight('court', 'court', sp.id, eyeOf(court), target(sp)); }
+  for (const sp of plan.SPACES){ sights.look++; sight('look', sp.id, 'look', eyeOf(sp), sp.look); }
+  return { sights, blocked };
 }
 
 /**
@@ -266,6 +346,7 @@ export function buildMassModel({ SPACES, LINKS, footprint, centroid }){
  */
 export function checkPassages(plan, model = buildMassModel(plan)){
   const { walls, slabs, posts, byId } = model, hits = [];
+  const solid = [...walls, ...(model.fence || []), ...(model.hedges || [])];
   let samples = 0;
   // стіна — прямокутний брусок a→b товщиною t: тіло радіуса r торкається його, якщо центр у бруску, розширеному на r
   const inWall = (x, z, w) => { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], len = Math.hypot(dx, dz) || 1;
@@ -279,7 +360,7 @@ export function checkPassages(plan, model = buildMassModel(plan)){
     const note = (what, space, s) => { const k = what + space; if (seen.has(k)) return; seen.add(k);
       hits.push({ link: id, what, space, at: s.map(r2) }); };
     for (const s of S){
-      for (const w of walls) if (overlaps(s[1], w.y0, w.y1) && inWall(s[0], s[2], w)) note('стіна', w.space, s);
+      for (const w of solid) if (overlaps(s[1], w.y0, w.y1) && inWall(s[0], s[2], w)) note(w.space === 'perimeter' ? (w.hedge ? 'живопліт' : 'мур') : 'стіна', w.space, s);
       for (const p of posts) if (overlaps(s[1], p.y0, p.y1) && Math.max(Math.abs(s[0] - p.x), Math.abs(s[2] - p.z)) < p.s / 2 + BODY.r) note('стовп', p.space, s);
       for (const sl of slabs){
         if (!overlaps(s[1], sl.y0, sl.y1) || !inPoly(s[0], s[2], sl.P)) continue;

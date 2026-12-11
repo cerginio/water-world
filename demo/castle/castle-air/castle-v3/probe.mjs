@@ -3,7 +3,7 @@
 // помилки консолі й робить знімок стартового огляду 1600×950 (за замовчуванням у тимчасову теку).
 // Підписи: скільки видно, скільки пар накладається (з прямокутників DOM), чи згорнуте житлове ядро;
 // потім клік по підпису «⌂ Дім» і те саме зблизька (знімок *-home.png).
-// Об'єм: ?model=mass, лічильники window.__mass, знімок *-mass.png, клік назад у каркас.
+// Об'єм: ?model=mass, лічильники window.__mass (разом із периметром), знімок *-mass.png, клік назад у каркас.
 // Також проганяє журнал камери в обох напрямках і звіряє покриття з LINKS.
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -51,14 +51,14 @@ await page.waitForFunction(() => window.__mass?.().visible, null, { timeout: 300
 await page.waitForTimeout(2500);
 const mass = await page.evaluate(() => window.__mass());
 const massBtn = (await page.locator('#mModel').innerText()).trim();
-console.log(`Об'єм: кнопка «${massBtn}», мешів ${mass.meshes}, стін ${mass.walls}, плит ${mass.slabs} (люків ${mass.holes}), стовпів ${mass.posts}, сходинок ${mass.steps}, дверей ${mass.doors}, вікон ${mass.windows}`);
+console.log(`Об'єм: кнопка «${massBtn}», мешів ${mass.meshes}, стін ${mass.walls}, плит ${mass.slabs} (люків ${mass.holes}), стовпів ${mass.posts}, сходинок ${mass.steps}, дверей ${mass.doors}, вікон ${mass.windows}; периметр: муру ${mass.fence}, живоплоту ${mass.hedges}, хвірток ${mass.gates}`);
 const shotMass = shot.replace(/\.png$/, '') + '-mass.png';
 await page.screenshot({ path: shotMass });
 console.log('Знімок: ' + shotMass);
 await page.locator('#mModel').click();
 const back = await page.evaluate(() => window.__mass());
 console.log(`Після кліку: модель ${back.model}, об'єм ${back.visible ? 'видно' : 'сховано'}`);
-const massFail = !(mass.visible && mass.meshes > 0 && mass.walls > 0 && massBtn === 'Об’єм' && back.model === 'frame' && !back.visible);
+const massFail = !(mass.visible && mass.meshes > 0 && mass.walls > 0 && mass.fence > 0 && mass.hedges > 0 && massBtn === 'Об’єм' && back.model === 'frame' && !back.visible);
 if (massFail) console.error('✗ Перемикач «каркас ↔ об\'єм» або модель не працює');
 const batchUrl = new URL(url);
 batchUrl.searchParams.set('walk', 'all');

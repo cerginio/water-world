@@ -30,10 +30,11 @@ const len3 = pts => pts.reduce((s, p, i) => i ? s + Math.hypot(p[0]-pts[i-1][0],
 const r1 = v => Math.round(v * 10) / 10;
 
 /**
- * @param plan модуль plan.js (або об'єкт із тими самими полями): SPACES, LINKS, STREAM, footprint, polyDist.
+ * @param plan модуль plan.js (або об'єкт із тими самими полями): SPACES, LINKS, STREAM, footprint, polyDist;
+ *             необов'язково PERIMETER і inPoly — тоді перевіряється й периметр маєтку.
  *             LINKS мають бути вже розв'язані (y:null → висота рельєфу), як це робить plan.js під час завантаження.
  */
-export function checkPlan({ SPACES, LINKS, STREAM, footprint, polyDist }){
+export function checkPlan({ SPACES, LINKS, STREAM, footprint, polyDist, PERIMETER, inPoly }){
   const errors = [], warnings = [];
   const byId = Object.fromEntries(SPACES.map(s => [s.id, s]));
   const isSpace = id => !!byId[id];
@@ -110,8 +111,39 @@ export function checkPlan({ SPACES, LINKS, STREAM, footprint, polyDist }){
   const crossings = LINKS.filter(l => isSpace(l.a) && isSpace(l.b) && hitsStream(l.path.map(p => [p[0], p[2]]))).length
     + SPACES.filter(s => { const P = footprint(s); return hitsStream([...P, P[0]]); }).length;
 
+  // ---- периметр маєтку (SPEC.md, етап 2а) ----
+  // Лінія муру відкрита (морський бік — обрив), тож для «всередині» її замикаємо морем на closeZ. Простір
+  // усередині, якщо всередині весь його контур; на лінії — якщо лінія крізь нього проходить (брама). Простір
+  // за периметром — порушення. Перетинати лінію поза просторами можуть лише шляхи назовні (@island, @sea):
+  // внутрішній шлях, що виходить за мур, означає помилку в даних.
+  let perimeter = null;
+  if (PERIMETER && inPoly){
+    const line = PERIMETER.line, closed = [...line, [line[line.length-1][0], PERIMETER.closeZ], [line[0][0], PERIMETER.closeZ]];
+    const length = r1(line.reduce((s, p, i) => i ? s + Math.hypot(p[0]-line[i-1][0], p[1]-line[i-1][1]) : 0, 0));
+    const inside = [], onLine = [], outside = [];
+    for (const s of SPACES){
+      const P = footprint(s), k = P.filter(p => inPoly(p[0], p[1], closed)).length;
+      (k === P.length ? inside : k ? onLine : outside).push(s.id);
+    }
+    for (const id of outside) errors.push(`${byId[id].name}: за периметром маєтку`);
+    // точка перетину двох відрізків площини (або null)
+    const meet = (p, q, r, s) => { const d = (q[0]-p[0])*(s[1]-r[1]) - (q[1]-p[1])*(s[0]-r[0]); if (Math.abs(d) < 1e-9) return null;
+      const t = ((r[0]-p[0])*(s[1]-r[1]) - (r[1]-p[1])*(s[0]-r[0])) / d, u = ((r[0]-p[0])*(q[1]-p[1]) - (r[1]-p[1])*(q[0]-p[0])) / d;
+      return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [p[0] + (q[0]-p[0])*t, p[1] + (q[1]-p[1])*t] : null; };
+    const inSpace = x => SPACES.some(s => inPoly(x[0], x[1], footprint(s)));
+    const exits = [];
+    for (const L of LINKS){
+      const pts = L.path.map(p => [p[0], p[2]]);
+      const hit = pts.some((p, i) => i && line.some((q, j) => { if (!j) return false; const x = meet(pts[i-1], p, line[j-1], q); return x && !inSpace(x); }));
+      if (!hit) continue;
+      if (isSpace(L.a) && isSpace(L.b)) errors.push(`Шлях ${nm(L.a)} → ${nm(L.b)} перетинає периметр маєтку поза брамою`);
+      else exits.push([L.a, L.b]);
+    }
+    perimeter = { length, inside: inside.length, onLine, outside, exits };
+  }
+
   return {
-    ok: errors.length === 0, errors, warnings,
+    ok: errors.length === 0, errors, warnings, perimeter,
     spaces: SPACES.length, links: LINKS.length,
     entries, ends,
     types, stairShare, longest, tooLong, incline, same, alike,

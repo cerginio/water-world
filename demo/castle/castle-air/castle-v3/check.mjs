@@ -15,6 +15,8 @@ const out = [
   `Сусіди з однаковими масштабом, відкритістю й оглядом: ${r.same.length}` + (r.alike.length ? `; свідомо прийнято ${r.alike.length}: ` + r.alike.map(([a, b, why]) => `${name(a)} — ${name(b)} (${why})`).join('; ') : ''),
   `Рівні підлог: +${r.floors.min}…+${r.floors.max} м, найвища точка +${r.floors.top} м; за висотою (0–10/10–25/25–35/35–45/45+): ${r.bands.join(' / ')}`,
   `Переходів через потік: ${r.crossings}`,
+  r.perimeter ? `Периметр: ${r.perimeter.length} м; простори всередині ${r.perimeter.inside}/${r.spaces}, на лінії: ${r.perimeter.onLine.map(name).join(', ') || '—'}; `
+    + `шляхи назовні крізь лінію: ${r.perimeter.exits.map(([a, b]) => `${name(a)} → ${plan.EXTERNAL[b] ?? name(b)}`).join(', ') || '—'}` : 'Периметр: немає в даних',
 ];
 console.log(out.join('\n'));
 if (r.warnings.length) console.log('\nПопередження (' + r.warnings.length + '):\n' + r.warnings.map(w => '  ⚠ ' + w).join('\n'));
