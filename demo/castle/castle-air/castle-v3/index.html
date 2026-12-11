@@ -63,6 +63,8 @@
   .tick.water{color:#7cc4ff}
   #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);
     padding:8px 14px;border-radius:10px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:6}
+  #walkRows td:first-child{width:auto}
+  #walkRows td:not(:first-child){text-align:right;padding-left:8px;white-space:nowrap}
   @media (max-width:980px){
     #left{display:none}
     #right{top:auto;height:42vh;left:12px;right:12px;width:auto}
@@ -106,10 +108,10 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
 import { KINDS, SIDES, SCALE, OPEN, VIEW, SPACES, GROUPS, LINK_TYPES, EXTERNAL, LINKS, clamp, ease, smooth, rand,
   footprint, centroid, polyArea, inPoly, segDist, polyDist, lineDist, STREAM, CLIFF_Z, CRAG, baseH, groundH } from './plan.js';
 import { checkPlan, entryGrade, TARGET } from './check.js';
+import { createWalk, EYE, viewRotation, WALK_LIMITS } from './walk.js';
 // Дані плану й рельєф — у plan.js, перевірка намірів — у check.js (її ж бере node check.mjs).
 
 
-const EYE = 1.7;
 const CENTER = new THREE.Vector3(0, 28, -2);
 
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
@@ -642,7 +644,10 @@ layers.ruler.add(buildRuler());
 /* ==========================================================================
    КАМЕРА: огляд / очима людини / перехід
    ========================================================================== */
-let mode = 'overview', selected = null, eyeAt = null, anim = null;
+let mode = 'overview', selected = null, eyeAt = null, eyeFloor = null, outside = null, anim = null;
+let walking = false, batch = null;
+const nameOf = id => spaceById[id]?.name ?? EXTERNAL[id];
+const forward = rotation => V(0, 0, -1).applyQuaternion(rotation);
 
 function setOverviewControls(){
   controls.minDistance = 8; controls.maxDistance = 750;
@@ -650,12 +655,16 @@ function setOverviewControls(){
   controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI/2 - .03;
   controls.enabled = true;
 }
-function setEyeControls(eye, look){
-  const dir = look.clone().sub(eye).normalize();
-  controls.target.copy(eye);
-  camera.position.copy(eye).addScaledVector(dir, -.05);
-  camera.lookAt(eye);
-  controls.minDistance = controls.maxDistance = .05;
+function setEyeControls(){
+  const eye = camera.position.clone(), rotation = camera.quaternion.clone();
+  // Прибираємо залишок інерції після ручного обертання перед передачею камери.
+  controls.enableDamping = false;
+  controls.update();
+  controls.enableDamping = true;
+  camera.position.copy(eye);
+  camera.quaternion.copy(rotation);
+  controls.target.copy(eye).addScaledVector(forward(rotation), .001);
+  controls.minDistance = controls.maxDistance = .001;
   controls.enableZoom = false; controls.enablePan = false; controls.rotateSpeed = .42;
   controls.minPolarAngle = .08; controls.maxPolarAngle = Math.PI - .08;
   controls.enabled = true;
@@ -669,39 +678,36 @@ function flyTo(pos, target, dur, done){
     camera.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, target, e); camera.lookAt(controls.target);
     if (u >= 1){ done && done(); return true; } return false; };
 }
-function walkAlong(points, finalLook, done){
-  const segs = []; let L = 0;
-  for (let i=0;i<points.length-1;i++){ const l = points[i].distanceTo(points[i+1]); segs.push(l); L += l; }
-  const sample = s => { s = clamp(s, 0, L); let acc = 0;
-    for (let i=0;i<segs.length;i++){
-      if (acc + segs[i] >= s || i === segs.length-1){ const t = segs[i] ? (s-acc)/segs[i] : 0;
-        return points[i].clone().lerp(points[i+1], Math.min(1,t)); }
-      acc += segs[i]; } return points[points.length-1].clone(); };
-  const dur = Math.max(1.6, L/5.5); let t = 0;
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
-  controls.enabled = false;
-  anim = dt => { t += dt; const u = Math.min(1, t/dur), s = ease(u)*L, pos = sample(s);
-    camera.position.copy(pos);
-    let ahead = sample(s+5); ahead.y = Math.max(ahead.y, pos.y - 2.5);
-    if (ahead.distanceTo(pos) < .5) ahead = finalLook.clone();
-    const look = ahead.lerp(finalLook, clamp((s-(L-7))/7, 0, 1));
-    m.lookAt(pos, look, camera.up); q.setFromRotationMatrix(m);
-    camera.quaternion.slerp(q, 1 - Math.exp(-dt*5));
-    if (u >= 1){ done && done(); return true; } return false; };
-}
-const eyePos = sp => V(sp.eye[0], sp.y + EYE, sp.eye[1]);
-const lookPos = sp => V(...sp.look);
+const roomFloor = sp => V(sp.eye[0], sp.y, sp.eye[1]);
+const eyeAbove = floor => floor.clone().add(V(0, EYE, 0));
+const roomRotation = sp => viewRotation(V(...sp.look).sub(eyeAbove(roomFloor(sp))));
 
-function enterEye(id){
-  const sp = spaceById[id]; if (!sp) return;
-  mode = 'eye'; eyeAt = id; select(id, false);
-  const eye = eyePos(sp), dir = lookPos(sp).sub(eye).normalize();
+function enterEye(id, floor, rotation){
+  const sp = spaceById[id]; if (!sp || batch) return;
+  floor ??= roomFloor(sp);
+  rotation ??= roomRotation(sp);
+  mode = 'eye'; eyeAt = id; eyeFloor = floor; outside = null; walking = true;
   setFov(68);
-  flyTo(eye.clone().addScaledVector(dir, -.05), eye, 1.6, () => setEyeControls(eye, lookPos(sp)));
-  syncUI();
+  select(id, false);
+  const start = camera.position.clone(), startRotation = camera.quaternion.clone();
+  const eye = eyeAbove(floor);
+  let time = 0;
+  controls.enabled = false;
+  anim = dt => {
+    time += dt;
+    const u = Math.min(time / 1.6, 1), progress = ease(u);
+    camera.position.lerpVectors(start, eye, progress);
+    camera.quaternion.slerpQuaternions(startRotation, rotation, progress);
+    if (u < 1) return false;
+    walking = false;
+    setEyeControls();
+    syncUI();
+    return true;
+  };
 }
 function enterOverview(){
-  mode = 'overview'; eyeAt = null; setFov(42);
+  if (batch) stopBatch();
+  mode = 'overview'; eyeAt = null; eyeFloor = null; outside = null; walking = false; setFov(42);
   const target = selected ? spaceCenter(selected) : CENTER.clone();
   flyTo(selected ? overviewFor(selected) : OVERVIEW_POS.clone(), target, 1.4, setOverviewControls);
   syncUI();
@@ -713,14 +719,118 @@ function overviewFor(id){
   const dir = camera.position.clone().sub(controls.target); dir.y = Math.max(dir.y, dir.length()*.45);
   return c.clone().add(dir.normalize().multiplyScalar(Math.max(34, size*3.2)));
 }
+function routeEnd(link, side) {
+  const space = spaceById[link[side]];
+  const point = V(...link.path.at(side === 'a' ? 0 : -1));
+  // Позначені рівні входів мають свою точку огляду біля порога.
+  return { point, floor: space && link.at?.[side] == null ? roomFloor(space) : point, space };
+}
+function walkRoute(link, dir) {
+  const from = routeEnd(link, dir > 0 ? 'a' : 'b');
+  const to = routeEnd(link, dir > 0 ? 'b' : 'a');
+  const points = link.path.map(p => V(...p));
+  if (dir < 0) points.reverse();
+  const start = from.space && from.floor !== from.point ? roomRotation(from.space)
+    : viewRotation(points[1].clone().sub(points[0]));
+  const arrival = to.space && to.floor !== to.point ? roomRotation(to.space)
+    : viewRotation(points.at(-1).clone().sub(points.at(-2)));
+  return { from, to, start, arrival, points: [from.floor, ...points, to.floor] };
+}
 function walkTo(entry){
-  const from = spaceById[eyeAt], to = spaceById[entry.other]; if (!from || !to) return;
-  let pts = entry.link.path.map(p => V(p[0], p[1]+EYE, p[2]));
-  if (entry.dir < 0) pts.reverse();
-  const path = [eyePos(from), ...pts, eyePos(to)];
-  eyeAt = to.id; select(to.id, false); syncUI();
-  walkAlong(path, lookPos(to), () => setEyeControls(eyePos(to), lookPos(to)));
-  toast(`${LINK_TYPES[entry.link.type]} → ${to.name}`);
+  if (walking) return;
+  const route = walkRoute(entry.link, entry.dir);
+  // Якщо ми щойно прийшли через інший вихід того ж рівня, ідемо від поточної точки.
+  route.points[0] = eyeFloor;
+  const walk = createWalk(route.points, camera.quaternion.clone(), route.arrival);
+  const returning = eyeAt;
+  let time = 0;
+  walking = true;
+  controls.enabled = false;
+  syncUI();
+  toast(`${LINK_TYPES[entry.link.type]} → ${nameOf(entry.other)}`);
+  anim = dt => {
+    time = Math.min(time + dt, walk.duration);
+    walk.place(camera, time);
+    if (time < walk.duration) return false;
+    eyeAt = entry.other;
+    eyeFloor = route.to.floor;
+    outside = route.to.space ? null : { link: entry.link, other: returning, dir: -entry.dir };
+    walking = false;
+    setEyeControls();
+    select(route.to.space?.id ?? null, false);
+    return true;
+  };
+}
+
+function startBatch(){
+  const routes = LINKS.flatMap(link => [{ link, dir: 1 }, { link, dir: -1 }]);
+  mode = 'eye';
+  document.getElementById('list').inert = true;
+  document.getElementById('mEye').disabled = true;
+  syncUI();
+  setFov(68);
+  controls.enabled = false;
+  const box = document.getElementById('details');
+  box.innerHTML = `
+    <h2>Журнал проходів</h2>
+    <p id="walkStatus" role="status"></p>
+    <table id="walkLog" aria-label="Журнал проходів у двох напрямках">
+      <thead><tr><th scope="col">Шлях</th><th scope="col">Час, с</th><th scope="col">Кліренс, м</th><th scope="col">°/с</th><th scope="col">°/с²</th></tr></thead>
+      <tbody id="walkRows"></tbody>
+    </table>`;
+  batch = { routes, index: 0, problems: 0, active: null, status: box.querySelector('#walkStatus'),
+    rows: box.querySelector('#walkRows'), log: box.querySelector('#walkLog') };
+}
+function stopBatch(){
+  batch = null;
+  document.getElementById('list').inert = false;
+  document.getElementById('mEye').disabled = false;
+}
+function advanceBatch(){
+  if (batch.index === batch.routes.length) return;
+  if (!batch.active){
+    const { link, dir } = batch.routes[batch.index];
+    const route = walkRoute(link, dir);
+    const walk = createWalk(route.points, route.start, route.arrival);
+    const [from, to] = dir > 0 ? [link.a, link.b] : [link.b, link.a];
+    const steps = Math.ceil(walk.duration * 60);
+    walk.place(camera, 0);
+    batch.active = { from, to, walk, route, steps, step: 0, min: Infinity, rate: 0, acceleration: 0,
+      invalid: false, previousRate: 0, previousRotation: camera.quaternion.clone() };
+    batch.status.textContent = `${batch.index + 1}/${batch.routes.length} · ${nameOf(from)} → ${nameOf(to)}`;
+  }
+  const run = batch.active, dt = run.walk.duration / run.steps;
+  // 60 вимірів на секунду проходу незалежно від частоти кадрів.
+  const end = Math.min(run.step + 360, run.steps);
+  while (run.step < end){
+    const floor = run.walk.place(camera, ++run.step * dt);
+    const clearance = camera.position.y - floor.y;
+    const rate = run.previousRotation.angleTo(camera.quaternion) * 180 / Math.PI / dt;
+    run.min = Math.min(run.min, clearance);
+    run.rate = Math.max(run.rate, rate);
+    run.acceleration = Math.max(run.acceleration, Math.abs(rate - run.previousRate) / dt);
+    run.invalid ||= !Number.isFinite(clearance + rate + camera.position.x + camera.position.z);
+    run.previousRate = rate;
+    run.previousRotation.copy(camera.quaternion);
+  }
+  if (run.step < run.steps) return;
+  const arrive = camera.position.distanceTo(eyeAbove(run.route.to.floor)) <= .001
+    && camera.quaternion.angleTo(run.route.arrival) <= .001;
+  const ok = arrive && !run.invalid && run.min >= EYE - .01 && run.rate <= WALK_LIMITS.turnRate + .1
+    && run.acceleration <= WALK_LIMITS.turnAcceleration + .1;
+  const row = batch.rows.insertRow();
+  Object.assign(row.dataset, { from: run.from, to: run.to, ok });
+  row.className = ok ? '' : 'warn';
+  for (const value of [`${ok ? '✓' : '✗'} ${nameOf(run.from)} → ${nameOf(run.to)}`,
+    run.walk.duration, run.min, run.rate, run.acceleration]){
+    row.insertCell().textContent = typeof value === 'number' ? value.toFixed(2) : value;
+  }
+  batch.problems += Number(!ok);
+  batch.active = null;
+  if (++batch.index === batch.routes.length){
+    batch.status.textContent = `Пройдено ${batch.index}/${batch.routes.length} · проблем: ${batch.problems}`;
+    Object.assign(batch.log.dataset, { done: true, problems: batch.problems });
+  }
 }
 
 /* ==========================================================================
@@ -738,7 +848,7 @@ function select(id, fly = true){
   if (fly && id && mode === 'overview') flyTo(overviewFor(id), spaceCenter(id), 1.1, setOverviewControls);
   syncUI();
 }
-function onPick(id){ if (mode === 'eye') enterEye(id); else select(id); }
+function onPick(id){ if (batch) return; if (mode === 'eye') enterEye(id); else select(id); }
 
 const pips = v => `<span class="pips">${[1,2,3].map(i => `<i class="${i<=v?'f':''}"></i>`).join('')}</span>`;
 const pipsOpen = v => `<span class="pips">${[0,1,2,3].map(i => `<i class="${i<=v?'f':''}"></i>`).join('')}</span>`;
@@ -762,6 +872,12 @@ function renderList(){
 
 function renderDetails(){
   const box = document.getElementById('details');
+  if (outside){
+    box.innerHTML = `<div class="title">${nameOf(eyeAt)}</div><h2>Піти звідси</h2>
+      <button class="btn nb" ${walking ? 'disabled' : ''}>→ ${nameOf(outside.other)}</button>`;
+    box.querySelector('.nb').onclick = () => walkTo(outside);
+    return;
+  }
   if (!selected){
     box.innerHTML = `<div class="empty">
       <div class="title">Каркас просторів</div>
@@ -777,6 +893,7 @@ function renderDetails(){
   const need = sp.kind === 'private' ? 'один контрольований вхід' : 'щонайменше 2, бажано 3';
   const roofTop = sp.y + sp.h + (sp.rise || 0);
   const fmt = v => (Math.round(v*10)/10).toString();
+  const here = mode === 'eye' && eyeAt === sp.id;
   const nb = ent.map((e, i) => {
     const o = spaceById[e.other], dy = o ? o.y - sp.y : 0;
     const chips = [];
@@ -787,8 +904,12 @@ function renderDetails(){
       if (o.view !== sp.view) chips.push(`огляд: ${VIEW[o.view]}`);
       if (Math.abs(dy) >= 1) chips.push(dy > 0 ? `↑ +${fmt(dy)} м` : `↓ ${fmt(dy)} м`);
     }
-    const name = o ? o.name : EXTERNAL[e.other];
-    return `<button class="btn nb" data-i="${i}" ${o?'':'disabled'}>→ ${name}
+    const side = e.dir > 0 ? 'a' : 'b';
+    const level = e.link.at?.[side] ?? sp.y;
+    const changeLevel = here && Math.abs(eyeFloor.y - level) > .01;
+    const label = changeLevel ? `Стати на +${level} м: ${nameOf(e.other)}` : `→ ${nameOf(e.other)}`;
+    return `<button class="btn nb" data-i="${i}" ${changeLevel ? 'data-level' : ''}
+      ${here ? (walking ? 'disabled' : '') : (o ? '' : 'disabled')}>${label}
       <span class="via">· ${LINK_TYPES[e.link.type]}</span>
       ${chips.length ? `<div class="chips">${chips.map(c=>`<span class="chip">${c}</span>`).join('')}</div>` : ''}</button>`;
   }).join('');
@@ -802,22 +923,26 @@ function renderDetails(){
       <tr><td>Відкритість</td><td>${pipsOpen(sp.openness)}${OPEN[sp.openness]}</td></tr>
       <tr><td>Огляд</td><td>${pipsOpen(sp.view)}${VIEW[sp.view]}</td></tr>
       <tr><td>Світло</td><td>${sp.light}</td></tr>
-      <tr><td>Підлога</td><td>+${sp.y} м над морем</td></tr>
+      <tr><td>Підлога</td><td>+${here ? eyeFloor.y : sp.y} м над морем</td></tr>
       <tr><td>Висота об'єму</td><td>${sp.h} м${sp.rise ? ` (до гребеня ${fmt(roofTop - sp.y)} м)` : ''}</td></tr>
       <tr><td>Площа</td><td>${Math.round(polyArea(P))} м²</td></tr>
       <tr><td>Входи</td><td><span class="${cls}">${ent.length} ${sym}</span> <span style="color:var(--muted)">· ${need}</span></td></tr>
     </table>
     <div class="row">
-      ${mode === 'eye' && eyeAt === sp.id
+      ${here
         ? `<button class="btn" id="bOver">↥ Огляд</button>`
         : `<button class="btn on" id="bEye">◉ Стати тут</button>`}
       <button class="btn" id="bClear">Скинути вибір</button>
     </div>
-    <h2 style="margin-top:16px">${mode === 'eye' && eyeAt === sp.id ? 'Піти звідси' : 'Шляхи звідси'}</h2>
+    <h2 style="margin-top:16px">${here ? 'Піти звідси' : 'Шляхи звідси'}</h2>
     ${nb}`;
   box.querySelectorAll('.nb').forEach(b => b.onclick = () => {
     const e = ent[+b.dataset.i];
-    if (mode === 'eye' && eyeAt === sp.id) walkTo(e);
+    if (here && b.hasAttribute('data-level')){
+      const { from, points } = walkRoute(e.link, e.dir);
+      enterEye(sp.id, from.floor, viewRotation(points[2].clone().sub(points[1])));
+    }
+    else if (here) walkTo(e);
     else if (spaceById[e.other]) select(e.other);
   });
   const bEye = document.getElementById('bEye'); if (bEye) bEye.onclick = () => enterEye(sp.id);
@@ -905,11 +1030,13 @@ addEventListener('resize', () => {
 
 renderLayers(); renderCheck(); syncUI();
 setOverviewControls();
+if (new URLSearchParams(location.search).get('walk') === 'all') startBatch();
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05);
-  if (anim){ if (anim(dt)) anim = null; } else controls.update();
+  if (batch) advanceBatch();
+  else if (anim){ if (anim(dt)) anim = null; } else controls.update();
   if (layers.water.visible) water.update(dt);
   lantern.glow.scale.setScalar(7 + Math.sin(clock.elapsedTime*1.7)*.6 + Math.sin(clock.elapsedTime*4.3)*.25);
   for (const f of Object.values(figures)) f.rotation.y = Math.atan2(camera.position.x - f.position.x, camera.position.z - f.position.z);

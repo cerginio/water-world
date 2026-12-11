@@ -3,9 +3,12 @@
 // помилки консолі й робить знімок стартового огляду 1600×950 (за замовчуванням у тимчасову теку).
 // Підписи: скільки видно, скільки пар накладається (з прямокутників DOM), чи згорнуте житлове ядро;
 // потім клік по підпису «⌂ Дім» і те саме зблизька (знімок *-home.png).
+// Також проганяє журнал камери в обох напрямках і звіряє покриття з LINKS.
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { LINKS } from './plan.js';
+import { EYE, WALK_LIMITS } from './walk.js';
 
 const require = createRequire(new URL('../../../../package.json', import.meta.url));
 const { chromium } = require('playwright');
@@ -40,8 +43,37 @@ const shotHome = shot.replace(/\.png$/, '') + '-home.png';
 await page.screenshot({ path: shotHome });
 console.log('Знімок: ' + shotHome);
 const labelFail = start.overlaps.length + near.overlaps.length + missing.length;
+const batchUrl = new URL(url);
+batchUrl.searchParams.set('walk', 'all');
+const walkStart = Date.now();
+await page.setViewportSize({ width: 1100, height: 650 });
+await page.goto(batchUrl.href);
+try {
+  await page.locator('#walkLog[data-done="true"]').waitFor({ timeout: 90000 });
+} catch (error) {
+  console.error(await page.locator('#walkStatus').textContent({ timeout: 1000 }).catch(() => ''),
+    errors.join('\n'));
+  await browser.close();
+  throw error;
+}
+const rows = await page.locator('#walkRows tr').evaluateAll(elements => elements.map(row => ({
+  ...row.dataset,
+  values: Array.from(row.cells).slice(1).map(cell => Number(cell.textContent)),
+})));
+const expectedRoutes = LINKS.flatMap(({ a, b }) => [`${a}→${b}`, `${b}→${a}`]);
+const actualRoutes = rows.map(row => `${row.from}→${row.to}`);
+const coverage = actualRoutes.length === expectedRoutes.length
+  && actualRoutes.every((route, i) => route === expectedRoutes[i]);
+const badWalks = rows.filter(({ ok, values: [time, clearance, rate, acceleration] }) =>
+  ok !== 'true' || !(time > 0 && clearance >= EYE - .01 && rate <= WALK_LIMITS.turnRate + .1
+    && acceleration <= WALK_LIMITS.turnAcceleration + .1));
+const column = index => rows.map(row => row.values[index]);
+console.log(`${await page.locator('#walkStatus').innerText()} · ${Date.now() - walkStart} мс`);
+console.log(`Проходи: ${Math.min(...column(0))}–${Math.max(...column(0))} с; кліренс ≥ ${Math.min(...column(1))} м; поворот ≤ ${Math.max(...column(2))} °/с; зміна швидкості повороту ≤ ${Math.max(...column(3))} °/с²`);
+if (!coverage) console.error('У журналі пропущені або зайві напрямки');
+for (const row of badWalks) console.error(`✗ ${row.from} → ${row.to}: ${row.values.join(' · ')}`);
 // 404 на /favicon.ico — тека теми не має іконки, це не помилка сторінки
 const real = errors.filter(e => !/status of 404/.test(e));
 console.log(real.length ? 'Помилки консолі:\n' + real.join('\n') : 'Помилок консолі немає');
 await browser.close();
-process.exitCode = real.length || labelFail ? 1 : 0;
+process.exitCode = real.length || labelFail || !coverage || badWalks.length ? 1 : 0;
