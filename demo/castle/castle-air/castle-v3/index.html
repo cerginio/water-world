@@ -85,6 +85,7 @@
   <h1>Замок · каркас просторів<small>v3.5 · Сінтра + рельєф, вода, сховище, місця перебування</small></h1>
   <button class="btn on" id="mOverview">Огляд</button>
   <button class="btn" id="mEye">Очима людини</button>
+  <button class="btn" id="mModel" aria-label="Модель: каркас або об'єм">Каркас</button>
   <span class="hint" id="hint">клік по об'єму — вибрати · Esc — огляд</span>
 </header>
 
@@ -109,6 +110,7 @@ import { KINDS, SIDES, SCALE, OPEN, VIEW, SPACES, GROUPS, LINK_TYPES, EXTERNAL, 
   footprint, centroid, polyArea, inPoly, segDist, polyDist, lineDist, STREAM, CLIFF_Z, CRAG, baseH, groundH } from './plan.js';
 import { checkPlan, entryGrade, TARGET } from './check.js';
 import { createWalk, EYE, viewRotation, WALK_LIMITS } from './walk.js';
+import { buildMassModel, endFloor, miters } from './mass.js';
 // Дані плану й рельєф — у plan.js, перевірка намірів — у check.js (її ж бере node check.mjs).
 
 
@@ -306,6 +308,87 @@ function buildLink(L){
   const ext = L.a.startsWith('@') || L.b.startsWith('@');
   const ms = matSet(ext ? 0x9fb3c8 : 0xb39ddb, { solid:.85, faint:.45, dash:.6 });
   return { group: realize(d, ms), mats: ms };
+}
+
+/* ---------- об'ємна модель (mass.js): сірі тіла з тих самих SPACES/LINKS ---------- */
+class Solid {
+  constructor(){ this.p = []; }
+  tri(a, b, c){ this.p.push(...a, ...b, ...c); }
+  quad(a, b, c, d){ this.tri(a, b, c); this.tri(a, c, d); }
+  // брусок за 8 кутами: низ b0..b3, верх t0..t3 по колу
+  hexa(b, t){
+    this.quad(b[3], b[2], b[1], b[0]); this.quad(t[0], t[1], t[2], t[3]);
+    for (let i = 0; i < 4; i++){ const j = (i + 1) % 4; this.quad(b[i], b[j], t[j], t[i]); }
+  }
+  // брусок уздовж a→b (xz) завширшки w між y0 і y1; a, b можуть мати свої висоти (похила смуга)
+  beam(a, b, w, ya0, ya1, yb0 = ya0, yb1 = ya1){
+    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * w / 2, nz = dx / l * w / 2;
+    const c = [[a[0] + nx, a[1] + nz, 0], [b[0] + nx, b[1] + nz, 1], [b[0] - nx, b[1] - nz, 1], [a[0] - nx, a[1] - nz, 0]];
+    this.hexa(c.map(([x, z, e]) => [x, e ? yb0 : ya0, z]), c.map(([x, z, e]) => [x, e ? yb1 : ya1, z]));
+  }
+  mesh(mat){
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.computeVertexNormals(); return new THREE.Mesh(g, mat);
+  }
+}
+// Поверхні, що лежать в одній площині (рельєф під підлогою, підлога під смугою шляху чи сходинкою), розводимо
+// зсувом глибини, а не метрами: на відстані огляду точності глибини не вистачає на сантиметри, і вони мерехтять.
+// off > 0 — позаду (рельєф), off < 0 — попереду (шляхи, сходинки), плити й стіни — 0.
+// суцільна стрічка вздовж ламаної pts між бічними зміщеннями o0…o1 і висотами y0…y1 над точками ламаної;
+// сусідні відрізки ділять вершини (miters), тож на поворотах немає ні клинів, ні напусків
+function band(k, pts, o0, o1, y0, y1){
+  const m = miters(pts), at = (i, o, y) => [pts[i][0] + m[i][0] * o, pts[i][1] + y, pts[i][2] + m[i][1] * o];
+  for (let i = 0; i < pts.length - 1; i++){
+    const q = [[i, o1], [i + 1, o1], [i + 1, o0], [i, o0]];
+    k.hexa(q.map(([j, o]) => at(j, o, y0)), q.map(([j, o]) => at(j, o, y1)));
+  }
+}
+const grey = (c, off = 0) => new THREE.MeshStandardMaterial({ color:c, roughness:.92, metalness:0, flatShading:true, side:THREE.DoubleSide,
+  polygonOffset: off !== 0, polygonOffsetFactor: off, polygonOffsetUnits: off });
+function buildMass(m){
+  const g = new THREE.Group(), wall = new Solid(), step = new Solid(), strip = new Solid(), roof = new Solid(), post = new Solid();
+  for (const w of m.walls) wall.beam(w.a, w.b, w.t, w.y0, w.y1);
+  for (const p of m.posts){ const h = p.s / 2; post.beam([p.x - h, p.z], [p.x + h, p.z], p.s, p.y0, p.y1); }
+  for (const s of m.steps) step.beam([s.a[0], s.a[2]], [s.b[0], s.b[2]], s.w, s.a[1] - Math.max(s.rise, .15), s.a[1]);
+  for (const s of m.strips) strip.beam([s.a[0], s.a[2]], [s.b[0], s.b[2]], s.w, s.a[1] - .25, s.a[1], s.b[1] - .25, s.b[1]);
+  for (const W of m.ways){
+    const h = W.h ?? 2.6, hw = W.w / 2;
+    band(strip, W.deck, -hw, hw, -.25, 0);
+    const sides = (k, t, y0, y1) => { band(k, W.sides, hw, hw + t, y0, y1); band(k, W.sides, -hw - t, -hw, y0, y1); };
+    if (W.sides.length < 2) continue;
+    if (W.type === 'tunnel'){ sides(wall, .3, -.25, h); band(roof, W.sides, -hw - .3, hw + .3, h, h + .3); }
+    else if (W.type === 'crack') sides(wall, .6, -.25, 4.5);
+    else if (W.type === 'bridge' || W.type === 'rampart') sides(post, .2, -.25, 1.1);
+    else if (W.type === 'gallery'){ sides(post, .15, -.25, 1.0); band(roof, W.sides, -hw - .2, hw + .2, 2.6, 2.8); }
+  }
+  for (const r of m.roofs) for (const [a, b, c] of r.tris) roof.tri(a, b, c);
+  g.add(wall.mesh(grey(0xbdb8ae)), post.mesh(grey(0xa9a49a)), step.mesh(grey(0xa6a197, -2)), strip.mesh(grey(0x96918a, -2)), roof.mesh(grey(0x8f8a84)));
+  // плити: контур підлоги з люками, видавлений на товщину
+  const slabMat = grey(0x9d988f);
+  for (const sl of m.slabs){
+    const shape = new THREE.Shape(sl.P.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const xs = sl.P.map(p => p[0]), zs = sl.P.map(p => p[1]);
+    for (const [x0, z0, x1, z1] of sl.holes){
+      const c = [Math.max(x0, Math.min(...xs) + .05), Math.max(z0, Math.min(...zs) + .05), Math.min(x1, Math.max(...xs) - .05), Math.min(z1, Math.max(...zs) - .05)];
+      if (c[2] - c[0] > .1 && c[3] - c[1] > .1)
+        shape.holes.push(new THREE.Path([[c[0], c[1]], [c[0], c[3]], [c[2], c[3]], [c[2], c[1]]].map(([x, z]) => new THREE.Vector2(x, -z))));
+    }
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: sl.y1 - sl.y0, bevelEnabled:false });
+    geo.rotateX(-Math.PI / 2); geo.translate(0, sl.y0, 0);
+    g.add(new THREE.Mesh(geo, slabMat));
+  }
+  // суцільний рельєф: у режимі об'єму будівлі стоять на землі, підземні простори сховані
+  const d = new Solid(), st = 2.5;
+  for (let x = -115; x < 115; x += st) for (let z = -55; z < 180; z += st){
+    const h = (x, z) => [x, groundH(x, z), z], a = h(x, z), b = h(x + st, z), c = h(x + st, z + st), e = h(x, z + st);
+    if (a[1] + b[1] + c[1] + e[1] < .2) continue;
+    d.quad(a, e, c, b);
+  }
+  const ground = d.mesh(new THREE.MeshStandardMaterial({ color:0x55604a, roughness:1, flatShading:true,
+    polygonOffset:true, polygonOffsetFactor:4, polygonOffsetUnits:4 }));
+  ground.name = 'ground'; ground.position.y = -.06; g.add(ground);
+  g.traverse(o => { if (o.isMesh) o.userData.mass = true; });
+  return g;
 }
 
 /* ---------- рельєф ---------- */
@@ -634,6 +717,31 @@ window.__labels = () => {
 window.__flyToGroup = flyToGroup;
 
 layers.world.add(buildTerrain(), buildSea());
+
+/* ---------- перемикач «каркас ↔ об'єм» ----------
+   Об'єм — окрема група з mass.js; у ньому ховаються лінії просторів і шляхів (шари volumes, links), решта шарів як є. */
+const massModel = buildMassModel({ SPACES, LINKS, footprint, centroid });
+const mass = buildMass(massModel); mass.visible = false; scene.add(mass);
+scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x3b3529, 1.1));
+{ const sun = new THREE.DirectionalLight(0xfff1da, 1.7); sun.position.set(80, 120, -60); scene.add(sun); }
+let model = 'frame';
+function setModel(m){
+  model = m; const on = m === 'mass';
+  mass.visible = on; layers.volumes.visible = !on; layers.links.visible = !on;
+  document.getElementById('mModel').classList.toggle('on', on);
+  document.getElementById('mModel').textContent = on ? 'Об\u2019єм' : 'Каркас';
+  document.getElementById('mModel').title = on ? 'зараз сірі тіла; натисніть — лінії каркаса' : 'зараз лінії каркаса; натисніть — сірі тіла';
+  renderLayers();
+}
+// для QA і знімків: поставити камеру огляду в точку pos і дивитися на target ([x,y,z], метри)
+window.__view = (pos, target) => { if (mode !== 'overview') return false;
+  camera.position.set(...pos); controls.target.set(...target); camera.lookAt(controls.target); controls.update(); return true; };
+// для проби (probe.mjs) і QA: що побудовано
+window.__mass = () => ({ model, visible: mass.visible, camera: camera.position.toArray().map(v => +v.toFixed(2)), walls: massModel.walls.length, slabs: massModel.slabs.length,
+  holes: massModel.slabs.reduce((n, s) => n + s.holes.length, 0), posts: massModel.posts.length, skipped: massModel.skipped.length,
+  steps: massModel.steps.length, roofs: massModel.roofs.length,
+  doors: massModel.openings.filter(o => o.kind === 'door').length, windows: massModel.openings.filter(o => o.kind === 'window').length,
+  meshes: (() => { let n = 0; mass.traverse(o => { if (o.isMesh) n++; }); return n; })() });
 const water = buildWater(); layers.water.add(water.group);
 layers.water.add(tag('водоспад', V(water.lip.x - 6, 8, -44), 'tick water'));
 layers.water.add(tag('потік', V(4, baseH(4,70)+3, 70), 'tick water'));
@@ -722,8 +830,8 @@ function overviewFor(id){
 function routeEnd(link, side) {
   const space = spaceById[link[side]];
   const point = V(...link.path.at(side === 'a' ? 0 : -1));
-  // Позначені рівні входів мають свою точку огляду біля порога.
-  return { point, floor: space && link.at?.[side] == null ? roomFloor(space) : point, space };
+  // Позначені рівні входів мають свою точку огляду біля порога. Точку бере й mass.js, щоб різати отвори під цей маршрут.
+  return { point, floor: space && link.at?.[side] == null ? V(...endFloor(link, side, spaceById)) : point, space };
 }
 function walkRoute(link, dir) {
   const from = routeEnd(link, dir > 0 ? 'a' : 'b');
@@ -1004,9 +1112,11 @@ function toast(msg){ const t = document.getElementById('toast'); t.textContent =
 
 document.getElementById('mOverview').onclick = () => { if (mode !== 'overview') enterOverview(); };
 document.getElementById('mEye').onclick = () => enterEye(selected || 'court');
+document.getElementById('mModel').onclick = () => setModel(model === 'mass' ? 'frame' : 'mass');
 addEventListener('keydown', e => {
   if (e.key === 'Escape'){ if (mode === 'eye') enterOverview(); else select(null); }
   if (e.key === 'e' || e.key === 'у') enterEye(selected || 'court');
+  if (e.key === 'm' || e.key === 'ь') setModel(model === 'mass' ? 'frame' : 'mass');
 });
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
@@ -1030,6 +1140,7 @@ addEventListener('resize', () => {
 
 renderLayers(); renderCheck(); syncUI();
 setOverviewControls();
+if (new URLSearchParams(location.search).get('model') === 'mass') setModel('mass');
 if (new URLSearchParams(location.search).get('walk') === 'all') startBatch();
 
 const clock = new THREE.Clock();

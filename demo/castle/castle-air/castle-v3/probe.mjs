@@ -3,6 +3,7 @@
 // помилки консолі й робить знімок стартового огляду 1600×950 (за замовчуванням у тимчасову теку).
 // Підписи: скільки видно, скільки пар накладається (з прямокутників DOM), чи згорнуте житлове ядро;
 // потім клік по підпису «⌂ Дім» і те саме зблизька (знімок *-home.png).
+// Об'єм: ?model=mass, лічильники window.__mass, знімок *-mass.png, клік назад у каркас.
 // Також проганяє журнал камери в обох напрямках і звіряє покриття з LINKS.
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -43,6 +44,22 @@ const shotHome = shot.replace(/\.png$/, '') + '-home.png';
 await page.screenshot({ path: shotHome });
 console.log('Знімок: ' + shotHome);
 const labelFail = start.overlaps.length + near.overlaps.length + missing.length;
+// об'ємна модель: той самий огляд у режимі «Об'єм» (?model=mass), лічильники з window.__mass і знімок *-mass.png
+const massUrl = new URL(url); massUrl.searchParams.set('model', 'mass');
+await page.goto(massUrl.href);
+await page.waitForFunction(() => window.__mass?.().visible, null, { timeout: 30000 });
+await page.waitForTimeout(2500);
+const mass = await page.evaluate(() => window.__mass());
+const massBtn = (await page.locator('#mModel').innerText()).trim();
+console.log(`Об'єм: кнопка «${massBtn}», мешів ${mass.meshes}, стін ${mass.walls}, плит ${mass.slabs} (люків ${mass.holes}), стовпів ${mass.posts}, сходинок ${mass.steps}, дверей ${mass.doors}, вікон ${mass.windows}`);
+const shotMass = shot.replace(/\.png$/, '') + '-mass.png';
+await page.screenshot({ path: shotMass });
+console.log('Знімок: ' + shotMass);
+await page.locator('#mModel').click();
+const back = await page.evaluate(() => window.__mass());
+console.log(`Після кліку: модель ${back.model}, об'єм ${back.visible ? 'видно' : 'сховано'}`);
+const massFail = !(mass.visible && mass.meshes > 0 && mass.walls > 0 && massBtn === 'Об’єм' && back.model === 'frame' && !back.visible);
+if (massFail) console.error('✗ Перемикач «каркас ↔ об\'єм» або модель не працює');
 const batchUrl = new URL(url);
 batchUrl.searchParams.set('walk', 'all');
 const walkStart = Date.now();
@@ -76,4 +93,4 @@ for (const row of badWalks) console.error(`✗ ${row.from} → ${row.to}: ${row.
 const real = errors.filter(e => !/status of 404/.test(e));
 console.log(real.length ? 'Помилки консолі:\n' + real.join('\n') : 'Помилок консолі немає');
 await browser.close();
-process.exitCode = real.length || labelFail || !coverage || badWalks.length ? 1 : 0;
+process.exitCode = real.length || labelFail || massFail || !coverage || badWalks.length ? 1 : 0;
