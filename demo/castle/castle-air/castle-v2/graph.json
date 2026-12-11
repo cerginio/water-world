@@ -1,0 +1,257 @@
+{
+  "status": "conceptual topology; legacy_proxy links and attachment points require discovery; not physics proof",
+  "R_reference_m": 7.2,
+  "H_reference_m": 3.6,
+  "nodes": [
+    {
+      "id": "A",
+      "name": "Башта тиші",
+      "level_H_from_R": 1,
+      "kind": "public",
+      "sector": "NW"
+    },
+    {
+      "id": "N1",
+      "name": "Портик",
+      "level_H_from_R": 0,
+      "kind": "public",
+      "sector": "N"
+    },
+    {
+      "id": "N2",
+      "name": "Велика зала",
+      "level_H_from_R": 0.5,
+      "kind": "public",
+      "sector": "N"
+    },
+    {
+      "id": "C",
+      "name": "Башта світла",
+      "level_H_from_R": 1.5,
+      "kind": "public",
+      "sector": "NE"
+    },
+    {
+      "id": "E1",
+      "name": "Оранжерея",
+      "level_H_from_R": 1,
+      "kind": "public",
+      "sector": "E"
+    },
+    {
+      "id": "E2",
+      "name": "Садовий міст",
+      "level_H_from_R": 0.5,
+      "kind": "public",
+      "sector": "E"
+    },
+    {
+      "id": "B",
+      "name": "Belvedere",
+      "level_H_from_R": 2,
+      "kind": "public",
+      "sector": "SE"
+    },
+    {
+      "id": "S1",
+      "name": "Морська лоджія",
+      "level_H_from_R": 1,
+      "kind": "public",
+      "sector": "S"
+    },
+    {
+      "id": "S2",
+      "name": "Ротонда",
+      "level_H_from_R": 0,
+      "kind": "public",
+      "sector": "S"
+    },
+    {
+      "id": "D",
+      "name": "Купольна башта",
+      "level_H_from_R": 0.5,
+      "kind": "public",
+      "sector": "SW"
+    },
+    {
+      "id": "W1",
+      "name": "Садова альтанка",
+      "level_H_from_R": -0.5,
+      "kind": "public",
+      "sector": "W"
+    },
+    {
+      "id": "W2",
+      "name": "Крита галерея",
+      "level_H_from_R": 0,
+      "kind": "public",
+      "sector": "W"
+    },
+    {
+      "id": "KN",
+      "name": "Пн. зв’язок",
+      "level_H_from_R": 0,
+      "kind": "legacy_adapter",
+      "sector": "core"
+    },
+    {
+      "id": "KE",
+      "name": "Сх. зв’язок",
+      "level_H_from_R": 0,
+      "kind": "legacy_adapter",
+      "sector": "core"
+    },
+    {
+      "id": "KS",
+      "name": "Пд. зв’язок",
+      "level_H_from_R": 0,
+      "kind": "legacy_adapter",
+      "sector": "core"
+    },
+    {
+      "id": "KW",
+      "name": "Зх. зв’язок",
+      "level_H_from_R": 0,
+      "kind": "legacy_adapter",
+      "sector": "core"
+    }
+  ],
+  "edges": [
+    {
+      "a": "A",
+      "b": "N1",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "N1",
+      "b": "N2",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "N2",
+      "b": "C",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "C",
+      "b": "E1",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "E1",
+      "b": "E2",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "E2",
+      "b": "B",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "B",
+      "b": "S1",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "S1",
+      "b": "S2",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "S2",
+      "b": "D",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "D",
+      "b": "W1",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "W1",
+      "b": "W2",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "W2",
+      "b": "A",
+      "kind": "loop",
+      "bidirectional": true
+    },
+    {
+      "a": "N2",
+      "b": "E1",
+      "kind": "skybridge",
+      "bidirectional": true
+    },
+    {
+      "a": "N1",
+      "b": "KN",
+      "kind": "core_link",
+      "bidirectional": true
+    },
+    {
+      "a": "E2",
+      "b": "KE",
+      "kind": "core_link",
+      "bidirectional": true
+    },
+    {
+      "a": "S2",
+      "b": "KS",
+      "kind": "core_link",
+      "bidirectional": true
+    },
+    {
+      "a": "W2",
+      "b": "KW",
+      "kind": "core_link",
+      "bidirectional": true
+    },
+    {
+      "a": "KN",
+      "b": "KE",
+      "kind": "legacy_proxy",
+      "bidirectional": true
+    },
+    {
+      "a": "KE",
+      "b": "KS",
+      "kind": "legacy_proxy",
+      "bidirectional": true
+    },
+    {
+      "a": "KS",
+      "b": "KW",
+      "kind": "legacy_proxy",
+      "bidirectional": true
+    },
+    {
+      "a": "KW",
+      "b": "KN",
+      "kind": "legacy_proxy",
+      "bidirectional": true
+    }
+  ],
+  "safe_rooms": "Discover actual IDs and edges; exactly one distinct exit; exclude from public cycle check.",
+  "constraints": {
+    "public_degree": [
+      2,
+      3
+    ],
+    "connected": true,
+    "bridges": 0,
+    "articulation_points": 0
+  }
+}

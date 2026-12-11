@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Замок · каркас просторів v3</title>
+<style>
+  :root{
+    --bg:#0a1320; --panel:rgba(12,22,36,.82); --line:rgba(160,190,220,.16);
+    --text:#dbe6f2; --muted:#8aa0b8; --accent:#7fd6e8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:13px/1.45 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+  #app{position:fixed;inset:0}
+  header{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;backdrop-filter:blur(8px);z-index:5}
+  header h1{font-size:14px;margin:0 8px 0 2px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+  header h1 small{color:var(--muted);font-weight:400;margin-left:6px}
+  .btn{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
+  .btn:hover{border-color:rgba(160,190,220,.4)}
+  .btn.on{background:rgba(127,214,232,.14);border-color:var(--accent);color:#fff}
+  .hint{color:var(--muted);font-size:12px;white-space:nowrap}
+  aside{position:fixed;top:68px;bottom:12px;width:280px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;backdrop-filter:blur(8px);overflow:auto;padding:12px 14px;z-index:4}
+  #left{left:12px} #right{right:12px;width:330px}
+  h2{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:14px 0 8px;font-weight:600}
+  h2:first-child{margin-top:0}
+  .kind-group{margin-bottom:6px}
+  .kind-title{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin:8px 0 4px}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .sp{display:flex;justify-content:space-between;gap:8px;padding:4px 8px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+  .sp:hover{background:rgba(255,255,255,.04)}
+  .sp.sel{border-color:var(--line);background:rgba(127,214,232,.08)}
+  .sp .meta{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .warn{color:#ff9b8a} .ok{color:#9fe3b0} .great{color:#e9e4a6}
+  label.tg{display:flex;gap:8px;align-items:center;padding:2px 0;cursor:pointer;color:var(--text)}
+  .check{font-size:12px;color:var(--muted)}
+  .check b{color:var(--text);font-weight:600}
+  #right .empty p{color:var(--muted);margin:0 0 10px}
+  .title{font-size:17px;font-weight:600;margin:0 0 4px}
+  .badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid var(--line);color:var(--muted)}
+  .feel{margin:12px 0;padding:10px 12px;border-left:2px solid var(--accent);background:rgba(127,214,232,.06);border-radius:0 8px 8px 0}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  td{padding:3px 0;vertical-align:top} td:first-child{color:var(--muted);width:44%}
+  .pips{display:inline-flex;gap:3px;vertical-align:middle;margin-right:6px}
+  .pips i{width:14px;height:5px;border-radius:2px;background:rgba(160,190,220,.18)}
+  .pips i.f{background:var(--accent)}
+  .nb{display:block;width:100%;text-align:left;margin:5px 0;padding:7px 10px}
+  .nb .via{color:var(--muted);font-size:12px}
+  .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+  .chip{font-size:11px;padding:1px 6px;border-radius:10px;background:rgba(255,255,255,.06);color:var(--muted)}
+  .nb[disabled]{opacity:.55;cursor:default}
+  .row{display:flex;gap:8px;margin-top:10px}
+  .lbl{font-size:11px;padding:2px 7px;border-radius:10px;background:rgba(10,19,32,.75);border:1px solid;cursor:pointer;
+    white-space:nowrap;pointer-events:auto;user-select:none;transition:opacity .2s}
+  .lbl.dim{opacity:.25}
+  .lbl.ext{border-style:dashed;color:var(--muted);cursor:default}
+  .tick{font-size:10px;color:var(--muted);pointer-events:none}
+  #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);
+    padding:8px 14px;border-radius:10px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:6}
+  @media (max-width:980px){
+    #left{display:none}
+    #right{top:auto;height:42vh;left:12px;right:12px;width:auto}
+    .hint{display:none}
+  }
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<header>
+  <h1>Замок · каркас просторів<small>v3 · прототип об'ємів</small></h1>
+  <button class="btn on" id="mOverview">Огляд</button>
+  <button class="btn" id="mEye">Очима людини</button>
+  <span class="hint" id="hint">клік по об'єму — вибрати · Esc — огляд</span>
+</header>
+
+<aside id="left">
+  <h2>Простори</h2>
+  <div id="list"></div>
+  <h2>Шари</h2>
+  <div id="layers"></div>
+  <h2>Перевірка намірів</h2>
+  <div class="check" id="check"></div>
+</aside>
+
+<aside id="right"><div id="details"></div></aside>
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+/* ==========================================================================
+   ДАНІ ПРОЄКТУ
+   Система координат: метри. x — схід, z — північ, y — висота над морем.
+   Море — на півдні (z < -26, обрив). Острів продовжується на північ.
+   Плато замку: верхній ярус +12 м, східний нижній ярус +9.5 м.
+   ========================================================================== */
+
+const KINDS = {
+  hearth:  { label:'Житлове ядро',         color:0xf28b82 },
+  private: { label:'Особистий прихисток',   color:0xf2b36b },
+  explore: { label:'Простір дослідження',   color:0x7fd6e8 },
+  outlook: { label:'Оглядова точка',        color:0xeee6a8 },
+};
+const SCALE = ['', 'камерний', 'середній', 'величний'];
+const OPEN  = ['закритий', 'вікна', 'напіввідкритий', 'відкритий у небо'];
+const VIEW  = ['внутрішній', 'обмежений', 'спрямований', 'панорама'];
+
+// fp — контур підлоги [x,z]; ngon — [cx,cz,r,n,rot]; y — рівень підлоги; h — висота стін;
+// base — низ вежі/подіуму; roof: flat|pyramid|dome|gable|none; rise — висота даху;
+// open — стіни не замкнені (лоджія, тераса, двір); eye/look — точка й напрям погляду людини.
+const SPACES = [
+  { id:'court', name:"Сад-подвір'я брами", kind:'explore',
+    fp:[[-12,10],[16,10],[20,26],[-6,30],[-16,22]], y:12, h:2.2, roof:'none', open:true,
+    eye:[2,25], look:[3,20,0], scale:2, openness:3, view:2,
+    light:'відкрите небо, ранкове сонце',
+    feel:'Прибуття. Замок уперше видно цілим, і одразу кілька шляхів на вибір: зала, аркада, вежа, сходи-каскад.' },
+
+  { id:'arcade', name:'Аркада-галерея', kind:'explore',
+    fp:[[-36,8],[-13,8],[-13,13],[-36,13]], y:12, h:6, roof:'flat', open:true,
+    eye:[-16,10.5], look:[-36,14,10.5], scale:2, openness:2, view:1,
+    light:'смуги світла й тіні між колонами',
+    feel:'Довгий ритмічний хід уздовж дворика тиші. Тут можна сповільнитися, бо галерея сама по собі є місцем.' },
+
+  { id:'hall', name:'Велика зала', kind:'explore',
+    fp:[[-8,-6],[14,-6],[14,8],[-8,8]], y:12, h:11, roof:'gable', axis:'x', rise:6,
+    eye:[-5,5], look:[12,22,-4], scale:3, openness:1, view:2,
+    light:'високі вікна на море, розсіяне світло',
+    feel:'Величний масштаб: людина маленька, але не загублена. Чотири виходи в чотири різні настрої.' },
+
+  { id:'cloister', name:'Дворик тиші', kind:'explore',
+    fp:[[-20,-4],[-10,-4],[-10,8],[-20,8]], y:12, h:4.5, roof:'none', open:true,
+    eye:[-15,2], look:[-14,24,-1], scale:1, openness:3, view:1,
+    light:'світло лише згори, небо в рамці',
+    feel:'Камерний, відкритий у небо двір із деревом. Звідси потайний хід спускається до моря.' },
+
+  { id:'hearth', name:'Вітальня з каміном', kind:'hearth',
+    fp:[[15,0],[25,0],[25,9],[15,9]], y:15, h:4.5, roof:'flat',
+    eye:[17,2.5], look:[24,16.2,8], scale:1, openness:1, view:1,
+    light:"м'яке тепле затінення, вогонь",
+    feel:'Серце дому. Знайоме й незмінне місце, куди завжди можна повернутися. Звідси ведуть ходи в усі особисті кімнати.' },
+
+  { id:'cell', name:'Келія читання', kind:'private',
+    fp:[[17,3],[22,3],[22,8],[17,8]], y:20, h:3.2, roof:'pyramid', rise:2,
+    eye:[19,4.5], look:[19.5,21.5,30], scale:1, openness:1, view:2,
+    light:'одне вікно, ранкове світло',
+    feel:'Найменший простір замку. Одне вікно на далечінь острова, один вхід, повна приватність.' },
+
+  { id:'studio', name:'Майстерня', kind:'private',
+    fp:[[25,1],[31,1],[31,7],[25,7]], y:15, h:4, roof:'gable', axis:'z', rise:2,
+    eye:[26.5,2.5], look:[31,16.5,7], scale:1, openness:1, view:1,
+    light:'рівне північне світло',
+    feel:'Місце творчості. Тут можна залишити незавершену справу, і вона дочекається.' },
+
+  { id:'bedroom', name:'Спальня у вежі', kind:'private',
+    ngon:[29,13,3.5,8,Math.PI/8], y:22, base:12, h:3.5, roof:'pyramid', rise:4,
+    eye:[28,12.5], look:[60,22,0], scale:1, openness:1, view:2,
+    light:'сутінки, схід сонця у вікні',
+    feel:'Над світом, але сховано. Гвинтові сходи від каміна, а у вікні сходить сонце.' },
+
+  { id:'library', name:'Бібліотека-ротонда', kind:'explore',
+    ngon:[-2,-16,7,12,0], y:14, base:12, h:10, roof:'dome', rise:5,
+    eye:[-4,-13.5], look:[0,25,-20], scale:3, openness:1, view:2,
+    light:'вікна по колу, тиша',
+    feel:'Висока кругла зала: у кожному вікні море з іншого боку. Вузол із чотирма виходами на різних висотах.' },
+
+  { id:'terrace', name:'Тераса над морем', kind:'outlook',
+    fp:[[-30,-14],[-14,-12],[-12,-24],[-24,-34],[-36,-26]], y:14, base:12, h:1.1, roof:'none', open:true,
+    eye:[-24,-29], look:[-50,12,-120], scale:2, openness:3, view:3,
+    light:'повне сонце, вітер',
+    feel:'Виступає над обривом. Море на 270°, горизонт, вітер. Звідси стежка веде вниз до води.' },
+
+  { id:'grotto', name:'Морський грот', kind:'explore',
+    fp:[[-26,-32],[-10,-33],[-8,-42],[-24,-46]], y:1, h:7, roof:'dome', rise:3,
+    eye:[-17,-37], look:[-12,2.5,-90], scale:2, openness:1, view:2,
+    light:'світло, відбите від води',
+    feel:'Біля самої води: прохолода, відлуння, світлові відблиски на склепінні. Найнижча точка замку.' },
+
+  { id:'glass', name:'Оранжерея', kind:'explore',
+    fp:[[12,-22],[26,-22],[26,-14],[12,-14]], y:10, h:6, roof:'gable', axis:'x', rise:3,
+    eye:[15,-17], look:[40,12,-70], scale:2, openness:2, view:2,
+    light:'яскраве, розсіяне склом',
+    feel:'Світло й зелень. Скло відкриває море, але захищає від вітру. Тиха точка між домом і садом.' },
+
+  { id:'bastion', name:'Сад-бастіон', kind:'explore',
+    fp:[[33,-14],[48,-10],[48,8],[36,12],[33,0]], y:9.5, h:1.2, roof:'none', open:true,
+    eye:[42,-4], look:[120,6,-30], scale:2, openness:3, view:2,
+    light:'сонце крізь крони',
+    feel:'Нижче, ближче до землі: трава, дерева, схід. Сюди сходять каскадом від брами і заходять з оранжереї.' },
+
+  { id:'roofwalk', name:'Дахова стежка', kind:'outlook',
+    fp:[[-8,-8],[14,-8],[14,-6],[-8,-6]], y:23, h:1.1, roof:'none', open:true,
+    eye:[11,-7], look:[-34,27,-6], scale:1, openness:3, view:3,
+    light:'небо довкола',
+    feel:'Ідеш краєм даху над залою: вежі навколо, внизу море. Несподіваний шлях до вежі вітрів.' },
+
+  { id:'belvedere', name:'Бельведер', kind:'outlook',
+    fp:[[-22,18],[-16,18],[-16,24],[-22,24]], y:40, base:12, h:3.5, roof:'pyramid', rise:5, open:true,
+    eye:[-19,21], look:[0,22,160], scale:1, openness:3, view:3,
+    light:'небо, уся панорама',
+    feel:'Найвища точка. Увесь острів як на долоні: можна побачити, звідки прийшов і куди ще можна піти.' },
+
+  { id:'wind', name:'Вежа вітрів', kind:'outlook',
+    ngon:[-34,-6,4,6,0], y:26, base:12, h:3.5, roof:'pyramid', rise:4, open:true,
+    eye:[-34,-6], look:[-140,18,-60], scale:1, openness:3, view:3,
+    light:'захід сонця',
+    feel:'Відкрита лоджія на заході, сюди сходяться два повітряні мости. Місце дивитися на захід сонця.' },
+];
+
+// Зв'язки: a → b, path — точки підлоги [x,y,z] від a до b.
+// type: portal (прохід у стіні), stair, ramp, bridge, tunnel, path, water.  '@' — зовнішній світ.
+const LINK_TYPES = { portal:'прохід', stair:'сходи', ramp:'пандус', bridge:'міст у повітрі',
+                     tunnel:'потайний хід', path:'стежка', water:'човном' };
+const EXTERNAL = { '@island':'Острів', '@sea':'Море' };
+const LINKS = [
+  { a:'@island', b:'court', type:'ramp', w:3, path:[[4,2,92],[6,5,62],[2,9,42],[3,12,28]] },
+  { a:'court', b:'hall', type:'portal', w:4, h:6, path:[[3,12,11],[3,12,7]] },
+  { a:'court', b:'arcade', type:'portal', w:3, h:4, path:[[-11,12,11],[-15,12,11]] },
+  { a:'court', b:'belvedere', type:'portal', w:1.6, h:2.6, path:[[-14,12,20],[-17,12,21]] },
+  { a:'court', b:'bastion', type:'stair', w:2.5, path:[[18,12,20],[30,11,20.5],[38,10.2,16],[40,9.5,8]] },
+  { a:'arcade', b:'cloister', type:'portal', w:2, h:3, path:[[-16,12,10],[-16,12,7]] },
+  { a:'arcade', b:'wind', type:'path', w:1.8, path:[[-33,12,9],[-33,12,-2.5]] },
+  { a:'cloister', b:'hall', type:'portal', w:2.4, h:4, path:[[-11,12,1],[-7,12,1]] },
+  { a:'cloister', b:'grotto', type:'tunnel', w:2.2, h:2.6, path:[[-14,12,-3],[-14,10,-8],[-16,6,-18],[-18,2,-28],[-18,1,-34]] },
+  { a:'hall', b:'hearth', type:'stair', w:2, path:[[13,12,4],[16,15,4]] },
+  { a:'hall', b:'library', type:'stair', w:3, path:[[2,12,-5],[0,14,-10]] },
+  { a:'hearth', b:'cell', type:'stair', w:1, path:[[15.8,15,1.5],[15.8,19,6],[17.5,20,7]] },
+  { a:'hearth', b:'studio', type:'portal', w:1.4, h:2.4, path:[[24,15,4],[26,15,4]] },
+  { a:'hearth', b:'bedroom', type:'stair', w:1.2, path:[[24,15,8],[26,17,10.5],[29,19.5,10],[31,21,12],[29.5,22,13]] },
+  { a:'hearth', b:'glass', type:'stair', w:2, path:[[20,15,1],[20,15,-1],[19,12,-8],[19,10,-15]] },
+  { a:'glass', b:'library', type:'stair', w:2, path:[[12,10,-18],[8,12,-17],[5,14,-16]] },
+  { a:'glass', b:'bastion', type:'ramp', w:2.5, path:[[26,10,-18],[30,9.7,-14],[35,9.5,-9]] },
+  { a:'library', b:'roofwalk', type:'stair', w:1.6, path:[[3,14,-12],[7,18,-11],[9,23,-8.5],[8,23,-7]] },
+  { a:'roofwalk', b:'wind', type:'bridge', w:2, path:[[-8,23,-7],[-30,26,-6]] },
+  { a:'belvedere', b:'wind', type:'bridge', w:2, path:[[-20,28,18],[-32,26,-3]] },
+  { a:'wind', b:'terrace', type:'stair', w:1.8, path:[[-32,12,-9],[-29,13,-12],[-27,14,-15]] },
+  { a:'library', b:'terrace', type:'portal', w:2, h:3, path:[[-9,14,-16],[-13,14,-17]] },
+  { a:'terrace', b:'grotto', type:'path', w:1.5, path:[[-30,14,-28],[-34,11,-31],[-28,8,-33],[-33,5,-36],[-27,2,-38],[-24,1,-39]] },
+  { a:'grotto', b:'@sea', type:'water', w:1, path:[[-14,1,-40],[-10,0.3,-55],[-5,0.3,-82]] },
+];
+
+const EYE = 1.7;
+const CENTER = new THREE.Vector3(4, 16, 0);
+
+/* ==========================================================================
+   ГЕОМЕТРІЯ
+   ========================================================================== */
+const V = (x,y,z) => new THREE.Vector3(x,y,z);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const ease = u => u < .5 ? 2*u*u : 1 - Math.pow(-2*u+2, 2)/2;
+
+function footprint(sp){
+  if (sp.fp) return sp.fp;
+  const [cx,cz,r,n,rot=0] = sp.ngon, out = [];
+  for (let i=0;i<n;i++){ const a = rot + i/n*Math.PI*2; out.push([cx+Math.cos(a)*r, cz+Math.sin(a)*r]); }
+  return out;
+}
+const centroid = P => { let x=0,z=0; P.forEach(p=>{x+=p[0];z+=p[1];}); return [x/P.length, z/P.length]; };
+const polyArea = P => { let a=0; for (let i=0;i<P.length;i++){ const p=P[i], q=P[(i+1)%P.length]; a += p[0]*q[1]-q[0]*p[1]; } return Math.abs(a)/2; };
+
+class Draft {
+  constructor(){ this.solid=[]; this.faint=[]; this.dash=[]; this.tris=[]; }
+  seg(a,b,k='solid'){ this[k].push(a.x,a.y,a.z,b.x,b.y,b.z); }
+  ring(pts,k='solid'){ for (let i=0;i<pts.length;i++) this.seg(pts[i], pts[(i+1)%pts.length], k); }
+  poly(pts,k='solid'){ for (let i=0;i<pts.length-1;i++) this.seg(pts[i], pts[i+1], k); }
+  tri(a,b,c){ this.tris.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z); }
+  quad(a,b,c,d){ this.tri(a,b,c); this.tri(a,c,d); }
+}
+
+function matSet(color, o={}){
+  const m = {
+    solid: new THREE.LineBasicMaterial({ color, transparent:true, opacity:o.solid ?? .95 }),
+    faint: new THREE.LineBasicMaterial({ color, transparent:true, opacity:o.faint ?? .28 }),
+    dash:  new THREE.LineDashedMaterial({ color, transparent:true, opacity:o.dash ?? .55, dashSize:.7, gapSize:.6 }),
+    fill:  new THREE.MeshBasicMaterial({ color, transparent:true, opacity:o.fill ?? .05, side:THREE.DoubleSide, depthWrite:false }),
+  };
+  for (const k in m) m[k].userData.base = m[k].opacity;
+  return m;
+}
+function setDim(ms, f){ for (const k in ms) ms[k].opacity = ms[k].userData.base * f; }
+
+function realize(d, ms){
+  const g = new THREE.Group();
+  const lines = (arr, mat) => {
+    if (!arr.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    const l = new THREE.LineSegments(geo, mat);
+    if (mat.isLineDashedMaterial) l.computeLineDistances();
+    g.add(l);
+  };
+  lines(d.solid, ms.solid); lines(d.faint, ms.faint); lines(d.dash, ms.dash);
+  if (d.tris.length){
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(d.tris, 3));
+    const mesh = new THREE.Mesh(geo, ms.fill); mesh.name = 'fill'; mesh.renderOrder = -1;
+    g.add(mesh);
+  }
+  return g;
+}
+
+function buildSpace(sp){
+  const P = footprint(sp), n = P.length, y0 = sp.y, y1 = sp.y + sp.h, r = sp.rise || 0;
+  const d = new Draft();
+  const bot = P.map(p => V(p[0], y0, p[1])), top = P.map(p => V(p[0], y1, p[1]));
+  d.ring(bot); d.ring(top);
+  for (let i=0;i<n;i++) d.seg(bot[i], top[i]);
+
+  // низькополігональна тріангуляція підлоги — направляючі всередині об'єму
+  const tri = THREE.ShapeUtils.triangulateShape(P.map(p => new THREE.Vector2(p[0], p[1])), []);
+  const seen = new Set();
+  for (const [a,b,c] of tri){
+    d.tri(bot[a], bot[b], bot[c]);
+    for (const [i,j] of [[a,b],[b,c],[c,a]]){
+      const adj = Math.abs(i-j) === 1 || Math.abs(i-j) === n-1, key = Math.min(i,j)+'_'+Math.max(i,j);
+      if (!adj && !seen.has(key)){ seen.add(key); d.seg(bot[i], bot[j], 'faint'); }
+    }
+  }
+
+  if (!sp.open){
+    // замкнений простір: стіни заливаються, горизонтальні пояси кожні 3 м
+    for (let i=0;i<n;i++){ const j=(i+1)%n; d.quad(bot[i], bot[j], top[j], top[i]); }
+    for (let yy=y0+3; yy<y1-.8; yy+=3) d.ring(P.map(p => V(p[0], yy, p[1])), 'faint');
+  } else if (sp.roof === 'none'){
+    // відкритий у небо: пунктир угору показує, що над головою небо
+    for (let i=0;i<n;i++) d.seg(top[i], V(P[i][0], y1+3, P[i][1]), 'dash');
+  }
+
+  const [cx,cz] = centroid(P);
+  if (sp.roof === 'flat'){
+    for (const [a,b,c] of tri) d.tri(top[a], top[b], top[c]);
+  } else if (sp.roof === 'pyramid'){
+    const ap = V(cx, y1+r, cz);
+    for (let i=0;i<n;i++){ d.seg(top[i], ap); d.tri(top[i], top[(i+1)%n], ap); }
+  } else if (sp.roof === 'dome'){
+    const mid = P.map(p => V(cx+(p[0]-cx)*.62, y1+r*.68, cz+(p[1]-cz)*.62)), ap = V(cx, y1+r, cz);
+    d.ring(mid);
+    for (let i=0;i<n;i++){ const j=(i+1)%n; d.seg(top[i], mid[i]); d.seg(mid[i], ap, 'faint');
+      d.quad(top[i], top[j], mid[j], mid[i]); d.tri(mid[i], mid[j], ap); }
+  } else if (sp.roof === 'gable'){
+    const xs = P.map(p=>p[0]), zs = P.map(p=>p[1]);
+    const x0=Math.min(...xs), x1=Math.max(...xs), z0=Math.min(...zs), z1=Math.max(...zs);
+    const c00=V(x0,y1,z0), c01=V(x0,y1,z1), c10=V(x1,y1,z0), c11=V(x1,y1,z1);
+    if (sp.axis === 'x'){
+      const A=V(x0,y1+r,(z0+z1)/2), B=V(x1,y1+r,(z0+z1)/2);
+      d.seg(A,B); d.seg(c00,A); d.seg(c01,A); d.seg(c10,B); d.seg(c11,B);
+      d.quad(c00,c10,B,A); d.quad(c01,c11,B,A); d.tri(c00,c01,A); d.tri(c10,c11,B);
+    } else {
+      const A=V((x0+x1)/2,y1+r,z0), B=V((x0+x1)/2,y1+r,z1);
+      d.seg(A,B); d.seg(c00,A); d.seg(c10,A); d.seg(c01,B); d.seg(c11,B);
+      d.quad(c00,c01,B,A); d.quad(c10,c11,B,A); d.tri(c00,c10,A); d.tri(c01,c11,B);
+    }
+  }
+
+  // ствол вежі / подіум до землі
+  if (sp.base !== undefined && sp.base < y0){
+    const bb = P.map(p => V(p[0], sp.base, p[1]));
+    d.ring(bb, 'faint');
+    for (let i=0;i<n;i++) d.seg(bb[i], bot[i], 'faint');
+    if (y0 - sp.base > 6) for (let yy=sp.base+4; yy<y0-1; yy+=4) d.ring(P.map(p => V(p[0], yy, p[1])), 'faint');
+  }
+
+  const ms = matSet(KINDS[sp.kind].color, { fill: sp.open ? .035 : .055 });
+  const g = realize(d, ms);
+  g.traverse(o => { o.userData.spaceId = sp.id; });
+  return { group:g, mats:ms, labelY: y1 + r + 1.8, center:[cx,cz] };
+}
+
+// точки вздовж ламаної через крок
+function along(pts, step, fn){
+  for (let i=0;i<pts.length-1;i++){
+    const len = pts[i].distanceTo(pts[i+1]), k = Math.max(1, Math.round(len/step));
+    for (let s=(i===0?0:1); s<=k; s++) fn(i, s/k);
+  }
+}
+
+function buildLink(L){
+  const pts = L.path.map(p => V(...p)), w = L.w ?? 2, d = new Draft();
+  const left = [], right = [];
+  for (let i=0;i<pts.length;i++){
+    const prev = pts[Math.max(0,i-1)], next = pts[Math.min(pts.length-1,i+1)];
+    const dir = V(next.x-prev.x, 0, next.z-prev.z);
+    if (dir.lengthSq() < 1e-6) dir.set(1,0,0);
+    dir.normalize();
+    const nr = V(-dir.z, 0, dir.x).multiplyScalar(w/2);
+    left.push(pts[i].clone().add(nr)); right.push(pts[i].clone().sub(nr));
+  }
+  const lerpL = (i,t) => left[i].clone().lerp(left[i+1], t);
+  const lerpR = (i,t) => right[i].clone().lerp(right[i+1], t);
+  const arch = (l, r, h, k='solid') => {
+    const c = l.clone().lerp(r, .5);
+    const lt = l.clone().setY(l.y + h*.78), rt = r.clone().setY(r.y + h*.78), ap = c.setY(c.y + h);
+    d.seg(l, lt, k); d.seg(lt, ap, k); d.seg(ap, rt, k); d.seg(rt, r, k);
+  };
+
+  if (L.type === 'portal'){
+    const n = pts.length-1;
+    arch(left[0].clone().lerp(left[n], .5), right[0].clone().lerp(right[n], .5), L.h ?? 3);
+    d.poly(left, 'faint'); d.poly(right, 'faint');
+  } else if (L.type === 'water'){
+    d.poly(pts, 'dash');
+  } else {
+    const railK = L.type === 'path' ? 'dash' : 'solid';
+    d.poly(left, railK); d.poly(right, railK);
+    const step = L.type === 'stair' ? 1.0 : L.type === 'tunnel' ? 2.5 : 3;
+    along(pts, step, (i,t) => {
+      const l = lerpL(i,t), r = lerpR(i,t);
+      if (L.type === 'tunnel') arch(l, r, L.h ?? 2.6, 'faint');
+      else d.seg(l, r, 'faint');
+      if (L.type === 'bridge'){ d.seg(l, l.clone().setY(l.y+1.1), 'faint'); d.seg(r, r.clone().setY(r.y+1.1), 'faint'); }
+    });
+    if (L.type === 'bridge'){
+      d.poly(left.map(p => p.clone().setY(p.y+1.1)));
+      d.poly(right.map(p => p.clone().setY(p.y+1.1)));
+      // опора-підкіс під серединою мосту
+      const m = pts[0].clone().lerp(pts[pts.length-1], .5);
+      d.seg(left[0].clone().lerp(left[left.length-1], .5), m.clone().setY(m.y-4), 'faint');
+      d.seg(right[0].clone().lerp(right[right.length-1], .5), m.clone().setY(m.y-4), 'faint');
+    }
+  }
+  const ext = L.a.startsWith('@') || L.b.startsWith('@');
+  const ms = matSet(ext ? 0x9fb3c8 : 0xb39ddb, { solid:.85, faint:.45, dash:.6 });
+  return { group: realize(d, ms), mats: ms };
+}
+
+/* ---------- рельєф, море, горизонт ---------- */
+function rand(i){ const s = Math.sin(i*127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+
+function buildTerrain(){
+  const d = new Draft();
+  const tierA = [[-40,-14],[-30,-28],[-10,-30],[7,-27],[10,-12],[30,-6],[31,16],[24,32],[-8,36],[-40,22]];
+  const tierB = [[10,-27],[30,-28],[52,-14],[52,12],[33,15],[30,-6],[10,-12]];
+  for (const [T, y] of [[tierA,12],[tierB,9.5]]){
+    const pts = T.map(p => V(p[0], y, p[1]));
+    d.ring(pts);
+    const tri = THREE.ShapeUtils.triangulateShape(T.map(p => new THREE.Vector2(p[0],p[1])), []);
+    for (const [a,b,c] of tri){ d.seg(pts[a],pts[b],'faint'); d.seg(pts[b],pts[c],'faint'); d.seg(pts[c],pts[a],'faint'); }
+  }
+  // уступ між ярусами
+  d.seg(V(10,12,-12), V(10,9.5,-12)); d.seg(V(30,12,-6), V(30,9.5,-6));
+
+  // контур плато з висотою кожної вершини -> горизонталі вниз до моря
+  const outline = [[-40,12,-14],[-30,12,-28],[-10,12,-30],[7,12,-27],[10,9.5,-27],[30,9.5,-28],[52,9.5,-14],
+                   [52,9.5,12],[33,9.5,15],[31,12,16],[24,12,32],[-8,12,36],[-40,12,22]];
+  const res = [];
+  for (let i=0;i<outline.length;i++){
+    const a = outline[i], b = outline[(i+1)%outline.length];
+    for (let k=0;k<3;k++){ const t=k/3; res.push([a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]); }
+  }
+  const levels = [{f:1,k:0},{f:.62,k:.3},{f:.3,k:.75},{f:.05,k:1.25},{f:0,k:1.45}];
+  const rings = levels.map((L,li) => res.map(([x,top,z],i) => {
+    const dx = x-6, dz = z-2, len = Math.hypot(dx,dz) || 1, ux = dx/len, uz = dz/len;
+    const south = uz < -.35;
+    const reach = (south ? 3.5 : 8 + 55*Math.max(0,uz) + 16*Math.abs(ux)) * (0.85 + rand(i*7+li)*0.3);
+    return V(x + ux*reach*L.k, top*L.f, z + uz*reach*L.k);
+  }));
+  for (let r=1;r<rings.length;r++){
+    d.ring(rings[r], r === rings.length-1 ? 'solid' : 'faint');
+    for (let i=0;i<res.length;i++){
+      const j = (i+1)%res.length;
+      d.seg(rings[r-1][i], rings[r][i], 'faint');
+      if (i%2 === 0) d.seg(rings[r-1][i], rings[r][j], 'faint');
+    }
+  }
+  const terrain = realize(d, matSet(0x4e8a96, { solid:.55, faint:.16 }));
+
+  // море: кільця й радіали до горизонту
+  const s = new Draft(), sf = new Draft();
+  const radii = [70,110,170,260,400,620,900];
+  radii.forEach((R, idx) => {
+    const ring = []; for (let i=0;i<96;i++){ const a=i/96*Math.PI*2; ring.push(V(6+Math.cos(a)*R, 0, 2+Math.sin(a)*R)); }
+    (idx === radii.length-1 ? s : sf).ring(ring, idx === radii.length-1 ? 'solid' : 'faint');
+  });
+  for (let i=0;i<36;i++){ const a=i/36*Math.PI*2;
+    sf.seg(V(6+Math.cos(a)*70,0,2+Math.sin(a)*70), V(6+Math.cos(a)*900,0,2+Math.sin(a)*900), 'faint'); }
+  const sea = new THREE.Group();
+  sea.add(realize(s, matSet(0x6fa8d6, { solid:.5 })));
+  sea.add(realize(sf, matSet(0x3d6e96, { faint:.18 })));
+  return { terrain, sea };
+}
+
+function buildFigure(){
+  const d = new Draft();
+  d.seg(V(-.16,0,0), V(0,.92,0)); d.seg(V(.16,0,0), V(0,.92,0));
+  d.seg(V(0,.92,0), V(0,1.46,0));
+  d.seg(V(-.26,.95,0), V(0,1.40,0)); d.seg(V(.26,.95,0), V(0,1.40,0));
+  const head = []; for (let i=0;i<8;i++){ const a=i/8*Math.PI*2; head.push(V(Math.cos(a)*.12, 1.58+Math.sin(a)*.12, 0)); }
+  d.ring(head);
+  return realize(d, matSet(0xffffff, { solid:.85 }));
+}
+
+function buildRuler(){
+  const d = new Draft(), g = new THREE.Group(), x=-62, z=42;
+  d.seg(V(x,0,z), V(x,50,z));
+  for (let y=0;y<=50;y+=5){
+    d.seg(V(x,y,z), V(x+(y%10?1:2.2),y,z));
+    if (y%10 === 0){ const el = document.createElement('div'); el.className='tick'; el.textContent = `+${y} м`;
+      const o = new CSS2DObject(el); o.position.set(x+5,y,z); g.add(o); }
+  }
+  g.add(realize(d, matSet(0x8aa0b8, { solid:.6 })));
+  return g;
+}
+
+/* ==========================================================================
+   СЦЕНА
+   ========================================================================== */
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+app.appendChild(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+Object.assign(labelRenderer.domElement.style, { position:'absolute', inset:'0', pointerEvents:'none' });
+app.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a1320);
+scene.fog = new THREE.Fog(0x0a1320, 260, 1300);
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, .05, 3000);
+const OVERVIEW_POS = V(98, 64, -96);
+camera.position.copy(OVERVIEW_POS);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = .08;
+controls.target.copy(CENTER);
+
+const layers = {
+  volumes: new THREE.Group(), links: new THREE.Group(), world: new THREE.Group(),
+  people: new THREE.Group(), ruler: new THREE.Group(), labels: new THREE.Group(),
+};
+Object.values(layers).forEach(g => scene.add(g));
+
+const spaceById = {}, built = {}, figures = {};
+SPACES.forEach(sp => {
+  spaceById[sp.id] = sp;
+  const b = buildSpace(sp); built[sp.id] = b; layers.volumes.add(b.group);
+  const el = document.createElement('div'); el.className = 'lbl'; el.textContent = sp.name;
+  const css = '#' + KINDS[sp.kind].color.toString(16).padStart(6,'0');
+  el.style.borderColor = css; el.style.color = css;
+  el.addEventListener('click', e => { e.stopPropagation(); onPick(sp.id); });
+  const lo = new CSS2DObject(el); lo.position.set(b.center[0], b.labelY, b.center[1]);
+  layers.labels.add(lo); b.label = el;
+  const f = buildFigure(); f.position.set(sp.eye[0], sp.y, sp.eye[1]);
+  layers.people.add(f); figures[sp.id] = f;
+});
+
+const adj = {}; SPACES.forEach(s => adj[s.id] = []);
+const builtLinks = LINKS.map(L => {
+  const b = buildLink(L); layers.links.add(b.group);
+  if (adj[L.a]) adj[L.a].push({ link:L, other:L.b, dir: 1 });
+  if (adj[L.b]) adj[L.b].push({ link:L, other:L.a, dir:-1 });
+  for (const [id, p] of [[L.a, L.path[0]], [L.b, L.path[L.path.length-1]]]){
+    if (!id.startsWith('@')) continue;
+    const el = document.createElement('div'); el.className = 'lbl ext';
+    el.textContent = id === '@island' ? '↟ ' + EXTERNAL[id] : '≈ ' + EXTERNAL[id];
+    const lo = new CSS2DObject(el); lo.position.set(p[0], p[1]+3, p[2]); layers.labels.add(lo);
+  }
+  return { L, ...b };
+});
+
+const { terrain, sea } = buildTerrain();
+layers.world.add(terrain, sea);
+layers.ruler.add(buildRuler());
+{ const el = document.createElement('div'); el.className='tick'; el.textContent='горизонт · море · південь';
+  const o = new CSS2DObject(el); o.position.set(6, 2, -880); layers.world.add(o); }
+
+/* ==========================================================================
+   КАМЕРА: огляд / очима людини / перехід
+   ========================================================================== */
+let mode = 'overview', selected = null, eyeAt = null, anim = null;
+
+function setOverviewControls(){
+  controls.minDistance = 8; controls.maxDistance = 750;
+  controls.enableZoom = true; controls.enablePan = true; controls.rotateSpeed = .8;
+  controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI/2 - .03;
+  controls.enabled = true;
+}
+function setEyeControls(eye, look){
+  const dir = look.clone().sub(eye).normalize();
+  controls.target.copy(eye);
+  camera.position.copy(eye).addScaledVector(dir, -.05);
+  camera.lookAt(eye);
+  controls.minDistance = controls.maxDistance = .05;
+  controls.enableZoom = false; controls.enablePan = false; controls.rotateSpeed = .42;
+  controls.minPolarAngle = .08; controls.maxPolarAngle = Math.PI - .08;
+  controls.enabled = true;
+}
+function setFov(f){ camera.fov = f; camera.updateProjectionMatrix(); }
+
+function flyTo(pos, target, dur, done){
+  const p0 = camera.position.clone(), t0 = controls.target.clone(); let t = 0;
+  controls.enabled = false;
+  anim = dt => { t += dt; const u = Math.min(1, t/dur), e = ease(u);
+    camera.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, target, e); camera.lookAt(controls.target);
+    if (u >= 1){ done && done(); return true; } return false; };
+}
+
+function walkAlong(points, finalLook, done){
+  const segs = []; let L = 0;
+  for (let i=0;i<points.length-1;i++){ const l = points[i].distanceTo(points[i+1]); segs.push(l); L += l; }
+  const sample = s => { s = clamp(s, 0, L); let acc = 0;
+    for (let i=0;i<segs.length;i++){
+      if (acc + segs[i] >= s || i === segs.length-1){ const t = segs[i] ? (s-acc)/segs[i] : 0;
+        return points[i].clone().lerp(points[i+1], Math.min(1,t)); }
+      acc += segs[i]; } return points[points.length-1].clone(); };
+  const dur = Math.max(1.6, L/5.5); let t = 0;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  controls.enabled = false;
+  anim = dt => { t += dt; const u = Math.min(1, t/dur), s = ease(u)*L, pos = sample(s);
+    camera.position.copy(pos);
+    let ahead = sample(s+5); ahead.y = Math.max(ahead.y, pos.y - 2.5);
+    if (ahead.distanceTo(pos) < .5) ahead = finalLook.clone();
+    const look = ahead.lerp(finalLook, clamp((s-(L-7))/7, 0, 1));
+    m.lookAt(pos, look, camera.up); q.setFromRotationMatrix(m);
+    camera.quaternion.slerp(q, 1 - Math.exp(-dt*5));
+    if (u >= 1){ done && done(); return true; } return false; };
+}
+
+const eyePos = sp => V(sp.eye[0], sp.y + EYE, sp.eye[1]);
+const lookPos = sp => V(...sp.look);
+
+function enterEye(id){
+  const sp = spaceById[id]; if (!sp) return;
+  mode = 'eye'; eyeAt = id; select(id, false);
+  const eye = eyePos(sp), dir = lookPos(sp).sub(eye).normalize();
+  setFov(68);
+  flyTo(eye.clone().addScaledVector(dir, -.05), eye, 1.6, () => setEyeControls(eye, lookPos(sp)));
+  syncUI();
+}
+function enterOverview(){
+  mode = 'overview'; eyeAt = null; setFov(42);
+  const target = selected ? spaceCenter(selected) : CENTER.clone();
+  flyTo(selected ? overviewFor(selected) : OVERVIEW_POS.clone(), target, 1.4, setOverviewControls);
+  syncUI();
+}
+function spaceCenter(id){ const sp = spaceById[id], b = built[id]; return V(b.center[0], sp.y + sp.h/2, b.center[1]); }
+function overviewFor(id){
+  const sp = spaceById[id], P = footprint(sp), c = spaceCenter(id);
+  const size = Math.max(Math.sqrt(polyArea(P)), sp.h, 8);
+  const dir = camera.position.clone().sub(controls.target); dir.y = Math.max(dir.y, dir.length()*.45);
+  return c.clone().add(dir.normalize().multiplyScalar(Math.max(34, size*3.2)));
+}
+
+function walkTo(entry){
+  const from = spaceById[eyeAt], to = spaceById[entry.other]; if (!from || !to) return;
+  let pts = entry.link.path.map(p => V(p[0], p[1]+EYE, p[2]));
+  if (entry.dir < 0) pts.reverse();
+  const path = [eyePos(from), ...pts, eyePos(to)];
+  eyeAt = to.id; select(to.id, false); syncUI();
+  walkAlong(path, lookPos(to), () => setEyeControls(eyePos(to), lookPos(to)));
+  toast(`${LINK_TYPES[entry.link.type]} → ${to.name}`);
+}
+
+/* ==========================================================================
+   ВИБІР, ПІДСВІЧУВАННЯ, ПАНЕЛІ
+   ========================================================================== */
+function select(id, fly = true){
+  selected = id;
+  const near = new Set(id ? [id, ...adj[id].map(e => e.other)] : []);
+  SPACES.forEach(sp => {
+    const f = !id || near.has(sp.id) ? 1 : .22;
+    setDim(built[sp.id].mats, sp.id === id ? 1.6 : f);
+    built[sp.id].label.classList.toggle('dim', f < 1);
+  });
+  builtLinks.forEach(b => setDim(b.mats, !id || b.L.a === id || b.L.b === id ? 1 : .2));
+  if (fly && id && mode === 'overview') flyTo(overviewFor(id), spaceCenter(id), 1.1, setOverviewControls);
+  syncUI();
+}
+function onPick(id){ if (mode === 'eye') enterEye(id); else select(id); }
+
+const pips = v => `<span class="pips">${[1,2,3].map(i => `<i class="${i<=v?'f':''}"></i>`).join('')}</span>`;
+const pipsOpen = v => `<span class="pips">${[0,1,2,3].map(i => `<i class="${i<=v?'f':''}"></i>`).join('')}</span>`;
+function entryStatus(sp){
+  const n = adj[sp.id].length;
+  if (sp.kind === 'private') return n === 1 ? ['ok','✓'] : ['warn','⚠'];
+  return n >= 3 ? ['great','★'] : n >= 2 ? ['ok','✓'] : ['warn','⚠'];
+}
+const css = k => '#' + KINDS[k].color.toString(16).padStart(6,'0');
+
+function renderList(){
+  const html = Object.keys(KINDS).map(k => {
+    const items = SPACES.filter(s => s.kind === k).map(s => {
+      const [cls, sym] = entryStatus(s);
+      return `<div class="sp ${s.id===selected?'sel':''}" data-id="${s.id}"><span>${s.name}</span>
+        <span class="meta">+${s.y} м · <span class="${cls}">${adj[s.id].length}${sym}</span></span></div>`;
+    }).join('');
+    return `<div class="kind-group"><div class="kind-title"><span class="dot" style="background:${css(k)}"></span>${KINDS[k].label}</div>${items}</div>`;
+  }).join('');
+  const list = document.getElementById('list'); list.innerHTML = html;
+  list.querySelectorAll('.sp').forEach(el => el.onclick = () => onPick(el.dataset.id));
+}
+
+function renderDetails(){
+  const box = document.getElementById('details');
+  if (!selected){
+    box.innerHTML = `<div class="empty">
+      <div class="title">Каркас просторів</div>
+      <p>Кожен об'єм показано низькополігональною сіткою направляючих. Без матеріалів і декору тут видно лише головне: масштаб, висоту, відкритість, огляд і зв'язки.</p>
+      <p><b>Суцільні стіни</b> з горизонтальними поясами означають замкнений простір. <b>Самі стійки</b> означають лоджію. <b>Пунктир угору</b> означає, що над головою небо.</p>
+      <p><b>Фіолетові лінії</b> — шляхи: сходи (часті щаблі), пандуси, мости в повітрі (з поручнями), потайний хід (арки), стежки (пунктир).</p>
+      <p>Виберіть простір і натисніть <b>«Стати тут»</b>, щоб побачити його з висоти людини (1,7 м), а потім пройти будь-яким шляхом до сусіднього простору.</p></div>`;
+    return;
+  }
+  const sp = spaceById[selected], P = footprint(sp), ent = adj[sp.id], [cls, sym] = entryStatus(sp);
+  const need = sp.kind === 'private' ? 'один контрольований вхід' : 'щонайменше 2, бажано 3';
+  const roofTop = sp.y + sp.h + (sp.rise || 0);
+  const nb = ent.map((e, i) => {
+    const o = spaceById[e.other], dy = o ? o.y - sp.y : 0;
+    const chips = [];
+    if (o){
+      if (o.scale !== sp.scale) chips.push(`${SCALE[sp.scale]} → ${SCALE[o.scale]}`);
+      if (Math.abs(o.openness - sp.openness) >= 2) chips.push(`${OPEN[sp.openness]} → ${OPEN[o.openness]}`);
+      if (o.view !== sp.view) chips.push(`огляд: ${VIEW[o.view]}`);
+      if (Math.abs(dy) >= 1) chips.push(dy > 0 ? `↑ +${dy.toFixed(1).replace('.0','')} м` : `↓ ${dy.toFixed(1).replace('.0','')} м`);
+    }
+    const name = o ? o.name : EXTERNAL[e.other];
+    return `<button class="btn nb" data-i="${i}" ${o?'':'disabled'}>→ ${name}
+      <span class="via">· ${LINK_TYPES[e.link.type]}</span>
+      ${chips.length ? `<div class="chips">${chips.map(c=>`<span class="chip">${c}</span>`).join('')}</div>` : ''}</button>`;
+  }).join('');
+  box.innerHTML = `
+    <div class="title">${sp.name}</div>
+    <span class="badge"><span class="dot" style="background:${css(sp.kind)}"></span>${KINDS[sp.kind].label}</span>
+    <div class="feel">${sp.feel}</div>
+    <table>
+      <tr><td>Масштаб</td><td>${pips(sp.scale)}${SCALE[sp.scale]}</td></tr>
+      <tr><td>Відкритість</td><td>${pipsOpen(sp.openness)}${OPEN[sp.openness]}</td></tr>
+      <tr><td>Огляд</td><td>${pipsOpen(sp.view)}${VIEW[sp.view]}</td></tr>
+      <tr><td>Світло</td><td>${sp.light}</td></tr>
+      <tr><td>Підлога</td><td>+${sp.y} м над морем</td></tr>
+      <tr><td>Висота об'єму</td><td>${sp.h} м${sp.rise ? ` (до гребеня ${+(roofTop - sp.y).toFixed(1)} м)` : ''}</td></tr>
+      <tr><td>Площа</td><td>${Math.round(polyArea(P))} м²</td></tr>
+      <tr><td>Входи</td><td><span class="${cls}">${ent.length} ${sym}</span> <span style="color:var(--muted)">· ${need}</span></td></tr>
+    </table>
+    <div class="row">
+      ${mode === 'eye' && eyeAt === sp.id
+        ? `<button class="btn" id="bOver">↥ Огляд</button>`
+        : `<button class="btn on" id="bEye">◉ Стати тут</button>`}
+      <button class="btn" id="bClear">Скинути вибір</button>
+    </div>
+    <h2 style="margin-top:16px">${mode === 'eye' && eyeAt === sp.id ? 'Піти звідси' : 'Шляхи звідси'}</h2>
+    ${nb}`;
+  box.querySelectorAll('.nb').forEach(b => b.onclick = () => {
+    const e = ent[+b.dataset.i];
+    if (mode === 'eye' && eyeAt === sp.id) walkTo(e);
+    else if (spaceById[e.other]) select(e.other);
+  });
+  const bEye = document.getElementById('bEye'); if (bEye) bEye.onclick = () => enterEye(sp.id);
+  const bOver = document.getElementById('bOver'); if (bOver) bOver.onclick = enterOverview;
+  document.getElementById('bClear').onclick = () => { if (mode === 'eye') enterOverview(); select(null); };
+}
+
+function renderCheck(){
+  const pub = SPACES.filter(s => s.kind !== 'private'), priv = SPACES.filter(s => s.kind === 'private');
+  const ok2 = pub.filter(s => adj[s.id].length >= 2), ok3 = pub.filter(s => adj[s.id].length >= 3);
+  const bad = [...pub.filter(s => adj[s.id].length < 2), ...priv.filter(s => adj[s.id].length !== 1)];
+  const floors = SPACES.map(s => s.y), tops = SPACES.map(s => s.y + s.h + (s.rise||0));
+  const by = (key, arr) => arr.map((w,i) => `${w}: <b>${SPACES.filter(s => s[key] === i).length}</b>`).filter((_,i)=>arr[i]).join(' · ');
+  const types = {}; LINKS.forEach(l => types[l.type] = (types[l.type]||0)+1);
+  document.getElementById('check').innerHTML = `
+    <div>Неприватні з ≥2 входами: <b class="${ok2.length===pub.length?'ok':'warn'}">${ok2.length}/${pub.length}</b>, з ≥3: <b class="great">${ok3.length}</b></div>
+    <div>Особисті з одним входом: <b class="${bad.length?'warn':'ok'}">${priv.filter(s=>adj[s.id].length===1).length}/${priv.length}</b></div>
+    ${bad.length ? `<div class="warn">⚠ ${bad.map(s=>s.name).join(', ')}</div>` : ''}
+    <div style="margin-top:6px">Рівні підлог: <b>+${Math.min(...floors)}…+${Math.max(...floors)} м</b>, найвища точка <b>+${Math.max(...tops)} м</b></div>
+    <div>Масштаб — ${by('scale', SCALE)}</div>
+    <div>Огляд — ${by('view', VIEW)}</div>
+    <div style="margin-top:6px">Шляхи: ${Object.entries(types).map(([k,v]) => `${LINK_TYPES[k]} <b>${v}</b>`).join(' · ')}</div>`;
+}
+
+function renderLayers(){
+  const defs = [['volumes','Об\'єми просторів'],['links','Шляхи й переходи'],['world','Рельєф, море, горизонт'],
+                ['people','Люди (масштаб 1,7 м)'],['labels','Підписи'],['ruler','Лінійка висот']];
+  const box = document.getElementById('layers');
+  box.innerHTML = defs.map(([k,t]) => `<label class="tg"><input type="checkbox" data-k="${k}" ${layers[k].visible?'checked':''}> ${t}</label>`).join('')
+    + `<label class="tg"><input type="checkbox" id="fillT" checked> Напівпрозора заливка</label>`;
+  box.querySelectorAll('input[data-k]').forEach(i => i.onchange = () => { layers[i.dataset.k].visible = i.checked;
+    if (i.dataset.k === 'labels') labelRenderer.domElement.style.display = i.checked ? '' : 'none'; });
+  document.getElementById('fillT').onchange = e => SPACES.forEach(s => built[s.id].group.traverse(o => { if (o.name==='fill') o.visible = e.target.checked; }));
+}
+
+function syncUI(){
+  document.getElementById('mOverview').classList.toggle('on', mode === 'overview');
+  document.getElementById('mEye').classList.toggle('on', mode === 'eye');
+  document.getElementById('hint').textContent = mode === 'eye'
+    ? 'тягніть — роззирнутися · колесо — кут зору · Esc — огляд'
+    : 'клік по об\'єму — вибрати · Esc — огляд';
+  Object.entries(figures).forEach(([id, f]) => f.visible = !(mode === 'eye' && id === eyeAt));
+  renderList(); renderDetails();
+}
+
+let toastT;
+function toast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, 2200); }
+
+document.getElementById('mOverview').onclick = () => { if (mode !== 'overview') enterOverview(); };
+document.getElementById('mEye').onclick = () => enterEye(selected || 'hearth');
+addEventListener('keydown', e => {
+  if (e.key === 'Escape'){ if (mode === 'eye') enterOverview(); else select(null); }
+  if (e.key === 'e' || e.key === 'у') enterEye(selected || 'hearth');
+});
+
+// клік по об'єму
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
+renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX-down[0], e.clientY-down[1]) > 5 || mode !== 'overview' || anim) return;
+  ndc.set(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight)*2+1);
+  ray.setFromCamera(ndc, camera);
+  const fills = []; layers.volumes.traverse(o => { if (o.name === 'fill') fills.push(o); });
+  const hit = ray.intersectObjects(fills, false)[0];
+  select(hit ? hit.object.userData.spaceId : null);
+});
+renderer.domElement.addEventListener('wheel', e => {
+  if (mode !== 'eye') return;
+  setFov(clamp(camera.fov + e.deltaY*.03, 30, 100));
+}, { passive:true });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); labelRenderer.setSize(innerWidth, innerHeight);
+});
+
+renderLayers(); renderCheck(); syncUI();
+setOverviewControls();
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05);
+  if (anim){ if (anim(dt)) anim = null; } else controls.update();
+  for (const f of Object.values(figures)) f.rotation.y = Math.atan2(camera.position.x - f.position.x, camera.position.z - f.position.z);
+  renderer.render(scene, camera); labelRenderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+PASS conceptual graph: 16 nodes, 21 edges, degree 2–3, connected, 0 bridges, 0 articulation points.
+A 2 N1, W2
+N1 3 A, KN, N2
+N2 3 C, E1, N1
+C 2 E1, N2
+E1 3 C, E2, N2
+E2 3 B, E1, KE
+B 2 E2, S1
+S1 2 B, S2
+S2 3 D, KS, S1
+D 2 S2, W1
+W1 2 D, W2
+W2 3 A, KW, W1
+KN 3 KE, KW, N1
+KE 3 E2, KN, KS
+KS 3 KE, KW, S2
+KW 3 KN, KS, W2
+LIMITATION: 4 legacy adapters and proxy links are assumptions. Safe rooms, physical navigation, collision and persistence require actual repository tests.
