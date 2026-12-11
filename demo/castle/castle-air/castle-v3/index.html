@@ -101,340 +101,16 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
-/* ==========================================================================
-   КОМПОЗИЦІЯ
-   Острів-схил: пагорби на півночі (z > 0) спускаються до морського обриву
-   на півдні (z ≈ -40). Крізь замок із півночі на південь тече потік у яру
-   й падає водоспадом з обриву; за водоспадом прихований грот.
+import { KINDS, SIDES, SCALE, OPEN, VIEW, SPACES, LINK_TYPES, EXTERNAL, LINKS, clamp, ease, smooth, rand,
+  footprint, centroid, polyArea, inPoly, segDist, polyDist, lineDist, STREAM, CLIFF_Z, CRAG, baseH, groundH } from './plan.js';
+import { checkPlan, entryGrade, TARGET } from './check.js';
+// Дані плану й рельєф — у plan.js, перевірка намірів — у check.js (її ж бере node check.mjs).
 
-   Захід (x < 0) — сінтрівська частина: скельний пік із цитаделлю-бельведером,
-     обхід мурів, ротонда, тераса над обривом.
-   Схід (x > 0) — терасна частина: житлове ядро і сади каскадом униз до моря.
-   Потік перетинають на трьох висотах: місток біля брами (+41),
-     зала-міст (+36), альтанка-міст (+29). Знизу ще можна пройти гротом (+1).
-
-   Координати: метри. x — схід, z — північ, y — висота над морем.
-   ========================================================================== */
-
-const KINDS = {
-  hearth:  { label:'Житлове ядро',         color:0xf28b82 },
-  private: { label:'Особистий прихисток',   color:0xf2b36b },
-  explore: { label:'Простір дослідження',   color:0x7fd6e8 },
-  outlook: { label:'Оглядова точка',        color:0xeee6a8 },
-};
-const SIDES = { west:'скельна сторона', water:'над потоком', east:'терасна сторона', sea:'біля моря', under:'під землею' };
-const SCALE = ['', 'камерний', 'середній', 'величний'];
-const OPEN  = ['закритий', 'вікна', 'напіввідкритий', 'відкритий у небо'];
-const VIEW  = ['внутрішній', 'обмежений', 'спрямований', 'панорама'];
-
-// fp — контур підлоги [x,z]; ngon — [cx,cz,r,n,rot]; y — рівень підлоги; h — висота стін;
-// base — низ вежі/подіуму/опор; roof: flat|pyramid|dome|gable|none; rise — висота даху;
-// open — стіни не замкнені; float — не спирається на рельєф (міст, навіс, грот у скелі);
-// eye/look — де стоїть людина і куди дивиться першим поглядом.
-const SPACES = [
-  // ---------- прибуття ----------
-  { id:'court', name:"Подвір'я брами", kind:'explore', side:'east',
-    fp:[[8,30],[28,30],[32,46],[12,52],[6,44]], y:41, h:2.2, roof:'none', open:true,
-    eye:[20,46], look:[0,28,-20], scale:2, openness:3, view:3,
-    light:'відкрите небо, ранкове сонце',
-    feel:'Сюди спускаєшся з пагорбів острова, і весь замок лежить нижче: потік, тераси, скельна цитадель, море. Звідси розходяться чотири шляхи.' },
-
-  // ---------- над потоком ----------
-  { id:'hall', name:'Зала над потоком', kind:'explore', side:'water',
-    fp:[[-6,16],[12,16],[12,28],[-6,28]], y:36, base:31, float:true, h:10, roof:'gable', axis:'x', rise:5, bays:[[0,.3],[0,.7],[2,.5]],
-    eye:[-3,22], look:[12,40,20], scale:3, openness:1, view:2,
-    light:'високі вікна на обидва береги',
-    feel:'Велика зала, перекинута через яр як міст. Під підлогою шумить вода, вікна дивляться на обидва береги. З неї можна піти на скельну і на терасну сторону.' },
-
-  { id:'pavilion', name:'Альтанка-міст', kind:'explore', side:'water',
-    fp:[[-5,-4],[7,-4],[7,4],[-5,4]], y:29, base:24, float:true, h:4, roof:'pyramid', rise:3, open:true,
-    eye:[1,0], look:[1,33,22], scale:1, openness:3, view:2,
-    light:'світло крізь листя, відблиски води',
-    feel:'Легкий навіс просто над потоком. Угорі видно залу-міст, униз вода біжить до водоспаду. Тут хочеться сидіти й слухати воду.' },
-
-  // ---------- терасна сторона ----------
-  { id:'hearth', name:'Вітальня з каміном', kind:'hearth', side:'east',
-    fp:[[18,4],[30,4],[30,14],[18,14]], y:31, h:4.5, roof:'flat',
-    eye:[21,11], look:[0,33,8], scale:1, openness:1, view:1,
-    light:"м'яке тепле затінення, вогонь",
-    feel:'Серце дому. Знайоме, незмінне місце з вікном на потік і залу-міст. Над дахом горить ліхтар дому, видимий з усього острова. Звідси ходи до трьох особистих кімнат, на ганок і вниз, у льох.' },
-
-  { id:'porch', name:'Ганок дому', kind:'hearth', side:'east',
-    fp:[[13,4],[18,4],[18,12],[13,12]], y:31, h:3, roof:'flat', open:true,
-    eye:[14,8], look:[-10,36,10], scale:1, openness:2, view:2,
-    light:'тінь навісу, світло з потоку',
-    feel:'Поріг між домом і світом: ти ще вдома, але вже бачиш залу, потік і скелю навпроти. Кожен вихід із дому в люди проходить тут, тож межу можна відкривати поступово.' },
-
-  { id:'table', name:'Стіл для гостей', kind:'hearth', side:'east',
-    fp:[[7,4],[13,4],[13,11],[7,11]], y:31, base:28.5, float:true, h:3, roof:'gable', axis:'z', rise:1.5, open:true,
-    eye:[8,7.5], look:[0,33,20], scale:2, openness:2, view:2,
-    light:'вечірнє світло, ліхтарі над столом',
-    feel:'Довгий стіл під навісом на краю яру, між ганком і залою-мостом. Тут дім відкривається для інших: гостей приймаєш на своїй території, а кімнати, куди гостям не треба, лишаються за спиною. Унизу шумить потік.' },
-
-  // ---------- під домом: сховище ----------
-  { id:'cellar', name:'Льох-комора', kind:'hearth', side:'under',
-    fp:[[18,4],[30,4],[30,14],[18,14]], y:24, float:true, h:3.5, roof:'gable', axis:'x', rise:1.5,
-    eye:[23,12.5], look:[20,25,5], scale:1, openness:0, view:0,
-    light:'теплі лампи, жодного вікна',
-    feel:'Затишне склепінчасте підземелля під домом: полиці із запасами їжі, цистерна з власною водою з потоку, ресурси на важкі часи. Відокремлення як турбота про своє майбутнє. Вхід лише з дому, а на випадок біди є потайний хід до моря.' },
-
-  { id:'vault', name:'Тайник', kind:'private', side:'under',
-    ngon:[27,11,2.2,8,Math.PI/8], y:21, float:true, h:2.4, roof:'pyramid', rise:.4,
-    eye:[26.5,10.5], look:[28,22,12], scale:1, openness:0, view:0,
-    light:'одна свічка',
-    feel:'Найглибше і найтихіше місце замку. Тут замикають найцінніше й потаємне, те, що належить тільки тобі. Один вхід, і про нього знаєш лише ти.' },
-
-  { id:'cell', name:'Келія читання', kind:'private', side:'east',
-    fp:[[20,8],[25,8],[25,13],[20,13]], y:36, float:true, h:3.2, roof:'pyramid', rise:2,
-    eye:[22,10], look:[60,40,50], scale:1, openness:1, view:2,
-    light:'одне вікно, ранкове світло',
-    feel:'Найменший простір: одне вікно на пагорби острова, один вхід, повна тиша.' },
-
-  { id:'studio', name:'Майстерня', kind:'private', side:'east',
-    fp:[[30,5],[36,5],[36,11],[30,11]], y:31, h:4, roof:'gable', axis:'z', rise:2,
-    eye:[31.5,6.5], look:[35,33,30], scale:1, openness:1, view:1,
-    light:'рівне північне світло',
-    feel:'Місце творчості. Тут можна залишити незавершену справу, і вона дочекається.' },
-
-  { id:'bedroom', name:'Спальня у вежі', kind:'private', side:'east',
-    ngon:[34,20,3.5,8,Math.PI/8], y:44, base:35, h:3.5, roof:'pyramid', rise:4,
-    eye:[33,19.5], look:[90,46,-10], scale:1, openness:1, view:2,
-    light:'сутінки, схід сонця у вікні',
-    feel:'Над терасами, але сховано. Гвинтові сходи від каміна, а у вікні сходить сонце над морем.' },
-
-  { id:'garden', name:'Сад біля води', kind:'explore', side:'east',
-    fp:[[8,-12],[24,-12],[24,0],[8,0]], y:26, h:1.1, roof:'none', open:true,
-    eye:[16,-5], look:[0,12,-90], scale:2, openness:3, view:3,
-    light:'сонце, вода в басейні',
-    feel:'Тераса з басейном, який наповнює потік. Попереду сходинки садів спускаються до моря. Вузол на чотири боки.' },
-
-  { id:'glass', name:'Оранжерея', kind:'explore', side:'east',
-    fp:[[22,-26],[36,-26],[36,-16],[22,-16]], y:22, h:6, roof:'gable', axis:'x', rise:3, bays:[[0,.33],[0,.67]],
-    eye:[25,-20], look:[45,16,-90], scale:2, openness:2, view:2,
-    light:'яскраве, розсіяне склом',
-    feel:'Світло й зелень під склом. Море видно, а вітру немає. Тихий перехідний простір між садом і бастіоном.' },
-
-  { id:'bastion', name:'Сад-бастіон', kind:'explore', side:'east',
-    fp:[[38,-34],[54,-30],[56,-14],[40,-12]], y:20, h:1.2, roof:'none', open:true,
-    eye:[48,-24], look:[130,10,-70], scale:2, openness:3, view:2,
-    light:'сонце крізь крони',
-    feel:'Найсхідніший і найпростіший сад: трава, дерева, схід сонця. Звідси довга садова стежка піднімається назад до брами.' },
-
-  { id:'cabinet', name:'Кабінет див', kind:'explore', side:'east',
-    fp:[[37,-9],[44,-9],[44,-1],[37,-1]], y:27, h:5, roof:'gable', axis:'z', rise:2.5, bays:[[0,.3],[1,.5]],
-    eye:[38.5,-5], look:[44,28,-8], scale:1, openness:1, view:1,
-    light:'приглушене, промені крізь віконні ніші',
-    feel:'Тісна від речей кімната: вітрини, шухляди, знахідки з острова, мушлі, карти, камені з потоку. Тут роздивляєшся дрібниці, а не краєвид. Дві віконні ніші дивляться на море, тож можна сісти з однією знахідкою ближче до світла.' },
-
-  { id:'grow', name:'Сад, що росте', kind:'explore', side:'east',
-    fp:[[37,20],[47,19],[48,28],[38,28]], y:36, h:1, roof:'none', open:true,
-    eye:[40,21.5], look:[75,30,-30], scale:2, openness:3, view:2,
-    light:'ранкове сонце на схилі',
-    feel:'Сад, який ще не завершено: порожні грядки, шпалери без рослин, місце для нового дерева. Він змінюється разом із тобою, і щоразу, повертаючись, бачиш, що щось виросло. Зі спальні у вежі його видно згори.' },
-
-  { id:'stars', name:'Зоряна тераса', kind:'outlook', side:'east',
-    ngon:[45,46,7,10,0], y:43, h:.8, roof:'none', open:true,
-    eye:[45,46], look:[20,75,-60], scale:2, openness:3, view:3,
-    light:'ніч і зорі; ліхтар дому вдалині',
-    feel:'Кругла галявина на пагорбі над брамою, далеко від світла дому. Лягаєш на траву, і над тобою лише небо. Унизу горить ліхтар дому: ти далеко, але знаєш, куди повернутися.' },
-
-  // ---------- біля моря ----------
-  { id:'pergola', name:'Пергола на садовій стежці', kind:'explore', side:'east',
-    fp:[[43,3],[49,3],[49,9],[43,9]], y:31, h:2.8, roof:'flat', open:true,
-    eye:[46,5], look:[60,26,-60], scale:1, openness:3, view:2,
-    light:'мереживна тінь винограду',
-    feel:'Зупинка на півдорозі довгої садової стежки: лава під виноградом, а попереду схил садів до моря. Тут шлях стає місцем.' },
-
-  { id:'falls', name:'Альтанка над водоспадом', kind:'outlook', side:'sea',
-    ngon:[6,-36,5,8,Math.PI/8], y:17, h:3.5, roof:'pyramid', rise:3, open:true,
-    eye:[6,-36], look:[-4,8,-42], scale:1, openness:3, view:2,
-    light:'бризки, веселка в другій половині дня',
-    feel:'Легкий павільйон на краю обриву, поряд падає вода. Звідси сходи спускаються до грота за водоспадом.' },
-
-  { id:'grotto', name:'Грот за водоспадом', kind:'explore', side:'sea',
-    fp:[[-14,-32],[4,-32],[6,-40],[-16,-40]], y:1, float:true, h:7, roof:'dome', rise:2,
-    eye:[-4,-34], look:[-4,4,-70], scale:2, openness:1, view:2,
-    light:'світло крізь завісу води',
-    feel:'Найнижча точка замку. Море видно крізь завісу водоспаду, відлуння, прохолода. Сюди сходять з обох боків, а звідси можна вийти човном.' },
-
-  // ---------- скельна сторона ----------
-  { id:'cloister', name:'Дворик тиші', kind:'explore', side:'west',
-    fp:[[-20,18],[-10,18],[-10,30],[-20,30]], y:38, h:4.5, roof:'none', open:true,
-    eye:[-15,24], look:[-14,62,20], scale:1, openness:3, view:1,
-    light:'світло лише згори, небо в рамці',
-    feel:'Камерний двір біля підніжжя скелі. Над головою небо, а над стіною нависає цитадель. Перехрестя чотирьох тихих шляхів.' },
-
-  { id:'mirror', name:'Дзеркальний басейн', kind:'explore', side:'west',
-    fp:[[-20,3],[-9,3],[-9,13],[-20,13]], y:32, h:.6, roof:'none', open:true,
-    eye:[-19,4.5], look:[-34,58,14], scale:2, openness:3, view:2,
-    light:'відбите світло неба',
-    feel:'Тихий двір із довгим нерухомим басейном. Після шумного потоку вода тут стоїть, і в ній відбиваються цитадель і небо. Світ видно двічі: справжнім і віддзеркаленим. Сюди виходять з верхньої галереї ротонди.' },
-
-  { id:'library', name:'Бібліотека-ротонда', kind:'explore', side:'west',
-    ngon:[-18,-8,7,12,0], y:27, base:26, h:10, roof:'dome', rise:5, bays:[[1,.5],[7,.5],[10,.5]],
-    eye:[-16,-6], look:[-19,40,-12], scale:3, openness:1, view:2,
-    light:'вікна по колу, тиша',
-    feel:'Висока кругла зала під куполом. У кожному вікні свій краєвид: потік, скеля, море. Виходи ведуть у чотири боки на різних висотах.' },
-
-  { id:'terrace', name:'Тераса над обривом', kind:'outlook', side:'sea',
-    fp:[[-34,-30],[-16,-28],[-14,-40],[-26,-48],[-40,-40]], y:19, base:17, float:true, h:1.1, roof:'none', open:true,
-    eye:[-26,-43], look:[-60,10,-140], scale:2, openness:3, view:3,
-    light:'повне сонце, вітер',
-    feel:'Виступає над обривом. Море на 270°, праворуч видно водоспад. Звідси сходи вниз до грота і вгору до ротонди та Вежі вітрів.' },
-
-  { id:'rain', name:'Кімната дощу', kind:'outlook', side:'west',
-    fp:[[-50,-24],[-42,-24],[-42,-17],[-50,-17]], y:22, h:3.5, roof:'gable', axis:'z', rise:2,
-    eye:[-46,-19], look:[-140,14,-80], scale:1, openness:1, view:3,
-    light:'сіре штормове світло крізь скло',
-    feel:'Засклена лоджія на західному вітрі. Тут сидиш у теплі й дивишся, як над морем іде шторм. Захищеність відчувається найсильніше, коли поруч негода.' },
-
-  { id:'niche', name:'Скит на підйомі', kind:'explore', side:'west',
-    fp:[[-22,36],[-17,36],[-17,41],[-22,41]], y:41, h:3, roof:'pyramid', rise:1.5, open:true,
-    eye:[-18,38.5], look:[10,30,-20], scale:1, openness:2, view:2,
-    light:"м'яке світло крізь хвою",
-    feel:'Невелика ніша-сховок на стежці до цитаделі: спина до скелі, погляд на долину потоку. Поруч чорніє отвір колодязя, і можна спуститися в нього.' },
-
-  { id:'well', name:'Спіральний колодязь', kind:'explore', side:'under',
-    ngon:[-28,40,4.2,12,0], y:18, float:true, h:24, roof:'none',
-    eye:[-28,40], look:[-28,60,40.5], scale:3, openness:1, view:1,
-    light:'вгорі коло неба, внизу сутінки',
-    feel:'Сходи спіраллю ведуть униз уздовж стін на 24 м. Що нижче, то тихіше й темніше, а коло неба вгорі меншає. На дні починається хід, що виводить до світла, у таємний сад. Безпечний шлях крізь темне, у кінці якого завжди є вихід.' },
-
-  { id:'secret', name:'Таємний сад', kind:'explore', side:'west', hidden:true,
-    fp:[[-35,-3],[-27,-1],[-25,5],[-33,4]], y:25, h:9, roof:'none',
-    eye:[-30,0.5], look:[-30,40,2], scale:1, openness:3, view:0,
-    light:'косий промінь у розколині скелі',
-    feel:'Маленький сад на дні розколини скелі: мох, папороть, джерело. Зі стежок його не видно. Знаходиш сам, крізь вузьку щілину біля ротонди або вийшовши з колодязя, і далі він твій.' },
-
-  { id:'wind', name:'Вежа вітрів', kind:'outlook', side:'west',
-    ngon:[-46,-6,4,6,0], y:40, base:27, h:3.5, roof:'pyramid', rise:4, open:true,
-    eye:[-46,-6], look:[-150,26,-40], scale:1, openness:3, view:3,
-    light:'захід сонця',
-    feel:'Відкрита лоджія на західному краю. Звідси обхід мурів піднімається скелею до цитаделі. Місце дивитися на захід сонця.' },
-
-  { id:'belvedere', name:'Цитадель-бельведер', kind:'outlook', side:'west',
-    fp:[[-37,11],[-31,11],[-31,17],[-37,17]], y:60, base:53, h:3.5, roof:'pyramid', rise:5, open:true,
-    eye:[-34,14], look:[10,26,-40], scale:1, openness:3, view:3,
-    light:'небо, уся панорама',
-    feel:'Вершина скелі й найвища точка острова поруч із замком. Видно все: долину потоку, тераси, водоспад, море. Сюди ведуть три різні шляхи.' },
-];
-
-// Зв'язки a → b; path — точки підлоги [x,y,z]; y = null → висота рельєфу в цій точці.
-const LINK_TYPES = { portal:'прохід', stair:'сходи', ramp:'пандус', bridge:'місток', tunnel:'потайний хід',
-                     path:'стежка', rampart:'обхід мурів', crack:'вузька щілина', water:'човном' };
-const EXTERNAL = { '@island':'Острів', '@sea':'Море' };
-// гвинтові сходи: точки по колу від yTop до yBot
-function helix(cx, cz, r, yTop, yBot, turns, a0){
-  const out = [], n = Math.round(turns*16);
-  for (let i=0;i<=n;i++){ const t = i/n, a = a0 + t*turns*Math.PI*2;
-    out.push([+(cx+Math.cos(a)*r).toFixed(2), +(yTop+(yBot-yTop)*t).toFixed(2), +(cz+Math.sin(a)*r).toFixed(2)]); }
-  return out;
-}
-const LINKS = [
-  // прибуття і верхній рівень
-  { a:'@island', b:'court', type:'path', w:3, path:[[22,null,100],[18,null,76],[16,null,58],[16,41,47]] },
-  { a:'court', b:'hall', type:'stair', w:3, path:[[12,41,31],[8,36,27]] },
-  { a:'court', b:'cloister', type:'bridge', w:2, path:[[8,41,40],[-8,39,35],[-12,38,29]] },
-  { a:'court', b:'niche', type:'path', w:1.6, path:[[8,41,45],[-4,null,49],[-17,41,40]] },
-  { a:'niche', b:'belvedere', type:'path', w:1.6, path:[[-21,41,36],[-27,null,27],[-32,53,16]] },
-  { a:'court', b:'grow', type:'path', w:1.8, path:[[28,41,34],[33,null,30],[38.5,36,25]] },
-  { a:'grow', b:'pergola', type:'path', w:1.8, path:[[45,36,19.5],[46,null,14],[46,31,8.5]] },
-  { a:'pergola', b:'bastion', type:'path', w:1.8, path:[[46,31,3],[47,null,-6],[48,20,-14]] },
-  // зоряна тераса на пагорбі
-  { a:'court', b:'stars', type:'path', w:1.6, path:[[31,41,44],[35,null,45],[38.5,43,46]] },
-  { a:'stars', b:'grow', type:'path', w:1.6, path:[[44,43,39.2],[43.5,null,33],[43,36,27.5]] },
-  { a:'stars', b:'@island', type:'path', w:1.6, path:[[49,43,51.5],[56,null,70],[62,null,95]] },
-  // колодязь і таємний сад
-  { a:'niche', b:'well', type:'stair', w:1.2, path:[[-21,41,38.5],[-23.6,42,40], ...helix(-28,40,3.2,42,18,2.5,0)] },
-  { a:'well', b:'secret', type:'tunnel', w:1.8, h:2.4, path:[[-28,18,37],[-29,19,28],[-30,21,16],[-30,23,7],[-30,25,3]] },
-  { a:'library', b:'secret', type:'crack', w:.9, path:[[-24,27,-5.5],[-26,26,-2.5],[-28,25,-.5]] },
-  // зала, ганок, дім
-  { a:'hall', b:'cloister', type:'stair', w:2.4, path:[[-6,36,22],[-11,38,22]] },
-  { a:'hall', b:'table', type:'stair', w:2, path:[[11,36,16.5],[12.5,34,14],[11,32,12],[10,31,10]] },
-  { a:'porch', b:'table', type:'path', w:2, path:[[14.5,31,7.5],[11.5,31,7.5]] },
-  { a:'table', b:'pavilion', type:'ramp', w:1.6, path:[[8,31,4.5],[6.5,30,3],[5,29,2.5]] },
-  { a:'hall', b:'pavilion', type:'stair', w:1.6, path:[[2,36,17],[3,32,10],[2,29,4]] },
-  { a:'porch', b:'hearth', type:'portal', w:1.6, h:2.6, path:[[17,31,8],[19,31,8]] },
-  { a:'porch', b:'garden', type:'stair', w:2, path:[[14,31,4],[13,28,-1],[12,26,-4]] },
-  { a:'hearth', b:'cell', type:'stair', w:1, path:[[19,31,6],[19,34.5,10],[21,36,11]] },
-  { a:'hearth', b:'studio', type:'portal', w:1.4, h:2.4, path:[[29,31,8],[31,31,8]] },
-  { a:'hearth', b:'bedroom', type:'stair', w:1.2, path:[[28,31,13],[31,35,17],[36,40,18.5],[34,44,20]] },
-  // сховище під домом
-  { a:'hearth', b:'cellar', type:'stair', w:1.2, path:[[25,31,6],[28,28.5,6],[28.5,26,8.5],[25,24,10]] },
-  { a:'cellar', b:'vault', type:'stair', w:.9, path:[[25.5,24,8],[27,22.5,8.6],[27,21,10]] },
-  { a:'cellar', b:'grotto', type:'tunnel', w:1.6, h:2.3, path:[[23,24,4.5],[18,20,-6],[12,14,-18],[8,8,-28],[3,1,-36]] },
-  // сади і море
-  { a:'garden', b:'pavilion', type:'stair', w:2, path:[[9,26,-2],[6,29,-1]] },
-  { a:'garden', b:'glass', type:'stair', w:2, path:[[21,26,-11],[25,22,-17]] },
-  { a:'garden', b:'falls', type:'path', w:1.6, path:[[10,26,-11],[8,null,-22],[6,17,-32]] },
-  { a:'garden', b:'cabinet', type:'path', w:1.6, path:[[24,26,-6],[30,null,-5],[37.5,27,-5]] },
-  { a:'cabinet', b:'pergola', type:'stair', w:1.4, path:[[42,27,-1.5],[44,29,1.5],[45,31,3.5]] },
-  { a:'cabinet', b:'bastion', type:'stair', w:1.4, path:[[42,27,-8.5],[44,24,-11.5],[45,20,-14.5]] },
-  { a:'glass', b:'bastion', type:'ramp', w:2.5, path:[[36,22,-21],[41,20,-21]] },
-  { a:'glass', b:'falls', type:'path', w:1.6, path:[[22,22,-25],[12,null,-32],[10,17,-35]] },
-  { a:'pavilion', b:'library', type:'bridge', w:1.8, path:[[-5,29,0],[-11,27,-6]] },
-  { a:'falls', b:'grotto', type:'stair', w:1.4, path:[[8,17,-39],[10,12,-42],[5,7,-43.5],[9,3,-43],[3,1,-38]] },
-  { a:'grotto', b:'terrace', type:'stair', w:1.4, path:[[-14,1,-38],[-18,4,-42],[-13,8,-44],[-18,12,-45],[-15,16,-43],[-20,19,-40]] },
-  { a:'grotto', b:'@sea', type:'water', w:1, path:[[-2,1,-40],[0,0.3,-62],[4,0.3,-92]] },
-  // скельна сторона
-  { a:'library', b:'terrace', type:'stair', w:2, path:[[-20,27,-14.5],[-22,23,-22],[-24,19,-30]] },
-  { a:'library', b:'mirror', type:'bridge', w:1.8, path:[[-16,32,-1.6],[-15.5,32,4]] },
-  { a:'mirror', b:'cloister', type:'stair', w:1.8, path:[[-19,32,12.5],[-21,34,15],[-21,36,17.5],[-19,38,19.5]] },
-  { a:'mirror', b:'hall', type:'stair', w:1.8, path:[[-9.5,32,12],[-7,34,14],[-5,36,17.5]] },
-  { a:'library', b:'wind', type:'path', w:1.8, path:[[-25,27,-8],[-42,27,-6]] },
-  { a:'terrace', b:'rain', type:'stair', w:1.8, path:[[-37,19,-33],[-42,20.5,-27],[-44,22,-23.5]] },
-  { a:'rain', b:'wind', type:'stair', w:1.8, path:[[-46,22,-17.5],[-46,24.5,-13],[-46,27,-9]] },
-  { a:'wind', b:'belvedere', type:'rampart', w:2, path:[[-46,40,-3],[-47,44,5],[-42,50,11],[-37,54,13]] },
-  { a:'cloister', b:'belvedere', type:'stair', w:1.4, path:[[-19,38,24],[-24,46,22],[-31,53,15]] },
-];
 
 const EYE = 1.7;
 const CENTER = new THREE.Vector3(0, 28, -2);
 
-/* ==========================================================================
-   РЕЛЬЄФ І ВОДА (функція висоти)
-   ========================================================================== */
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
-const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
-const ease = u => u < .5 ? 2*u*u : 1 - Math.pow(-2*u+2, 2)/2;
-const smooth = (e0,e1,x) => { const t = clamp((x-e0)/(e1-e0), 0, 1); return t*t*(3-2*t); };
-function rand(i){ const s = Math.sin(i*127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
-
-function footprint(sp){
-  if (sp.fp) return sp.fp;
-  const [cx,cz,r,n,rot=0] = sp.ngon, out = [];
-  for (let i=0;i<n;i++){ const a = rot + i/n*Math.PI*2; out.push([cx+Math.cos(a)*r, cz+Math.sin(a)*r]); }
-  return out;
-}
-const centroid = P => { let x=0,z=0; P.forEach(p=>{x+=p[0];z+=p[1];}); return [x/P.length, z/P.length]; };
-const polyArea = P => { let a=0; for (let i=0;i<P.length;i++){ const p=P[i], q=P[(i+1)%P.length]; a += p[0]*q[1]-q[0]*p[1]; } return Math.abs(a)/2; };
-function inPoly(x,z,P){ let c=false; for (let i=0,j=P.length-1;i<P.length;j=i++){ const [xi,zi]=P[i],[xj,zj]=P[j];
-  if (((zi>z)!==(zj>z)) && (x < (xj-xi)*(z-zi)/(zj-zi)+xi)) c=!c; } return c; }
-function segDist(x,z,a,b){ const dx=b[0]-a[0], dz=b[1]-a[1];
-  const t = clamp(((x-a[0])*dx+(z-a[1])*dz)/((dx*dx+dz*dz)||1), 0, 1); return Math.hypot(x-a[0]-t*dx, z-a[1]-t*dz); }
-function polyDist(x,z,P){ if (inPoly(x,z,P)) return 0; let d=Infinity; for (let i=0;i<P.length;i++) d=Math.min(d, segDist(x,z,P[i],P[(i+1)%P.length])); return d; }
-function lineDist(x,z,L){ let d=Infinity; for (let i=0;i<L.length-1;i++) d=Math.min(d, segDist(x,z,L[i],L[i+1])); return d; }
-
-const STREAM = [[6,150],[4,110],[-2,80],[2,55],[-1,30],[3,10],[0,-10],[-3,-28],[-4,-40.5]];
-const CLIFF_Z = -40, CRAG = { x:-34, z:14, h:20, r:13 };
-
-function baseH(x,z){
-  let h = 16 + (z - CLIFF_Z) * 0.32;                                          // схил до моря
-  h += CRAG.h * Math.exp(-((x-CRAG.x)**2 + (z-CRAG.z)**2) / CRAG.r**2);        // скельний пік
-  h -= Math.max(0, Math.abs(x) - 55) * 0.45;                                   // схили острова
-  h *= 1 - smooth(120, 165, Math.hypot(x, z - 40));                            // край острова
-  h -= 5 * Math.exp(-((lineDist(x, z, STREAM) / 5) ** 2));                     // яр потоку
-  if (z < CLIFF_Z) h *= 1 - smooth(CLIFF_Z, CLIFF_Z - 3.5, z);                 // обрив
-  return Math.max(0, h);
-}
-// простори, що стоять на землі, вирівнюють під себе тераси
-const GROUNDS = SPACES.filter(s => !s.float).map(s => ({ P: footprint(s), y: s.base ?? s.y }));
-function groundH(x,z){
-  let h = baseH(x,z);
-  for (const g of GROUNDS){ const w = 1 - smooth(0, 5, polyDist(x,z,g.P)); if (w > 0) h += (g.y - h) * w; }
-  return h;
-}
-LINKS.forEach(L => L.path = L.path.map(p => p[1] == null ? [p[0], +groundH(p[0], p[2]).toFixed(2), p[2]] : p));
 
 /* ==========================================================================
    ГЕОМЕТРІЯ
@@ -1000,9 +676,7 @@ function onPick(id){ if (mode === 'eye') enterEye(id); else select(id); }
 const pips = v => `<span class="pips">${[1,2,3].map(i => `<i class="${i<=v?'f':''}"></i>`).join('')}</span>`;
 const pipsOpen = v => `<span class="pips">${[0,1,2,3].map(i => `<i class="${i<=v?'f':''}"></i>`).join('')}</span>`;
 function entryStatus(sp){
-  const n = adj[sp.id].length;
-  if (sp.kind === 'private') return n === 1 ? ['ok','✓'] : ['warn','⚠'];
-  return n >= 3 ? ['great','★'] : n >= 2 ? ['ok','✓'] : ['warn','⚠'];
+  return { great:['great','★'], ok:['ok','✓'], bad:['warn','⚠'] }[entryGrade(sp, adj[sp.id].length)];
 }
 const css = k => '#' + KINDS[k].color.toString(16).padStart(6,'0');
 
@@ -1085,32 +759,27 @@ function renderDetails(){
 }
 
 function renderCheck(){
-  const pub = SPACES.filter(s => s.kind !== 'private'), priv = SPACES.filter(s => s.kind === 'private');
-  const ok2 = pub.filter(s => adj[s.id].length >= 2), ok3 = pub.filter(s => adj[s.id].length >= 3);
-  const bad = [...pub.filter(s => adj[s.id].length < 2), ...priv.filter(s => adj[s.id].length !== 1)];
-  const floors = SPACES.map(s => s.y), tops = SPACES.map(s => s.y + s.h + (s.rise||0));
-  const by = (key, arr) => arr.map((w,i) => `${w}: <b>${SPACES.filter(s => s[key] === i).length}</b>`).filter((_,i)=>arr[i]).join(' · ');
-  const types = {}; LINKS.forEach(l => types[l.type] = (types[l.type]||0)+1);
-  const stairShare = Math.round((types.stair||0) / LINKS.length * 100);
-  const bayN = SPACES.reduce((n, s) => n + (s.bays ? s.bays.length : 0), 0), bayS = SPACES.filter(s => s.bays).length;
-  const cross2 = (p,q,r,s) => { const o = (a,b,c) => Math.sign((b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]));
-    return o(p,q,r) !== o(p,q,s) && o(r,s,p) !== o(r,s,q); };
-  const hitsStream = pts => pts.some((p,i) => i && STREAM.some((s,j) => j && cross2(pts[i-1], p, STREAM[j-1], s)));
-  const crossings = LINKS.filter(l => !l.a.startsWith('@') && !l.b.startsWith('@') && hitsStream(l.path.map(p => [p[0], p[2]]))).length
-    + SPACES.filter(s => { const P = footprint(s); return hitsStream([...P, P[0]]); }).length;
-  const bands = [[0,10],[10,25],[25,35],[35,45],[45,70]].map(([a,b]) => SPACES.filter(s => s.y>=a && s.y<b).length);
+  // ті самі числа, що друкує node check.mjs: правила лише в check.js
+  const r = checkPlan({ SPACES, LINKS, STREAM, footprint, polyDist }), e = r.entries;
+  const name = id => spaceById[id]?.name ?? id;
+  const by = (cnt, arr) => arr.map((w,i) => cnt[i] ? `${w}: <b>${cnt[i]}</b>` : '').filter(Boolean).join(' · ');
+  const list = (cls, sym, arr) => arr.length ? `<div class="${cls}">${arr.map(t => `${sym} ${t}`).join('<br>')}</div>` : '';
   document.getElementById('check').innerHTML = `
-    <div>Неприватні з ≥2 входами: <b class="${ok2.length===pub.length?'ok':'warn'}">${ok2.length}/${pub.length}</b>, з ≥3: <b class="great">${ok3.length}</b></div>
-    <div>Особисті з одним входом: <b class="${bad.length?'warn':'ok'}">${priv.filter(s=>adj[s.id].length===1).length}/${priv.length}</b></div>
-    ${bad.length ? `<div class="warn">⚠ ${bad.map(s=>s.name).join(', ')}</div>` : ''}
-    <div style="margin-top:6px">Рівні підлог: <b>+${Math.min(...floors)}…+${Math.max(...floors)} м</b>, найвища точка <b>+${Math.max(...tops)} м</b></div>
-    <div>Простори за висотою (0–10 / 10–25 / 25–35 / 35–45 / 45+): <b>${bands.join(' / ')}</b></div>
-    <div>Переходів через потік: <b>${crossings}</b></div>
-    <div>Масштаб — ${by('scale', SCALE)}</div>
-    <div>Огляд — ${by('view', VIEW)}</div>
-    <div style="margin-top:6px">Шляхи: ${Object.entries(types).map(([k,v]) => `${LINK_TYPES[k]} <b>${v}</b>`).join(' · ')}</div>
-    <div>Частка сходів: <b class="${stairShare<=40?'ok':'warn'}">${stairShare}%</b> <span>(ціль ≤ 40%)</span></div>
-    <div>Віконні ніші: <b>${bayN}</b> у ${bayS} просторах</div>`;
+    <div>Неприватні з ≥2 входами: <b class="${e.ok2===e.pub?'ok':'warn'}">${e.ok2}/${e.pub}</b>, з ≥3: <b class="great">${e.ok3}</b></div>
+    <div>Особисті з одним входом: <b class="${e.privOk===e.priv?'ok':'warn'}">${e.privOk}/${e.priv}</b></div>
+    <div>Кінці шляхів на своєму рівні: <b class="${r.ends.bad.length?'warn':'ok'}">${r.ends.checked - r.ends.bad.length}/${r.ends.checked}</b> <span>(явних at: ${r.ends.excepted})</span></div>
+    ${list('warn', '✗', r.errors)}
+    <div style="margin-top:6px">Рівні підлог: <b>+${r.floors.min}…+${r.floors.max} м</b>, найвища точка <b>+${r.floors.top} м</b></div>
+    <div>Простори за висотою (0–10 / 10–25 / 25–35 / 35–45 / 45+): <b>${r.bands.join(' / ')}</b></div>
+    <div>Переходів через потік: <b>${r.crossings}</b></div>
+    <div>Масштаб — ${by(r.scale, SCALE)}</div>
+    <div>Огляд — ${by(r.view, VIEW)}</div>
+    <div style="margin-top:6px">Шляхи: ${Object.entries(r.types).map(([k,v]) => `${LINK_TYPES[k]} <b>${v}</b>`).join(' · ')}</div>
+    <div>Частка сходів: <b class="${r.stairShare<=TARGET.stairShare?'ok':'warn'}">${r.stairShare}%</b> <span>(ціль ≤ ${TARGET.stairShare}%)</span></div>
+    <div>Найдовший перехід: <b class="${r.tooLong.length?'warn':'ok'}">${r.longest ? r.longest.len : '—'} м</b> <span>(${r.longest ? `${name(r.longest.a)} → ${name(r.longest.b)}, ` : ''}ціль ≤ ${TARGET.transit} м)</span></div>
+    <div>Однакові сусіди: <b class="${r.same.length?'warn':'ok'}">${r.same.length}</b> <span>(масштаб, відкритість і огляд)</span></div>
+    ${list('warn', '⚠', r.same.map(([a,b]) => `${name(a)} — ${name(b)}`))}
+    <div>Віконні ніші: <b>${r.bays.n}</b> у ${r.bays.spaces} просторах</div>`;
 }
 
 function renderLayers(){
