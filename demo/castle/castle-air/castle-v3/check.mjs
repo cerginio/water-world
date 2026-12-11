@@ -11,7 +11,8 @@ const out = [
   `Кінці шляхів: ${r.ends.checked} перевірено, ${r.ends.excepted} з явним at:, на своєму рівні ${r.ends.checked - r.ends.bad.length}/${r.ends.checked}`,
   `Частка сходів: ${r.stairShare}% (${r.types.stair || 0} з ${r.links}), ціль ≤ ${TARGET.stairShare}%`,
   `Найдовший перехід без зупинки: ${r.longest ? `${r.longest.len} м (${name(r.longest.a)} → ${name(r.longest.b)})` : '—'}, ціль ≤ ${TARGET.transit} м`,
-  `Сусіди з однаковими масштабом, відкритістю й оглядом: ${r.same.length}`,
+  `Найкрутіший похилий шлях (пандус, галерея, серпантин; ${r.incline.n}): ${r.incline.max}%, ціль ≤ ${TARGET.incline}%`,
+  `Сусіди з однаковими масштабом, відкритістю й оглядом: ${r.same.length}` + (r.alike.length ? `; свідомо прийнято ${r.alike.length}: ` + r.alike.map(([a, b, why]) => `${name(a)} — ${name(b)} (${why})`).join('; ') : ''),
   `Рівні підлог: +${r.floors.min}…+${r.floors.max} м, найвища точка +${r.floors.top} м; за висотою (0–10/10–25/25–35/35–45/45+): ${r.bands.join(' / ')}`,
   `Переходів через потік: ${r.crossings}`,
 ];

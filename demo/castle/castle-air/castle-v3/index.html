@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Замок · каркас просторів v3.4</title>
+<title>Замок · каркас просторів v3.5</title>
 <style>
   :root{
     --bg:#0a1320; --panel:rgba(12,22,36,.82); --line:rgba(160,190,220,.16);
@@ -57,6 +57,8 @@
     white-space:nowrap;pointer-events:auto;user-select:none;transition:opacity .2s}
   .lbl.dim{opacity:.25}
   .lbl.ext{border-style:dashed;color:var(--muted);cursor:default}
+  .lbl.grp{font-weight:600}
+  .lbl.hid,.tick.hid{visibility:hidden;pointer-events:none}
   .tick{font-size:10px;color:var(--muted);pointer-events:none;white-space:nowrap}
   .tick.water{color:#7cc4ff}
   #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);
@@ -78,7 +80,7 @@
 <div id="app"></div>
 
 <header>
-  <h1>Замок · каркас просторів<small>v3.4 · Сінтра + рельєф, вода, сховище, місця перебування</small></h1>
+  <h1>Замок · каркас просторів<small>v3.5 · Сінтра + рельєф, вода, сховище, місця перебування</small></h1>
   <button class="btn on" id="mOverview">Огляд</button>
   <button class="btn" id="mEye">Очима людини</button>
   <span class="hint" id="hint">клік по об'єму — вибрати · Esc — огляд</span>
@@ -101,7 +103,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
-import { KINDS, SIDES, SCALE, OPEN, VIEW, SPACES, LINK_TYPES, EXTERNAL, LINKS, clamp, ease, smooth, rand,
+import { KINDS, SIDES, SCALE, OPEN, VIEW, SPACES, GROUPS, LINK_TYPES, EXTERNAL, LINKS, clamp, ease, smooth, rand,
   footprint, centroid, polyArea, inPoly, segDist, polyDist, lineDist, STREAM, CLIFF_Z, CRAG, baseH, groundH } from './plan.js';
 import { checkPlan, entryGrade, TARGET } from './check.js';
 // Дані плану й рельєф — у plan.js, перевірка намірів — у check.js (її ж бере node check.mjs).
@@ -274,15 +276,16 @@ function buildLink(L){
   } else if (L.type === 'water'){
     d.poly(pts, 'dash');
   } else {
-    const railK = L.type === 'path' ? 'dash' : 'solid';
+    const railK = L.type === 'path' || L.type === 'serpentine' ? 'dash' : 'solid';
     d.poly(left, railK); d.poly(right, railK);
-    const step = L.type === 'stair' ? 1.0 : L.type === 'tunnel' ? 2.5 : L.type === 'rampart' ? 2 : L.type === 'crack' ? 1.2 : 3;
+    const step = L.type === 'stair' ? 1.0 : L.type === 'tunnel' ? 2.5 : L.type === 'rampart' || L.type === 'gallery' ? 2 : L.type === 'crack' ? 1.2 : 3;
     let k = 0;
     along(pts, step, (i,t) => {
       const l = lerpL(i,t), r = lerpR(i,t);
       if (L.type === 'tunnel') arch(l, r, L.h ?? 2.6, 'faint');
       else if (L.type !== 'path') d.seg(l, r, 'faint');
       if (L.type === 'bridge'){ d.seg(l, up(l,1.1), 'faint'); d.seg(r, up(r,1.1), 'faint'); }
+      if (L.type === 'gallery'){ d.seg(l, up(l,2.6), 'faint'); d.seg(r, up(r,2.6), 'faint'); d.seg(up(l,2.6), up(r,2.6), 'faint'); }
       if (L.type === 'crack'){ d.seg(l, up(l,4.5), 'faint'); d.seg(r, up(r,4.5), 'faint'); }
       if (L.type === 'rampart'){ // зубці з зовнішнього боку
         d.seg(l, up(l, 1.1), 'faint');
@@ -290,6 +293,7 @@ function buildLink(L){
       }
     });
     if (L.type === 'bridge'){ d.poly(left.map(p => up(p,1.1))); d.poly(right.map(p => up(p,1.1))); }
+    if (L.type === 'gallery'){ d.poly(left.map(p => up(p,2.6))); d.poly(right.map(p => up(p,2.6))); }  // похилий дах над галереєю
     if (L.type === 'crack'){ d.poly(left.map(p => up(p,4.5)), 'faint'); d.poly(right.map(p => up(p,4.5)), 'faint'); }
     if (L.type === 'rampart'){
       d.poly(left.map(p => up(p,1.1)));
@@ -462,13 +466,15 @@ function buildRuler(){
   for (let y=0;y<=70;y+=5){
     d.seg(V(x,y,z), V(x+(y%10?1:2.2),y,z));
     if (y%10 === 0){ const el = document.createElement('div'); el.className='tick'; el.textContent = `+${y} м`;
-      const o = new CSS2DObject(el); o.position.set(x+5,y,z); g.add(o); }
+      const o = new CSS2DObject(el); o.position.set(x+5,y,z); g.add(o); labelItems.push({ obj:o, el, prio:5 }); }
   }
   g.add(realize(d, matSet(0x8aa0b8, { solid:.6 })));
   return g;
 }
-function tag(text, pos, cls='tick'){ const el = document.createElement('div'); el.className = cls; el.textContent = text;
-  const o = new CSS2DObject(el); o.position.copy(pos); return o; }
+// усі підписи сцени беруть участь у declutter(): prio — хто лишається при накладанні
+const labelItems = [];
+function tag(text, pos, cls='tick', prio=5){ const el = document.createElement('div'); el.className = cls; el.textContent = text;
+  const o = new CSS2DObject(el); o.position.copy(pos); labelItems.push({ obj:o, el, prio }); return o; }
 
 /* ==========================================================================
    СЦЕНА
@@ -511,6 +517,7 @@ SPACES.forEach(sp => {
   el.addEventListener('click', e => { e.stopPropagation(); onPick(sp.id); });
   const lo = new CSS2DObject(el); lo.position.set(b.center[0], b.labelY, b.center[1]);
   layers.labels.add(lo); b.label = el;
+  labelItems.push({ obj:lo, el, space:sp.id, group:sp.group, prio: 100 + sp.scale*10 + (sp.kind === 'outlook' ? 5 : 0) });
   const f = buildFigure(); f.position.set(sp.eye[0], sp.y, sp.eye[1]);
   layers.people.add(f); figures[sp.id] = f;
 });
@@ -550,7 +557,7 @@ furnish('stars', d => {            // зоряний компас на трав�
 
 const lantern = buildLantern();
 layers.volumes.add(lantern.group);
-{ const t = tag('ліхтар дому', lantern.top); t.element.style.color = '#ffc56b'; layers.labels.add(t); }
+{ const t = tag('ліхтар дому', lantern.top, 'tick', 10); t.element.style.color = '#ffc56b'; layers.labels.add(t); }
 
 const adj = {}; SPACES.forEach(s => adj[s.id] = []);
 const builtLinks = LINKS.map(L => {
@@ -559,10 +566,70 @@ const builtLinks = LINKS.map(L => {
   if (adj[L.b]) adj[L.b].push({ link:L, other:L.a, dir:-1 });
   for (const [id, p] of [[L.a, L.path[0]], [L.b, L.path[L.path.length-1]]]){
     if (!id.startsWith('@')) continue;
-    layers.labels.add(tag((id === '@island' ? '↟ ' : '≈ ') + EXTERNAL[id], V(p[0], p[1]+3, p[2]), 'lbl ext'));
+    layers.labels.add(tag((id === '@island' ? '↟ ' : '≈ ') + EXTERNAL[id], V(p[0], p[1]+3, p[2]), 'lbl ext', 50));
   }
   return { L, ...b };
 });
+
+/* ---------- підписи залежно від масштабу ----------
+   Група (GROUPS, поле group у SPACES) показується одним підписом, поки підписи її просторів на екрані
+   накладаються; ближче — окремими. Решта підписів не накладається: при зіткненні лишається важливіший
+   (вибраний → група → оглядові й більші простори), менш важливий ховається, доки не звільниться місце. */
+const groups = {};
+for (const [g, def] of Object.entries(GROUPS)){
+  const members = labelItems.filter(it => it.group === g);
+  const c = members.reduce((a, it) => a.add(it.obj.position), V(0,0,0)).multiplyScalar(1/members.length);
+  const el = document.createElement('div'); el.className = 'lbl grp';
+  const css = '#' + KINDS[spaceById[def.at].kind].color.toString(16).padStart(6,'0');
+  el.style.borderColor = css; el.style.color = css; el.textContent = `${def.label} · ${members.length}`;
+  el.title = members.map(it => spaceById[it.space].name).join(', ');
+  const obj = new CSS2DObject(el); obj.position.copy(c); layers.labels.add(obj);
+  const item = { obj, el, prio:500, isGroup:g };
+  el.addEventListener('click', e => { e.stopPropagation(); flyToGroup(g); });
+  labelItems.push(item);
+  groups[g] = { members, item, center:c, collapsed:false };
+}
+const sizeOf = it => (it.w ? it : (it.el.offsetWidth ? Object.assign(it, { w: it.el.offsetWidth, h: it.el.offsetHeight }) : null));
+const scr = new THREE.Vector3();
+function rectOf(it, pad){
+  if (it.el.style.display === 'none' || !sizeOf(it)) return null;   // CSS2DRenderer сховав: шар вимкнено чи поза кадром
+  scr.setFromMatrixPosition(it.obj.matrixWorld).project(camera);
+  if (scr.z > 1 || Math.abs(scr.x) > 1.1 || Math.abs(scr.y) > 1.1) return null;
+  const x = (scr.x + 1) / 2 * innerWidth, y = (1 - scr.y) / 2 * innerHeight;
+  return [x - it.w/2 - pad, y - it.h/2 - pad, x + it.w/2 + pad, y + it.h/2 + pad];
+}
+const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+function declutter(){
+  for (const G of Object.values(groups)){
+    // згортаємо при накладанні; розгортаємо лише з запасом 6 px, щоб підписи не блимали на межі
+    const pad = G.collapsed ? 3 : 0, rs = G.members.map(it => rectOf(it, pad)).filter(Boolean);
+    G.collapsed = rs.some((a, i) => rs.some((b, j) => j > i && hit(a, b)));
+  }
+  const hiddenByGroup = it => (it.group && groups[it.group].collapsed && it.space !== selected) || (it.isGroup && !groups[it.isGroup].collapsed);
+  const order = labelItems.slice().sort((p, q) => (q.space === selected) - (p.space === selected) || q.prio - p.prio);
+  const placed = [];
+  for (const it of order){
+    let show = !hiddenByGroup(it);
+    if (show){ const r = rectOf(it, 1); if (r){ show = !placed.some(p => hit(p, r)); if (show) placed.push(r); } }
+    it.el.classList.toggle('hid', !show);
+  }
+}
+function flyToGroup(g){
+  const G = groups[g]; if (mode !== 'overview') return;
+  const dir = camera.position.clone().sub(controls.target); dir.y = Math.max(dir.y, dir.length()*.35);
+  flyTo(G.center.clone().add(dir.normalize().multiplyScalar(48)), G.center.clone(), 1.1, setOverviewControls);
+}
+// для проби (probe.mjs): стан підписів, виміряний з DOM, а не з declutter()
+window.__labels = () => {
+  const vis = [...document.querySelectorAll('.lbl, .tick')].filter(e => e.style.display !== 'none' && !e.classList.contains('hid') && e.offsetWidth)
+    .map(e => ({ t: e.textContent, r: e.getBoundingClientRect() }));
+  const ov = [];
+  for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++){ const a = vis[i].r, b = vis[j].r;
+    if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) ov.push(vis[i].t + ' × ' + vis[j].t); }
+  return { visible: vis.length, overlaps: ov, groups: Object.fromEntries(Object.entries(groups).map(([g, G]) => [g, G.collapsed])),
+    shown: vis.map(v => v.t) };
+};
+window.__flyToGroup = flyToGroup;
 
 layers.world.add(buildTerrain(), buildSea());
 const water = buildWater(); layers.water.add(water.group);
@@ -777,8 +844,11 @@ function renderCheck(){
     <div style="margin-top:6px">Шляхи: ${Object.entries(r.types).map(([k,v]) => `${LINK_TYPES[k]} <b>${v}</b>`).join(' · ')}</div>
     <div>Частка сходів: <b class="${r.stairShare<=TARGET.stairShare?'ok':'warn'}">${r.stairShare}%</b> <span>(ціль ≤ ${TARGET.stairShare}%)</span></div>
     <div>Найдовший перехід: <b class="${r.tooLong.length?'warn':'ok'}">${r.longest ? r.longest.len : '—'} м</b> <span>(${r.longest ? `${name(r.longest.a)} → ${name(r.longest.b)}, ` : ''}ціль ≤ ${TARGET.transit} м)</span></div>
+    <div>Найкрутіший похилий шлях: <b class="${r.incline.steep.length?'warn':'ok'}">${r.incline.max}%</b> <span>(пандуси, галереї, серпантини: ${r.incline.n}; ціль ≤ ${TARGET.incline}%)</span></div>
+    ${list('warn', '⚠', r.incline.steep.map(x => `${name(x.a)} → ${name(x.b)}: ${x.grade}%`))}
     <div>Однакові сусіди: <b class="${r.same.length?'warn':'ok'}">${r.same.length}</b> <span>(масштаб, відкритість і огляд)</span></div>
     ${list('warn', '⚠', r.same.map(([a,b]) => `${name(a)} — ${name(b)}`))}
+    ${r.alike.length ? `<div>Свідомо прийнято: ${r.alike.map(([a,b,why]) => `<b>${name(a)} — ${name(b)}</b> <span>(${why})</span>`).join('; ')}</div>` : ''}
     <div>Віконні ніші: <b>${r.bays.n}</b> у ${r.bays.spaces} просторах</div>`;
 }
 
@@ -843,7 +913,7 @@ renderer.setAnimationLoop(() => {
   if (layers.water.visible) water.update(dt);
   lantern.glow.scale.setScalar(7 + Math.sin(clock.elapsedTime*1.7)*.6 + Math.sin(clock.elapsedTime*4.3)*.25);
   for (const f of Object.values(figures)) f.rotation.y = Math.atan2(camera.position.x - f.position.x, camera.position.z - f.position.z);
-  renderer.render(scene, camera); labelRenderer.render(scene, camera);
+  renderer.render(scene, camera); labelRenderer.render(scene, camera); declutter();
 });
 </script>
 </body>

@@ -2,9 +2,12 @@
 // і для консолі (check.mjs). Дублювати ці правила деінде не можна.
 //
 // errors   — порушення правил: консоль завершується з кодом 1.
-// warnings — цілі етапу 1 (сходи ≤ 40 %, перехід ≤ 60 м, однакові сусіди): лише попередження.
+// warnings — цілі етапу 1 (сходи ≤ 40 %, перехід ≤ 60 м, ухил похилих шляхів, однакові сусіди): лише попередження.
 
-export const TARGET = { stairShare: 40, transit: 60 };
+// incline — найбільший ухил відрізка пандуса, похилої галереї чи серпантину, % (1:6); без нього сходи
+// можна було б «замінити», лише перейменувавши тип
+export const TARGET = { stairShare: 40, transit: 60, incline: 17 };
+export const INCLINED = ['ramp', 'gallery', 'serpentine'];
 // кінець шляху стоїть на підлозі, якщо він не далі за ці допуски (м)
 export const TOL = { y: 0.6, xz: 1.2 };
 
@@ -80,11 +83,21 @@ export function checkPlan({ SPACES, LINKS, STREAM, footprint, polyDist }){
   const tooLong = inner.filter(x => x.len > TARGET.transit).map(x => ({ a: x.l.a, b: x.l.b, len: r1(x.len) }));
   for (const x of tooLong) warnings.push(`Перехід ${byId[x.a].name} → ${byId[x.b].name}: ${x.len} м без зупинки, ціль ≤ ${TARGET.transit} м`);
 
+  // ---- ухил похилих шляхів: найкрутіший відрізок ----
+  const grade = pts => pts.reduce((m, p, i) => { if (!i) return m; const q = pts[i-1], h = Math.hypot(p[0]-q[0], p[2]-q[2]);
+    return h > .01 ? Math.max(m, Math.abs(p[1]-q[1]) / h * 100) : m; }, 0);
+  const slopes = LINKS.filter(l => INCLINED.includes(l.type)).map(l => ({ a: l.a, b: l.b, type: l.type, grade: r1(grade(l.path)) }));
+  const steep = slopes.filter(x => x.grade > TARGET.incline);
+  const nm = id => byId[id]?.name ?? id;
+  for (const x of steep) warnings.push(`Похилий шлях ${nm(x.a)} → ${nm(x.b)}: ухил ${x.grade}%, ціль ≤ ${TARGET.incline}%`);
+  const incline = { n: slopes.length, max: slopes.length ? Math.max(...slopes.map(x => x.grade)) : 0, steep };
+
   // ---- сусіди з однаковим масштабом, відкритістю й оглядом ----
-  const same = [];
+  // L.alike — пару прийнято свідомо (значення — причина): рахується окремо, без попередження
+  const same = [], alike = [];
   for (const L of LINKS){
     const p = byId[L.a], q = byId[L.b];
-    if (p && q && p.scale === q.scale && p.openness === q.openness && p.view === q.view) same.push([p.id, q.id]);
+    if (p && q && p.scale === q.scale && p.openness === q.openness && p.view === q.view) (L.alike ? alike : same).push([p.id, q.id, L.alike]);
   }
   for (const [a, b] of same) warnings.push(`Сусіди ${byId[a].name} і ${byId[b].name}: однакові масштаб, відкритість і огляд`);
 
@@ -101,7 +114,7 @@ export function checkPlan({ SPACES, LINKS, STREAM, footprint, polyDist }){
     ok: errors.length === 0, errors, warnings,
     spaces: SPACES.length, links: LINKS.length,
     entries, ends,
-    types, stairShare, longest, tooLong, same,
+    types, stairShare, longest, tooLong, incline, same, alike,
     floors: { min: Math.min(...floors), max: Math.max(...floors), top: Math.max(...tops) },
     bands: LEVEL_BANDS.map(([a,b]) => SPACES.filter(s => s.y >= a && s.y < b).length),
     crossings, scale: count('scale'), view: count('view'),
