@@ -4,11 +4,15 @@
 // Підписи: скільки видно, скільки пар накладається (з прямокутників DOM), чи згорнуте житлове ядро;
 // потім клік по підпису «⌂ Дім» і те саме зблизька (знімок *-home.png).
 // Об'єм: ?model=mass, лічильники window.__mass (разом із периметром), знімок *-mass.png, клік назад у каркас.
+// Погляди: ?views=check рахує промені на сторінці (window.__views) і звіряє числа з node views.mjs.
 // Також проганяє журнал камери в обох напрямках і звіряє покриття з LINKS.
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LINKS } from './plan.js';
+import * as plan from './plan.js';
+import { buildMassModel } from './mass.js';
+import { checkViews, COURT_SHARE } from './views.js';
+const { LINKS } = plan;
 import { EYE, WALK_LIMITS } from './walk.js';
 
 const require = createRequire(new URL('../../../../package.json', import.meta.url));
@@ -60,6 +64,16 @@ const back = await page.evaluate(() => window.__mass());
 console.log(`Після кліку: модель ${back.model}, об'єм ${back.visible ? 'видно' : 'сховано'}`);
 const massFail = !(mass.visible && mass.meshes > 0 && mass.walls > 0 && mass.fence > 0 && mass.hedges > 0 && massBtn === 'Об’єм' && back.model === 'frame' && !back.visible);
 if (massFail) console.error('✗ Перемикач «каркас ↔ об\'єм» або модель не працює');
+// ключові погляди: ті самі числа, що й node views.mjs
+const viewsUrl = new URL(url); viewsUrl.searchParams.set('views', 'check');
+await page.goto(viewsUrl.href);
+await page.locator('#views[data-done="true"]').waitFor({ timeout: 60000 });
+const pv = await page.evaluate(() => window.__views()), nv = checkViews(plan, buildMassModel(plan));
+console.log(`Погляди на сторінці: відкрито ${pv.views - pv.blocked}/${pv.views}, приховане видно з ${pv.hidden} з ${pv.eyes} точок, з подвір'я ${pv.court.seen}/${pv.court.total} (${pv.court.share}%), ${pv.ms} мс`);
+const viewsSame = pv.views === nv.views.length && pv.blocked === nv.blocked.length && pv.hidden === nv.hidden.length && pv.eyes === nv.eyes && pv.court.seen === nv.court.seen.length;
+if (!viewsSame) console.error('✗ Числа поглядів на сторінці не збігаються з node views.mjs');
+const viewsFail = !viewsSame || pv.blocked || pv.hidden || pv.court.share < COURT_SHARE;
+if (pv.court.share < COURT_SHARE) console.error(`✗ З подвір'я брами видно ${pv.court.share}%, ціль ≥ ${COURT_SHARE}%`);
 const batchUrl = new URL(url);
 batchUrl.searchParams.set('walk', 'all');
 const walkStart = Date.now();
@@ -93,4 +107,4 @@ for (const row of badWalks) console.error(`✗ ${row.from} → ${row.to}: ${row.
 const real = errors.filter(e => !/status of 404/.test(e));
 console.log(real.length ? 'Помилки консолі:\n' + real.join('\n') : 'Помилок консолі немає');
 await browser.close();
-process.exitCode = real.length || labelFail || massFail || !coverage || badWalks.length ? 1 : 0;
+process.exitCode = real.length || labelFail || massFail || viewsFail || !coverage || badWalks.length ? 1 : 0;

@@ -96,6 +96,8 @@
   <div id="layers"></div>
   <h2>Перевірка намірів</h2>
   <div class="check" id="check"></div>
+  <h2>Ключові погляди</h2>
+  <div class="check" id="views"></div>
 </aside>
 
 <aside id="right"><div id="details"></div></aside>
@@ -111,6 +113,7 @@ import { KINDS, SIDES, SCALE, OPEN, VIEW, SPACES, GROUPS, LINK_TYPES, EXTERNAL, 
 import { checkPlan, entryGrade, TARGET } from './check.js';
 import { createWalk, EYE, viewRotation, WALK_LIMITS } from './walk.js';
 import { buildMassModel, endFloor, miters } from './mass.js';
+import { checkViews, viewTarget, visiblePoint, solidsOf, COURT_SHARE } from './views.js';
 // Дані плану й рельєф — у plan.js, перевірка намірів — у check.js (її ж бере node check.mjs).
 
 
@@ -1089,8 +1092,12 @@ function renderDetails(){
         : `<button class="btn on" id="bEye">◉ Стати тут</button>`}
       <button class="btn" id="bClear">Скинути вибір</button>
     </div>
+    <h2 style="margin-top:16px">Ключові погляди</h2>
+    ${(sp.views || []).map((v, i) => { const st = viewState(sp.id, i);
+      return `<button class="btn vw" data-v="${i}"><span class="${st[0]}">${st[1]}</span> ${viewTarget(v, PLAN)?.what ?? v}${v.from ? ' <span class="via">· з краю</span>' : ''}</button>`; }).join('')}
     <h2 style="margin-top:16px">${here ? 'Піти звідси' : 'Шляхи звідси'}</h2>
     ${nb}`;
+  box.querySelectorAll('.vw').forEach(b => b.onclick = () => lookAt(sp, sp.views[+b.dataset.v]));
   box.querySelectorAll('.nb').forEach(b => b.onclick = () => {
     const e = ent[+b.dataset.i];
     if (here && b.hasAttribute('data-level')){
@@ -1132,6 +1139,44 @@ function renderCheck(){
     ${r.alike.length ? `<div>Свідомо прийнято: ${r.alike.map(([a,b,why]) => `<b>${name(a)} — ${name(b)}</b> <span>(${why})</span>`).join('; ')}</div>` : ''}
     <div>Віконні ніші: <b>${r.bays.n}</b> у ${r.bays.spaces} просторах</div>`;
 }
+
+/* ---------- ключові погляди: промінь по об'ємній моделі (views.js, той самий, що й node views.mjs) ---------- */
+const PLAN = { SPACES, LINKS, EXTERNAL, footprint, centroid, groundH };
+let viewReport = null, massSolids = null;
+const viewState = (id, i) => { const v = viewReport?.views.find(x => x.space === id && x.i === i);
+  return !v ? ['', '◦'] : v.blocked ? ['warn', '✗'] : ['ok', '✓']; };
+// стати в точку погляду (from або точку очей простору) і дивитися на першу видиму точку цілі
+function lookAt(sp, v){
+  const floor = v.from ? V(v.from[0], sp.y, v.from[1]) : roomFloor(sp), q = visiblePoint(PLAN, massSolids ??= solidsOf(massModel), sp, v);
+  enterEye(sp.id, floor, viewRotation(V(...q).sub(eyeAbove(floor))));
+}
+function runViews(){
+  const box = document.getElementById('views'); box.innerHTML = 'Рахую промені…';
+  setTimeout(() => { const t0 = performance.now(); viewReport = checkViews(PLAN, massModel); viewReport.ms = Math.round(performance.now() - t0);
+    renderViews(); renderDetails(); }, 30);
+}
+function renderViews(){
+  const box = document.getElementById('views'), r = viewReport;
+  if (!r){ box.innerHTML = `<button class="btn" id="bViews">Перевірити погляди</button> <span>(промені по об'ємній моделі, кілька секунд)</span>`;
+    document.getElementById('bViews').onclick = runViews; return; }
+  const name = id => spaceById[id]?.name ?? id, c = r.court;
+  const hiddenLinks = [...new Set(r.hidden.map(h => h.link))];
+  box.dataset.done = 'true';
+  box.innerHTML = `
+    <div>Відкриті погляди: <b class="${r.blocked.length ? 'warn' : 'ok'}">${r.views.length - r.blocked.length}/${r.views.length}</b> <span>(у ${SPACES.length} просторах)</span></div>
+    ${r.blocked.map(v => `<div class="warn">✗ ${name(v.space)} → ${v.what}: ${v.blocked.what}${v.blocked.space && v.blocked.space !== 'perimeter' ? ` «${name(v.blocked.space)}»` : ''}</div>`).join('')}
+    ${r.badCount.map(x => `<div class="warn">✗ ${name(x.space)}: поглядів ${x.n}, треба 1–3</div>`).join('')}
+    <div>Приховане видно зі стежок: <b class="${r.hidden.length ? 'warn' : 'ok'}">${r.hidden.length}</b> <span>з ${r.eyes} точок очей</span></div>
+    ${hiddenLinks.map(l => `<div class="warn">✗ ${l.split('→').map(name).join(' → ')}</div>`).join('')}
+    ${c ? `<div>З подвір'я брами видно: <b class="${c.share >= COURT_SHARE ? 'ok' : 'warn'}">${c.seen.length}/${c.total} (${c.share}%)</b> <span>(ціль ≥ ${COURT_SHARE}%)</span></div>
+    ${c.unseen.length ? `<div><span>Не видно: ${c.unseen.map(name).join(', ')}</span></div>` : ''}` : ''}
+    <div><span>Порахано за ${r.ms} мс · відкрийте простір, щоб стати в його погляди</span></div>`;
+}
+// для QA і знімків: стати в погляд i простору id, як кнопкою в панелі
+window.__look = (id, i = 0) => { const sp = spaceById[id], v = sp?.views?.[i]; if (!v) return false; select(id, false); lookAt(sp, v); return true; };
+// для проби (probe.mjs) і QA
+window.__views = () => viewReport && { views: viewReport.views.length, blocked: viewReport.blocked.length, hidden: viewReport.hidden.length,
+  eyes: viewReport.eyes, court: viewReport.court && { seen: viewReport.court.seen.length, total: viewReport.court.total, share: viewReport.court.share }, ms: viewReport.ms };
 
 function renderLayers(){
   const defs = [['volumes','Об\'єми просторів'],['links','Шляхи й переходи'],['water','Вода: потік, водоспад'],
@@ -1186,10 +1231,11 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight); labelRenderer.setSize(innerWidth, innerHeight);
 });
 
-renderLayers(); renderCheck(); syncUI();
+renderLayers(); renderCheck(); renderViews(); syncUI();
 setOverviewControls();
 if (new URLSearchParams(location.search).get('model') === 'mass') setModel('mass');
 if (new URLSearchParams(location.search).get('walk') === 'all') startBatch();
+if (new URLSearchParams(location.search).get('views') === 'check') runViews();
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
