@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Замок · каркас просторів v3.5</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%237fd6e8' d='M2 3h3v3h2V3h2v3h2V3h3v11H9v-4H7v4H2z'/%3E%3C/svg%3E">
 <style>
   :root{
     --bg:#0a1320; --panel:rgba(12,22,36,.82); --line:rgba(160,190,220,.16);
@@ -65,6 +66,13 @@
     padding:8px 14px;border-radius:10px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:6}
   #walkRows td:first-child{width:auto}
   #walkRows td:not(:first-child){text-align:right;padding-left:8px;white-space:nowrap}
+  body.free aside,body.free #mEye,body.free #mModel,body.free header h1{display:none}
+  body.free canvas{touch-action:none;cursor:grab}
+  #walkPad{display:none;position:fixed;left:20px;bottom:24px;width:112px;height:112px;border-radius:50%;border:1px solid var(--accent);background:var(--panel);touch-action:none;z-index:5}
+  #walkPad i{position:absolute;left:40px;top:40px;width:30px;height:30px;border-radius:50%;background:var(--accent);pointer-events:none}
+  #walkJump{display:none;position:fixed;right:20px;bottom:24px;min-width:76px;height:60px;touch-action:none;z-index:5}
+  @media (pointer:coarse){body.free #walkPad,body.free #walkJump{display:block}}
+  @media (max-width:1150px){header h1{display:none}}
   @media (max-width:980px){
     #left{display:none}
     #right{top:auto;height:42vh;left:12px;right:12px;width:auto}
@@ -73,8 +81,8 @@
 </style>
 <script type="importmap">
 {"imports":{
-  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  "three":"./vendor/three/build/three.module.min.js",
+  "three/addons/":"./vendor/three/examples/jsm/"
 }}
 </script>
 </head>
@@ -85,6 +93,7 @@
   <h1>Замок · каркас просторів<small>v3.5 · Сінтра + рельєф, вода, сховище, місця перебування</small></h1>
   <button class="btn on" id="mOverview">Огляд</button>
   <button class="btn" id="mEye">Очима людини</button>
+  <button class="btn" id="mFree">Вільна ходьба</button>
   <button class="btn" id="mModel" aria-label="Модель: каркас або об'єм">Каркас</button>
   <span class="hint" id="hint">клік по об'єму — вибрати · Esc — огляд</span>
 </header>
@@ -102,6 +111,8 @@
 
 <aside id="right"><div id="details"></div></aside>
 <div id="toast"></div>
+<div id="walkPad" aria-label="Стік руху"><i></i></div>
+<button type="button" class="btn" id="walkJump">Стрибок</button>
 
 <script type="module">
 import * as THREE from 'three';
@@ -114,6 +125,8 @@ import { checkPlan, entryGrade, TARGET } from './check.js';
 import { createWalk, EYE, viewRotation, WALK_LIMITS } from './walk.js';
 import { buildMassModel, endFloor, miters } from './mass.js';
 import { checkViews, viewTarget, visiblePoint, solidsOf, COURT_SHARE } from './views.js';
+import { createWalkWorld, createWalkTerrain } from './free-walk.js';
+import { bindWalkInput } from './walk-input.js';
 // Дані плану й рельєф — у plan.js, перевірка намірів — у check.js (її ж бере node check.mjs).
 
 
@@ -348,11 +361,12 @@ function band(k, pts, o0, o1, y0, y1){
 }
 const grey = (c, off = 0) => new THREE.MeshStandardMaterial({ color:c, roughness:.92, metalness:0, flatShading:true, side:THREE.DoubleSide,
   polygonOffset: off !== 0, polygonOffsetFactor: off, polygonOffsetUnits: off });
-function buildMass(m){
+function buildMass(m,terrain){
   const g = new THREE.Group(), wall = new Solid(), step = new Solid(), strip = new Solid(), roof = new Solid(), post = new Solid();
   for (const w of m.walls) wall.beam(w.a, w.b, w.t, w.y0, w.y1);
   for (const p of m.posts){ const h = p.s / 2; post.beam([p.x - h, p.z], [p.x + h, p.z], p.s, p.y0, p.y1); }
-  for (const s of m.steps) step.beam([s.a[0], s.a[2]], [s.b[0], s.b[2]], s.w, s.a[1] - Math.max(s.rise, .15), s.a[1]);
+  for (const s of m.steps) step.hexa(s.top.map(([x,y,z])=>[x,y-Math.max(s.rise,.15),z]),s.top);
+  for (const {top} of m.turns) step.hexa(top.map(([x,y,z])=>[x,y-.25,z]),top);
   for (const s of m.strips) strip.beam([s.a[0], s.a[2]], [s.b[0], s.b[2]], s.w, s.a[1] - .25, s.a[1], s.b[1] - .25, s.b[1]);
   for (const W of m.ways){
     const h = W.h ?? 2.6, hw = W.w / 2;
@@ -386,15 +400,11 @@ function buildMass(m){
     g.add(new THREE.Mesh(geo, slabMat));
   }
   // суцільний рельєф: у режимі об'єму будівлі стоять на землі, підземні простори сховані
-  const d = new Solid(), st = 2.5;
-  for (let x = -115; x < 115; x += st) for (let z = -55; z < 180; z += st){
-    const h = (x, z) => [x, groundH(x, z), z], a = h(x, z), b = h(x + st, z), c = h(x + st, z + st), e = h(x, z + st);
-    if (a[1] + b[1] + c[1] + e[1] < .2) continue;
-    d.quad(a, e, c, b);
-  }
+  const d = new Solid();
+  for (const quad of terrain.quads) d.quad(...quad);
   const ground = d.mesh(new THREE.MeshStandardMaterial({ color:0x55604a, roughness:1, flatShading:true,
     polygonOffset:true, polygonOffsetFactor:4, polygonOffsetUnits:4 }));
-  ground.name = 'ground'; ground.position.y = -.06; g.add(ground);
+  ground.name = 'ground'; g.add(ground);
   g.traverse(o => { if (o.isMesh) o.userData.mass = true; });
   return g;
 }
@@ -748,7 +758,8 @@ layers.world.add(buildTerrain(), buildSea());
 /* ---------- перемикач «каркас ↔ об'єм» ----------
    Об'єм — окрема група з mass.js; у ньому ховаються лінії просторів і шляхів (шари volumes, links), решта шарів як є. */
 const massModel = buildMassModel({ SPACES, LINKS, footprint, centroid, PERIMETER, groundH });
-const mass = buildMass(massModel); mass.visible = false; scene.add(mass);
+const walkTerrain = createWalkTerrain(groundH);
+const mass = buildMass(massModel,walkTerrain); mass.visible = false; scene.add(mass);
 // периметр у каркасі — ті самі шматки, що й в об'ємі (хвіртки вже вирізано): верх і низ муру, верх живоплоту пунктиром
 { const d = new Draft(), top = (w, y) => [V(w.a[0], y, w.a[1]), V(w.b[0], y, w.b[1])];
   for (const w of massModel.fence){ d.seg(...top(w, w.y1)); d.seg(...top(w, w.y0 + .3), 'faint'); }
@@ -773,7 +784,13 @@ const mass = buildMass(massModel); mass.visible = false; scene.add(mass);
   for (const z of GRATE.z) for (let x = GRATE.x0; x <= GRATE.x1 + .01; x += .5) bars.beam([x - .05, z], [x + .05, z], .1, GRATE.y0, GRATE.y1 - Math.abs(x - (GRATE.x0+GRATE.x1)/2)*.35);
   mass.add(bars.mesh(grey(0x5d5a55))); }
 scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x3b3529, 1.1));
-{ const sun = new THREE.DirectionalLight(0xfff1da, 1.7); sun.position.set(80, 120, -60); scene.add(sun); }
+const sun = new THREE.DirectionalLight(0xfff1da, 1.7);
+sun.position.set(80,120,-60); sun.castShadow = true;
+Object.assign(sun.shadow.camera,{left:-38,right:38,top:38,bottom:-38,near:1,far:170});
+sun.shadow.camera.updateProjectionMatrix(); sun.shadow.mapSize.set(1024,1024);
+sun.shadow.normalBias=.045; sun.shadow.bias=-.001;
+scene.add(sun,sun.target);
+mass.traverse(o=>{ if (o.isMesh){ o.castShadow=o.name!=='ground'; o.receiveShadow=true; } });
 let model = 'frame';
 function setModel(m){
   model = m; const on = m === 'mass';
@@ -840,10 +857,53 @@ const roomFloor = sp => V(sp.eye[0], sp.y, sp.eye[1]);
 const eyeAbove = floor => floor.clone().add(V(0, EYE, 0));
 const roomRotation = sp => viewRotation(V(...sp.look).sub(eyeAbove(roomFloor(sp))));
 
+const groundMesh=mass.getObjectByName('ground');
+let walkWorld,walker,yaw,pitch,previousModel,freeStart,freeLook,eyeArrival;
+const walkInput=bindWalkInput(renderer.domElement,document.getElementById('walkPad'),document.getElementById('walkJump'),()=>mode==='free',(dx,dy)=>{
+  yaw-=dx; pitch=clamp(pitch-dy,-1.45,1.45);
+});
+function updateFree(dt){
+  const [x,z]=walkInput.motion(), pace=3.2*dt;
+  if (dt>0) walker=walkWorld.tick(walker,(x*Math.cos(yaw)-z*Math.sin(yaw))*pace,(-x*Math.sin(yaw)-z*Math.cos(yaw))*pace,dt,walkInput.takeJump());
+  if (walker.feet[1]<.5){ walker=freeSpawn(); ({yaw,pitch}=freeLook); walkInput.reset(); }
+  const {feet}=walker;
+  camera.position.set(feet[0],feet[1]+EYE,feet[2]);
+  camera.rotation.set(pitch,yaw,0,'YXZ');
+  groundMesh.visible=!(camera.position.y<(walkTerrain.height(feet[0],feet[2]) ?? -Infinity)-.1);
+  sun.target.position.copy(camera.position);
+  sun.position.copy(camera.position).add(V(34,63,-29));
+}
+const freeSpawn=()=>({feet:[...freeStart],vy:0,grounded:true});
+function enterFree(){
+  if (batch || mode==='free' || (mode==='eye' && !spaceById[eyeAt])) return;
+  const sp=spaceById[selected] ?? spaceById.gate;
+  const floor=mode==='eye' ? eyeFloor : roomFloor(sp);
+  const rotation=mode==='eye' ? (walking ? eyeArrival : camera.quaternion) : roomRotation(sp);
+  const look=new THREE.Euler().setFromQuaternion(rotation ?? roomRotation(sp),'YXZ');
+  freeStart=floor.toArray(); freeLook={yaw:look.y,pitch:clamp(look.x,-1.45,1.45)};
+  anim=null; walking=false; mode='free'; controls.enabled=false;
+  previousModel=model; setModel('mass'); setFov(68);
+  walkWorld??=createWalkWorld(massModel,walkTerrain.height);
+  walker=freeSpawn();
+  ({yaw,pitch}=freeLook);
+  renderer.shadowMap.enabled=true;
+  labelRenderer.domElement.style.visibility='hidden';
+  document.body.classList.add('free');
+  walkInput.reset(); updateFree(0); syncUI();
+}
+function leaveFree(){
+  walkInput.reset(); groundMesh.visible=true; renderer.shadowMap.enabled=false;
+  sun.position.set(80,120,-60); sun.target.position.set(0,0,0);
+  labelRenderer.domElement.style.visibility='';
+  document.body.classList.remove('free'); setModel(previousModel);
+}
+window.__freeWalk=()=>mode==='free'?{feet:[...walker.feet],grounded:walker.grounded,yaw,pitch,shadows:renderer.shadowMap.enabled}:null;
+
 function enterEye(id, floor, rotation){
   const sp = spaceById[id]; if (!sp || batch) return;
   floor ??= roomFloor(sp);
   rotation ??= roomRotation(sp);
+  eyeArrival=rotation;
   mode = 'eye'; eyeAt = id; eyeFloor = floor; outside = null; walking = true;
   setFov(68);
   select(id, false);
@@ -864,6 +924,7 @@ function enterEye(id, floor, rotation){
   };
 }
 function enterOverview(){
+  if (mode==='free') leaveFree();
   if (batch) stopBatch();
   mode = 'overview'; eyeAt = null; eyeFloor = null; outside = null; walking = false; setFov(42);
   const target = selected ? spaceCenter(selected) : CENTER.clone();
@@ -897,6 +958,7 @@ function walkRoute(link, dir) {
 function walkTo(entry){
   if (walking) return;
   const route = walkRoute(entry.link, entry.dir);
+  eyeArrival=camera.quaternion.clone();
   // Якщо ми щойно прийшли через інший вихід того ж рівня, ідемо від поточної точки.
   route.points[0] = eyeFloor;
   const walk = createWalk(route.points, camera.quaternion.clone(), route.arrival);
@@ -1192,7 +1254,8 @@ function renderLayers(){
 function syncUI(){
   document.getElementById('mOverview').classList.toggle('on', mode === 'overview');
   document.getElementById('mEye').classList.toggle('on', mode === 'eye');
-  document.getElementById('hint').textContent = mode === 'eye'
+  document.getElementById('mFree').classList.toggle('on', mode === 'free');
+  document.getElementById('hint').textContent = mode === 'free' ? 'WASD / стрілки — рух · пробіл — стрибок · тягніть — огляд · Esc — вихід' : mode === 'eye'
     ? 'тягніть — роззирнутися · колесо — кут зору · Esc — огляд'
     : 'клік по об\'єму — вибрати · Esc — огляд';
   Object.entries(figures).forEach(([id, f]) => f.visible = !(mode === 'eye' && id === eyeAt));
@@ -1205,8 +1268,10 @@ function toast(msg){ const t = document.getElementById('toast'); t.textContent =
 
 document.getElementById('mOverview').onclick = () => { if (mode !== 'overview') enterOverview(); };
 document.getElementById('mEye').onclick = () => enterEye(selected || 'court');
+document.getElementById('mFree').onclick = enterFree;
 document.getElementById('mModel').onclick = () => setModel(model === 'mass' ? 'frame' : 'mass');
 addEventListener('keydown', e => {
+  if (mode==='free'){ if (e.key==='Escape') enterOverview(); return; }
   if (e.key === 'Escape'){ if (mode === 'eye') enterOverview(); else select(null); }
   if (e.key === 'e' || e.key === 'у') enterEye(selected || 'court');
   if (e.key === 'm' || e.key === 'ь') setModel(model === 'mass' ? 'frame' : 'mass');
@@ -1236,11 +1301,13 @@ setOverviewControls();
 if (new URLSearchParams(location.search).get('model') === 'mass') setModel('mass');
 if (new URLSearchParams(location.search).get('walk') === 'all') startBatch();
 if (new URLSearchParams(location.search).get('views') === 'check') runViews();
+if (new URLSearchParams(location.search).get('walk') === 'free') enterFree();
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05);
   if (batch) advanceBatch();
+  else if (mode==='free') updateFree(dt);
   else if (anim){ if (anim(dt)) anim = null; } else controls.update();
   if (layers.water.visible) water.update(dt);
   lantern.glow.scale.setScalar(7 + Math.sin(clock.elapsedTime*1.7)*.6 + Math.sin(clock.elapsedTime*4.3)*.25);

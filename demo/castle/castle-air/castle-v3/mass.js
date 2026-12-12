@@ -97,7 +97,7 @@ export function miters(pts){
  *   slabs  — { space, kind:'floor'|'roof', P, y0, y1, holes:[[x0,z0,x1,z1]] }
  *   posts  — { space, x, z, y0, y1, s }; skipped — стовпи, які не поставлено, бо їх торкається маршрут
  *   roofs  — { space, tris:[[x,y,z]×3] } похилі дахи (лише для ока)
- *   steps  — { link, a:[x,y,z], b:[x,y,z], w, rise } сходинки: проступ від a до b, верх на висоті b
+ *   steps  — { link, top:[[x,y,z]×4], rise } сходинки з косими стиками на поворотах
  *   strips — { link, a, b, w, type } пласкі відрізки сходів між маршами
  *   ways   — { link, type, w, h, deck, sides } решта шляхів суцільною стрічкою (див. miters)
  *   openings — { space, link?, edge, kind:'door'|'window'|'bay', u0, u1, y0, y1 } для звіту
@@ -239,19 +239,60 @@ export function buildMassModel({ SPACES, LINKS, footprint, centroid, PERIMETER, 
   // ways — одна стрічка на шлях: deck — точки настилу (у сходів лише пласкі відрізки є смугами, решта —
   // сходинки), sides — той самий шлях, обрізаний по контурах кінцевих просторів: стіни тунелю, щілини,
   // бортики й дах галереї закінчуються на стіні простору, а не заходять усередину.
-  const ways = [];
+  const ways = [], turns = [];
   for (const L of LINKS){
     if (L.type === 'water') continue;
-    const id = `${L.a}→${L.b}`, w = L.w ?? 2, pts = L.path;
+    const id = `${L.a}→${L.b}`, w = L.w ?? 2;
+    const pts = L.path.slice();
+    const landings=[];
+    for (const side of L.type==='stair'?['a','b']:[]){
+      const sp = byId[L[side]]; if (!sp || L.at?.[side] != null) continue;
+      const end = side === 'a' ? pts[0] : pts.at(-1), P=footprint(sp);
+      if (Math.abs(end[1]-sp.y) > .05) continue;
+      const eye=endFloor(L,side,byId), length=Math.hypot(eye[0]-end[0],eye[2]-end[2]);
+      if (length<.05) continue;
+      // Share a flat lip between the stair and the room, including a hatch edge.
+      const reach=Math.min(length,1.7), q=reach/length;
+      const inner=[end[0]+(eye[0]-end[0])*q,sp.y,end[2]+(eye[2]-end[2])*q];
+      if (inPoly(inner[0],inner[2],P)) landings.push({link:id,a:inner,b:end,w,type:L.type});
+    }
+    strips.push(...landings);
+    // At a sharp bend a short tread cannot absorb a full miter: its
+    // corners cross over and leave a hole. Finish each flight square and
+    // join them with one level landing, shared by rendering and walking.
+    const bends = new Map(), reach = w*.5;
+    if (L.type==='stair' && L.turnLandings) for (let i=1;i<pts.length-1;i++){
+      const [a,p,b]=pts.slice(i-1,i+2), u=[p[0]-a[0],p[2]-a[2]], v=[b[0]-p[0],b[2]-p[2]];
+      const l=Math.hypot(...u), r=Math.hypot(...v);
+      if (Math.min(l,r)<w || Math.min(Math.abs(a[1]-p[1]),Math.abs(b[1]-p[1]))<.05 ||
+          (u[0]*v[0]+u[1]*v[1])/(l*r)>.5) continue;
+      const shift=(d,s)=>[p[0]+d[0]*s,p[1],p[2]+d[1]*s];
+      const ends=[shift(u,-reach/l),shift(v,reach/r)];
+      bends.set(i,ends);
+      for (const [j,d,len] of [[0,u,l],[1,v,r]]){
+        // Two square-ended sections overlap at the bend. Lower the second
+        // surface slightly to avoid z-fighting without creating a step.
+        const [x,y,z]=ends[j], dy=j*.004, nx=-d[1]/len*reach, nz=d[0]/len*reach;
+        const q=shift(d,(j?-1:1)*reach/len);
+        const top=[[x+nx,y-dy,z+nz],[q[0]+nx,y-dy,q[2]+nz],[q[0]-nx,y-dy,q[2]-nz],[x-nx,y-dy,z-nz]];
+        turns.push({link:id,top:j ? top.reverse() : top});
+      }
+    }
+    const offsets = miters(pts);
     for (let i = 0; i < pts.length - 1; i++){
-      const a = pts[i], b = pts[i + 1], dy = b[1] - a[1];
+      const a = bends.get(i)?.[1] ?? pts[i], b = bends.get(i+1)?.[0] ?? pts[i+1], dy = b[1] - a[1];
       if (L.type === 'stair' && Math.abs(dy) > 0.05){
         const k = Math.max(1, Math.round(Math.abs(dy) / 0.18));
         for (let s = 0; s < k; s++){
           const t0 = s / k, t1 = (s + 1) / k, lerp = t => [a[0] + (b[0] - a[0]) * t, a[1] + dy * t, a[2] + (b[2] - a[2]) * t];
           // проступ сходинки на висоті її верху: на підйомі — верх кінця кроку, на спуску — початку
           const p0 = lerp(t0), p1 = lerp(t1), yTop = Math.max(p0[1], p1[1]);
-          steps.push({ link: id, a: [p0[0], yTop, p0[2]], b: [p1[0], yTop, p1[2]], w, rise: Math.abs(dy) / k });
+          const dx=b[0]-a[0], dz=b[2]-a[2], len=Math.hypot(dx,dz)||1;
+          const n=[-dz/len,dx/len];
+          const corner=(p,m,sign)=>[p[0]+m[0]*w*sign/2,yTop,p[2]+m[1]*w*sign/2];
+          const n0=s===0&&!bends.has(i)?offsets[i]:n, n1=s===k-1&&!bends.has(i+1)?offsets[i+1]:n;
+          const top=[corner(p0,n0,1),corner(p1,n1,1),corner(p1,n1,-1),corner(p0,n0,-1)];
+          steps.push({ link: id, top, rise: Math.abs(dy) / k });
         }
       } else if (L.type === 'stair') strips.push({ link: id, a, b, w, type: L.type });
     }
@@ -263,7 +304,7 @@ export function buildMassModel({ SPACES, LINKS, footprint, centroid, PERIMETER, 
   }
   const { fence, hedges, gates } = PERIMETER && groundH ? buildPerimeter(PERIMETER, groundH, SPACES.map(footprint), routes)
     : { fence: [], hedges: [], gates: [] };
-  return { walls, slabs, posts, skipped, roofs, steps, strips, ways, openings, fence, hedges, gates, byId };
+  return { walls, slabs, posts, skipped, roofs, steps, strips, turns, ways, openings, fence, hedges, gates, byId };
 }
 
 /**

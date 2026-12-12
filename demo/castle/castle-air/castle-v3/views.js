@@ -56,7 +56,8 @@ export function wayBoxes(ways){
         const a = [pts[i][0] + m[i][0] * o, pts[i][2] + m[i][1] * o], b = [pts[i + 1][0] + m[i + 1][0] * o, pts[i + 1][2] + m[i + 1][1] * o];
         const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz); if (len < 1e-3) continue;
         out.push({ space: 'link:' + W.link, a, ux: dx / len, uz: dz / len, len, t,
-          y0: Math.min(pts[i][1], pts[i + 1][1]) + lo, y1: Math.max(pts[i][1], pts[i + 1][1]) + hi, what: W.type === 'crack' ? 'стіна щілини' : W.type === 'tunnel' ? 'тунель' : 'поручні' });
+          y0: Math.min(pts[i][1], pts[i + 1][1]) + lo, y1: Math.max(pts[i][1], pts[i + 1][1]) + hi,
+          grade: [pts[i][1], pts[i + 1][1], lo, hi], what: W.type === 'crack' ? 'стіна щілини' : W.type === 'tunnel' ? 'тунель' : 'поручні' });
       }
   }
   return out;
