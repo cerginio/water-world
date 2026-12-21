@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Дім над затокою · Замок IV</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#153f42;background:#d5e9f1;font:15px system-ui}
+canvas{display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:24px 3vw;pointer-events:none}
+header{top:0;background:linear-gradient(#f6f5eede,transparent)}
+footer{bottom:0;justify-content:center}
+h1{font:normal clamp(22px,3vw,34px) Georgia;margin:4px 0}
+small{font-size:11px;font-weight:650;letter-spacing:.21em}
+nav,output,button,select{pointer-events:auto;border-radius:22px}
+nav,output{padding:5px;background:#fffaf0f2;box-shadow:0 3px 24px #14374421}
+button,select{color:inherit;background:transparent;font:inherit;border:0;padding:10px 15px;cursor:pointer}
+button:hover,select:hover{background:#e8e4d7}
+button.active,#door{background:#154f51;color:white}
+output{padding:10px 18px;font-size:13px;text-align:center}
+@media(max-width:600px){header,footer{padding:12px}button,select{padding:9px;font-size:13px}}
+</style>
+<header>
+<div><small>ЗАМОК IV　 /　 ЕСКІЗ</small><h1>Дім над затокою</h1></div>
+<nav><button id="outside" class="active">Огляд</button>
+<button id="walk">Прогулянка</button>
+<select id="spot" aria-label="Перейти до місця"><option disabled selected value="">Місця</option></select></nav>
+</header>
+<footer><button id="door" hidden>Зачинити двері</button><output></output></footer>
+<script type="module" src="./main.js"></script>
+</html>
