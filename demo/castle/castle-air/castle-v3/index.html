@@ -68,6 +68,11 @@
   #walkRows td:not(:first-child){text-align:right;padding-left:8px;white-space:nowrap}
   body.free aside,body.free #mEye,body.free #mModel,body.free header h1{display:none}
   body.free canvas{touch-action:none;cursor:grab}
+  #studyControls{display:none}
+  body.study header,body.study aside,body.study #toast{display:none}
+  body.study #studyControls{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    display:flex;gap:6px;max-width:calc(100% - 24px);z-index:6}
+  #studyControls button{background:var(--panel);min-height:44px}
   #walkPad{display:none;position:fixed;left:20px;bottom:24px;width:112px;height:112px;border-radius:50%;border:1px solid var(--accent);background:var(--panel);touch-action:none;z-index:5}
   #walkPad i{position:absolute;left:40px;top:40px;width:30px;height:30px;border-radius:50%;background:var(--accent);pointer-events:none}
   #walkJump{display:none;position:fixed;right:20px;bottom:24px;min-width:76px;height:60px;touch-action:none;z-index:5}
@@ -113,6 +118,11 @@
 <div id="toast"></div>
 <div id="walkPad" aria-label="Стік руху"><i></i></div>
 <button type="button" class="btn" id="walkJump">Стрибок</button>
+<div id="studyControls" aria-label="Запис прогулянки">
+  <button type="button" class="btn" id="studyStart">Почати прогулянку</button>
+  <button type="button" class="btn" id="studyFinish" hidden>Завершити</button>
+  <button type="button" class="btn" id="studyDownload" hidden>Завантажити JSON</button>
+</div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -127,6 +137,7 @@ import { buildMassModel, endFloor, miters } from './mass.js';
 import { checkViews, viewTarget, visiblePoint, solidsOf, COURT_SHARE } from './views.js';
 import { createWalkWorld, createWalkTerrain } from './free-walk.js';
 import { bindWalkInput } from './walk-input.js';
+import { createStudy } from './study.js';
 // Дані плану й рельєф — у plan.js, перевірка намірів — у check.js (її ж бере node check.mjs).
 
 
@@ -859,13 +870,47 @@ const roomRotation = sp => viewRotation(V(...sp.look).sub(eyeAbove(roomFloor(sp)
 
 const groundMesh=mass.getObjectByName('ground');
 let walkWorld,walker,yaw,pitch,previousModel,freeStart,freeLook,eyeArrival;
-const walkInput=bindWalkInput(renderer.domElement,document.getElementById('walkPad'),document.getElementById('walkJump'),()=>mode==='free',(dx,dy)=>{
+const query = new URLSearchParams(location.search), studyMode = query.get('study') === '1';
+const studyStart = document.getElementById('studyStart'), studyFinish = document.getElementById('studyFinish');
+const studyDownload = document.getElementById('studyDownload');
+let study, studyReport, studyDeadline;
+function finishStudy(now){
+  studyReport = study.finish(Math.min(now, studyDeadline)); study = null;
+  walkInput.reset();
+  document.body.classList.remove('free');
+  studyFinish.hidden = true; studyDownload.hidden = false; studyDownload.focus();
+}
+studyStart.onclick = () => {
+  enterFree();
+  const now = performance.now();
+  study = createStudy(now); studyDeadline = now + 600_000;
+  study.sample(now, walker.feet, walker.grounded);
+  document.getElementById('app').style.visibility = '';
+  studyStart.hidden = true; studyFinish.hidden = false;
+};
+studyFinish.onclick = () => finishStudy(performance.now());
+studyFinish.onkeydown = e => { if (e.code === 'Space') e.stopPropagation(); };
+studyDownload.onclick = () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(studyReport,null,2)+'\n'], {type:'application/json'}));
+  const a = document.createElement('a'); a.href = url; a.download = 'castle-v3-walk.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+document.addEventListener('visibilitychange', () => {
+  if (!study || !document.hidden) return;
+  const now = performance.now();
+  if (now >= studyDeadline) finishStudy(now);
+  else study.interrupt(now, 'background');
+});
+const walkInput=bindWalkInput(renderer.domElement,document.getElementById('walkPad'),document.getElementById('walkJump'),()=>mode==='free' && (!studyMode || !!study),(dx,dy)=>{
   yaw-=dx; pitch=clamp(pitch-dy,-1.45,1.45);
 });
-function updateFree(dt){
+function updateFree(dt, now){
   const [x,z]=walkInput.motion(), pace=3.2*dt;
   if (dt>0) walker=walkWorld.tick(walker,(x*Math.cos(yaw)-z*Math.sin(yaw))*pace,(-x*Math.sin(yaw)-z*Math.cos(yaw))*pace,dt,walkInput.takeJump());
-  if (walker.feet[1]<.5){ walker=freeSpawn(); ({yaw,pitch}=freeLook); walkInput.reset(); }
+  if (walker.feet[1]<.5){
+    study?.interrupt(now, 'respawn');
+    walker=freeSpawn(); ({yaw,pitch}=freeLook); walkInput.reset();
+  }
   const {feet}=walker;
   camera.position.set(feet[0],feet[1]+EYE,feet[2]);
   camera.rotation.set(pitch,yaw,0,'YXZ');
@@ -1258,7 +1303,7 @@ function syncUI(){
   document.getElementById('hint').textContent = mode === 'free' ? 'WASD / стрілки — рух · пробіл — стрибок · тягніть — огляд · Esc — вихід' : mode === 'eye'
     ? 'тягніть — роззирнутися · колесо — кут зору · Esc — огляд'
     : 'клік по об\'єму — вибрати · Esc — огляд';
-  Object.entries(figures).forEach(([id, f]) => f.visible = !(mode === 'eye' && id === eyeAt));
+  Object.entries(figures).forEach(([id, f]) => f.visible = !studyMode && !(mode === 'eye' && id === eyeAt));
   renderList(); renderDetails();
 }
 
@@ -1271,6 +1316,7 @@ document.getElementById('mEye').onclick = () => enterEye(selected || 'court');
 document.getElementById('mFree').onclick = enterFree;
 document.getElementById('mModel').onclick = () => setModel(model === 'mass' ? 'frame' : 'mass');
 addEventListener('keydown', e => {
+  if (studyMode) return;
   if (mode==='free'){ if (e.key==='Escape') enterOverview(); return; }
   if (e.key === 'Escape'){ if (mode === 'eye') enterOverview(); else select(null); }
   if (e.key === 'e' || e.key === 'у') enterEye(selected || 'court');
@@ -1280,7 +1326,7 @@ addEventListener('keydown', e => {
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
 renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
 renderer.domElement.addEventListener('pointerup', e => {
-  if (!down || Math.hypot(e.clientX-down[0], e.clientY-down[1]) > 5 || mode !== 'overview' || anim) return;
+  if (studyMode || !down || Math.hypot(e.clientX-down[0], e.clientY-down[1]) > 5 || mode !== 'overview' || anim) return;
   ndc.set(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight)*2+1);
   ray.setFromCamera(ndc, camera);
   const fills = []; layers.volumes.traverse(o => { if (o.name === 'fill') fills.push(o); });
@@ -1298,21 +1344,37 @@ addEventListener('resize', () => {
 
 renderLayers(); renderCheck(); renderViews(); syncUI();
 setOverviewControls();
-if (new URLSearchParams(location.search).get('model') === 'mass') setModel('mass');
-if (new URLSearchParams(location.search).get('walk') === 'all') startBatch();
-if (new URLSearchParams(location.search).get('views') === 'check') runViews();
-if (new URLSearchParams(location.search).get('walk') === 'free') enterFree();
+if (studyMode) {
+  document.body.classList.add('study');
+  labelRenderer.domElement.style.visibility = 'hidden';
+  controls.enabled = false;
+  setModel('mass');
+  // До «Почати» залишаємо нейтральний екран, щоб не показувати карту чи стартову сцену згори.
+  document.getElementById('app').style.visibility = 'hidden';
+} else {
+  if (query.get('model') === 'mass') setModel('mass');
+  if (query.get('walk') === 'all') startBatch();
+  if (query.get('views') === 'check') runViews();
+  if (query.get('walk') === 'free') enterFree();
+}
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
+  if (studyMode && (!study || document.hidden)) return;
   const dt = Math.min(clock.getDelta(), .05);
   if (batch) advanceBatch();
-  else if (mode==='free') updateFree(dt);
+  else if (mode==='free') {
+    const now = performance.now();
+    if (study && now >= studyDeadline) { finishStudy(now); return; }
+    updateFree(dt, now);
+    study?.sample(now, walker.feet, walker.grounded);
+  }
   else if (anim){ if (anim(dt)) anim = null; } else controls.update();
   if (layers.water.visible) water.update(dt);
   lantern.glow.scale.setScalar(7 + Math.sin(clock.elapsedTime*1.7)*.6 + Math.sin(clock.elapsedTime*4.3)*.25);
   for (const f of Object.values(figures)) f.rotation.y = Math.atan2(camera.position.x - f.position.x, camera.position.z - f.position.z);
-  renderer.render(scene, camera); labelRenderer.render(scene, camera); declutter();
+  renderer.render(scene, camera);
+  if (!studyMode) { labelRenderer.render(scene, camera); declutter(); }
 });
 </script>
 </body>
