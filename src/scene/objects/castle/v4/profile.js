@@ -128,7 +128,8 @@ function fitGrid(height) {
 
 function occupies(X, Z) {
   const [x, z] = local(X, Z)
-  return plan.pads.some(p => Math.abs(x - p.x) <= p.w / 2 + 2 && Math.abs(z - p.z) <= p.d / 2 + 2)
+  return plan.apron.some(p=>Math.abs(p.x-x)<=p.w/2+2 && Math.abs(p.z-z)<=p.d/2+2)
+    || plan.pads.some(p => Math.abs(x - p.x) <= p.w / 2 + 2 && Math.abs(z - p.z) <= p.d / 2 + 2)
     || routes.some(({ u, v, sx, sz, length, width, y, Y, kx, kz, steps }) => {
       if (steps) return steps.some(p=>Math.abs(p.x-x)<=p.w/2+2 && Math.abs(p.z-z)<=p.d/2+2)
       const t = Math.max(0, Math.min(length, (x - u) * sx + (z - v) * sz))

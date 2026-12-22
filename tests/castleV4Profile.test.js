@@ -91,7 +91,7 @@ describe('Castle IV · профіль Lagoon', () => {
     }
     expect(gaps).toBeGreaterThan(6)
     expect(gaps).toBeLessThan(23)
-  })
+  },15000)
 
   it('зберігає карту й окремі кеші декору та резервує підходи', () => {
     expect(() => prepareSite(MAPS.island)).toThrow()

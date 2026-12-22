@@ -21,6 +21,13 @@ const ground = (x,z) => mesh.at(x,z)
 const climb=[[104,38],[102,36],[99,32.6],[95,32.4],[93,32.4],[90,33.6],[86,36.8],[83,38],[78,38]]
 const sea=[[73,38],[70,39.5],[66,42.4],[62,42.6],[59,42.4],[55,39],[52.5,38],[46,38]]
 
+const garden=[[78,31],[77,26],[75.9,23],[75.9,17],[76.7,14],[78,9],[78,4]]
+const workshop=[[70.8,4],[46.5,10],[39,10],[39,16],[46,32.45],[46,38]]
+const pool=[[37.9,38],[34,38],[17,38],[9,38]]
+const dunes=[[85.2,4],[109,4]]
+const bath=[[46,43.55],[46,65],[46,72]]
+const reverse=(path,start)=>[...path].reverse().concat([start])
+
 function follow(w,points) {
   for (const [u,v] of points) {
     const [X,Z]=plan.world(u,v)
@@ -74,6 +81,18 @@ test('три переходи в обидва боки по центру й бі
   }
   castle.dispose()
 })
+
+test('повернуті портали · дюни, Майстерня, галерея й Купальня в обидва боки',()=>{
+  const castle=buildCastleV4(ground)
+  const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+  const {x,z,yaw}=castle.spawn
+  w.place(x,z,yaw)
+  follow(w,[...climb,...garden,...dunes,...reverse(dunes,[78,4]),...workshop,
+    ...pool,...reverse(pool,[46,38]),...bath,...reverse(bath,[46,38]),
+    ...reverse(workshop,[78,4]),...reverse(garden,[78,38]),...sea,...reverse(sea,[78,38])])
+  expect(w.state.y).toBe(7)
+  castle.dispose()
+},30000)
 
 describe('Castle IV · Lagoon', () => {
   test.each([false,true])('обидва напрямки, dunes=%s', dunes => {

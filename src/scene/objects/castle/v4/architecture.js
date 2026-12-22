@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import {places,towers,paths,routes,route,slabsFor,passageHeight} from './plan.js'
+import {pavilion,galleryRoof} from './pavilions.js'
+import {places,towers,routes,angles,apron,slabsFor,passageHeight} from './plan.js'
 
 // Лише архітектура. Вода, берег і пальми належать сцені Lagoon.
 export function architecture(ground){
@@ -131,7 +132,7 @@ export function architecture(ground){
       }
       draw(a,at(end))
     }
-    const timber=kind==='timber', low=kind==='garden', wall=kind==='wall'
+    const timber=kind==='timber', low=kind==='garden', wall=kind==='wall'||kind==='plain'
     for(let i=1;i<edge.length;i++){
       const a=edge[i-1], b=edge[i]
       if(!low && !wall)strip(a,b,cream,.32,.205,.15)
@@ -156,7 +157,7 @@ export function architecture(ground){
     const start=.26,end=length-.26
     pier(start)
     pier(end)
-    if(low)return
+    if(low||kind==='plain')return
     if(wall){
       // Два ряди з перев'язкою. У заглиблених швах видно основу муру.
       for(let row=0;row<2;row++){
@@ -226,7 +227,7 @@ export function architecture(ground){
           return side<0 ? [...outer,...inner.reverse()] : [...inner,...outer.reverse()]
         }
         const index=side<0?0:1
-        const h=['wall','garden'].includes(rails[index]) ? caps[index] : .15
+        const h=['wall','plain','garden'].includes(rails[index]) ? caps[index] : .15
         prism(stone,band(0,rail),from.level+h,to.level+h,h+base)
       }
     }
@@ -237,6 +238,7 @@ export function architecture(ground){
       cone(cream,x,-14,z,.75,.48,level+14-.65)
     }
   }
+  curvedPath(apron,['balusters','balusters'])
   const openings={}
   for(const link of routes){
     const {a,b,width,sx,sz,u,v,length,y,Y,kx,kz}=link
@@ -302,13 +304,12 @@ export function architecture(ground){
     }
   }
   // Житлові крила вздовж трьох горизонтальних галерей.
-  for(const edge of paths){
-    const {sx,u,v,length,y,Y}=route(edge)
+  for(const {a,sx,u,v,length,y,Y,width} of routes){
     if(!length||y!==Y||y===64)continue
     const center=u+sx*length/2, count=Math.round(length/5),bay=length/count
     const depth=y===24?11:8
     floor(center,y,v,length,depth)
-    const gap=edge[2]+.32
+    const gap=width+.32
     for(const dir of [-1,1])for(const side of [-1,1]){
       box(cream,center+dir*(length/2-.16),y-.06,v+side*(depth+gap)/4,.32,5.66,(depth-gap)/2,true)
     }
@@ -329,6 +330,10 @@ export function architecture(ground){
     }
     box(ivory,center,y+5.6,v,length,.28,depth+.35)
     box(cream,center,-2,v,length-.25,y-5,depth-1)
+    if(a==='pool'){
+      galleryRoof(add,u,y+5.88,v,bay,count)
+      continue
+    }
     for(const sign of [-1,1]){
       const g=new T.BoxGeometry(length+.34,.38,depth*.53)
       const p=g.attributes.position
@@ -466,6 +471,10 @@ export function architecture(ground){
 
   for(const [key,[,x,y,z,w,d]] of Object.entries(places)){
     if(!w||towers.flat().includes(key))continue
+    if(angles[key]){
+      pavilion(key,add,floors,walls)
+      continue
+    }
     floor(x,y,z,w,d,key==='home'||key==='nest'?0xd39970:0xffe5bc)
     box(stone,x,y-.82,z,w+.24,.44,d+.24)
     if(key==='deep'){
@@ -520,7 +529,7 @@ export function architecture(ground){
     }
     const bottom=key==='quay'||key==='tide'?-12:-2
     box(cream,x,bottom,z,w-.55,y-.82-bottom,d-.55,true)
-    const h=({home:5.4,nest:3.9,west:5,dawn:6.4,sky:8,east:5,reed:5.2,grove:0})[key]
+    const h=({home:5.4,nest:3.9,west:5,sky:8,east:5,grove:0})[key]
     for(const [sx,sz] of [[1,0],[-1,0],[0,1],[0,-1]]){
       const span=sx?d:w, gap=key==='sea'&&sz===1?10:openings[key+':'+sx+','+sz]||0
       const section=(offset,base,width,height,c,solid=true)=>{
@@ -580,12 +589,12 @@ export function architecture(ground){
     const mid=a+Math.PI/48
     add(new T.BoxGeometry(.67,.14,.21),stone,4.87*Math.sin(mid),6.89,79+4.87*Math.cos(mid),mid)
   }
-  for(const [x,y,z,s] of [[-11,24,9,1.8],[1,24,0,1.5],[50,30,-32,1.2],[-52,10,80,1.45],[-44,10,72,1.4],[-44,10,80,1.15],[-51,10,72,1.1],[80,7,42,.86]])tree(x,y,z,s)
+  for(const [x,y,z,s] of [[-11,24,9,1.8],[1,24,0,1.5],[50,30,-32,1.2],[-52,10,80,1.45],[-44,10,72,1.4],[-44,10,80,1.15],[-51,10,72,1.1],[81,7,43.55,.86]])tree(x,y,z,s)
   for(const [x,y,z,r] of [[12,13,40,2.7],[4,13,40,2.4],[50,3,75,2.6],[9,34,-42,1.8],[42,30,-33,1.75]]){
     cone(stone,x,y,z,r,r,.26)
     cone(0x54b8bf,x,y+.26,z,r-.14,r-.14,.035)
   }
-  for(const [x,y,z,w] of [[-55,24,8,4],[4,6,76,4],[-11,24,11,3],[75,14,7,3],[35,18,14,3],[-67,16,36,4],[42,3,75,3],[48,13,42,3]]){
+  for(const [x,y,z,w] of [[-55,24,8,4],[4,6,76,4],[-11,24,11,3],[35,18,14,3],[-67,16,36,4],[42,3,75,3]]){
     box(wood,x,y,z,w,.43,1,true)
     box(0xe7a673,x,y+.43,z,w,.14,1)
   }
@@ -640,7 +649,7 @@ export function architecture(ground){
   walls.push([-4.8,44,-62.1,1.3,.65,1.3])
   for(let j=0;j<3;j++)add(new T.TorusGeometry(1.45+j*.24,.045,6,56).rotateX(Math.PI/2),gold,-4.8,44.035,-62.1)
   // Аркада під верхньою галереєю спирається на бічні пілони обабіч зали.
-  const bridge=route(paths.find(([a])=>a==='cedar3'))
+  const bridge=routes.find(({a})=>a==='cedar3')
   const bridgeZ=x=>bridge.v+(x-bridge.u)*bridge.kz
   const piers=[bridge.u,-19,16,bridge.u+bridge.length]
   for(let i=1;i<piers.length;i++){
@@ -649,7 +658,7 @@ export function architecture(ground){
   }
   // Нижні сходи проходять у порталах під аркадою.
   for(const x of piers.slice(1,-1)){
-    const link=route(paths.find(([a])=>a===(x<0?'cedar':'sky')))
+    const link=routes.find(({a})=>a===(x<0?'cedar':'sky'))
     const z=link.v+(x-link.u)*link.kz
     const radius=link.width/2+1.1
     for(const side of [-1,1]){

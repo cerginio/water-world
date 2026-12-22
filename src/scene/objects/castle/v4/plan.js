@@ -38,9 +38,9 @@ export const places={
   spring:['Джерело',5,34,-40,16,10],
   court:['Грушевий двір',-6,24,4,26,18],
   east:['Майстерня',39,18,10,15,12],
-  reed:['Чайний дім',78,14,4,12,10],
+  reed:['Чайний дім',78,14,4,14,9],
   wind:['Мис вітру',78,7,38,10,14],
-  dawn:['Східна лоджія',46,13,38,13,13],
+  dawn:['Східна лоджія',46,13,38,16,11],
   pool:['Водяне дзеркало',8,13,38,18,12],
   west:['Веранда',-63,16,33,18,12],
   orchard:['Цитрусовий сад',-47,10,76,16,18],
@@ -61,18 +61,31 @@ export const paths=[
   ['grove','spring',3],['court','pool',7],['pool','sea',6],['pool','dawn',3],
   ['cedar3','pearl4',3.6]
 ]
+// Розворот до бухти, уздовж садового схилу та вздовж морської аркади.
+// Локальний зсув дверей зберігає вісь підходу на гребені.
+export const angles={wind:.17,reed:-.24,dawn:-.13}
+function portal(id,sx,sz,width) {
+  const [,x,y,z,w,d]=places[id]
+  const angle=angles[id]??0, c=Math.cos(angle), s=Math.sin(angle)
+  const reach=(sx?w:d)/2
+  const offset=reach*Math.tan(angle)
+  const X=sx*reach-sz*offset, Z=sz*reach+sx*offset
+  return {x:x+c*X+s*Z,z:z-s*X+c*Z,y,angle,sx,sz,offset,width}
+}
+
 export function route([a,b,width]){
-  const [,x,y,z,w,d]=places[a], [,X,Y,Z,W,D]=places[b]
+  const [,x,y,z,,d]=places[a], [,X,Y,Z,,D]=places[b]
   // Вхід з пірса потрапляє на бічний майданчик сходів маяка.
   if(a==='light'&&b==='quay')return {a,b,width,sx:0,sz:-1,u:X,v:z-d/2,length:z-d/2-Z-D/2,y,Y,kx:0,kz:0}
   // Торці прилягають до фасадів, а марш іде навскіс між центрами дверей.
   const across=Math.abs(X-x)>Math.abs(Z-z)
   const sx=across?Math.sign(X-x):0, sz=across?0:Math.sign(Z-z)
-  const u=x+sx*w/2,v=z+sz*d/2
-  const length=sx*(X-u)-W/2*Math.abs(sx)+sz*(Z-v)-D/2*Math.abs(sz)
+  const start=portal(a,sx,sz,width), end=portal(b,-sx,-sz,width)
+  const {x:u,z:v}=start
+  const length=sx*(end.x-u)+sz*(end.z-v)
   const kx=sz ? (X-x)/(sz*length) : 0
   const kz=sx && length ? (Z-z)/(sx*length) : 0
-  return {a,b,width,sx,sz,u,v,length,y,Y,kx,kz}
+  return {a,b,width,sx,sz,u,v,length,y,Y,kx,kz,start,end}
 }
 
 // Відстань уздовж осі порталу, бічний зсув праворуч, ширина, рівень.
@@ -88,6 +101,7 @@ function itinerary({a,b,width,length,y,Y}) {
   if (a==='wind' && b==='dawn') return [
     start, [8,-4.6,4.2,10], [9.5,-4.6,6,10], [11,-4.6,4.2,10], end,
   ]
+  if (angles[a] || angles[b]) return [start,end]
 }
 
 // Вибірка за довжиною дуги, щоб на вигині не змінювався крок.
@@ -107,14 +121,20 @@ function flight(link, start, end) {
     const f=i/count, distance=f*length
     const j=Math.max(1,distances.findIndex(d => d>=distance))
     const t=(j-1+(distance-distances[j-1])/(distances[j]-distances[j-1]))/64
-    const x=u+sx*(s+run*t)-sz*offset(t), z=v+sz*(s+run*t)+sx*offset(t)
+    const distanceAlong=s+run*t
+    const x=u+(sx+sz*link.kx)*distanceAlong-sz*offset(t)
+    const z=v+(sz+sx*link.kz)*distanceAlong+sx*offset(t)
+    // За три метри від порога поступово вирівнюємо торець уздовж маршу.
+    const angle=link.start.angle*Math.max(0,1-distanceAlong/3)
+      +link.end.angle*Math.max(0,1-(link.length-distanceAlong)/3)
     // На крутих віражах зменшуємо розворот проступів, зберігаючи внутрішній край.
     const slope=6*t*(1-t)*(H-h)/run
     const turn=slope*Math.min(1,run*run/(8*Math.abs(H-h)*Math.max(w,W)/2))
     const half=(w+(W-w)*f)/2
     function point(side) {
-      const along=-turn*side*half-(fan ? 1.35*f*side*side : 0)
-      return [x+sx*along-sz*side*half,z+sz*along+sx*side*half]
+      const across=Math.cos(angle)*side*half
+      const along=(Math.sin(angle)-turn)*side*half-(fan ? 1.35*f*side*side : 0)
+      return [x+sx*along-sz*across,z+sz*along+sx*across]
     }
     return {x,z,level:y+(Y-y)*f,half,point}
   })
@@ -142,7 +162,7 @@ function curvedSteps(link) {
       steps.push({
         id:link.a+'-'+link.b,from,to,cells,y,
         x:(left+right)/2,z:(near+far)/2,w:right-left,d:far-near,
-        thickness:link.b==='beach' ? Math.min(.38,y-link.Y-.02) : .38,
+        thickness:['beach','dunes'].includes(link.b) ? Math.min(.38,y-link.Y-.02) : .38,
       })
     }
   }
@@ -156,9 +176,15 @@ const railings={
   'wind-dawn':['arches','balusters'],
 }
 export const routes = paths.map(route).map(link => ({
-  ...link, steps:curvedSteps(link), rails:railings[link.a+'-'+link.b],
+  ...link, steps:link.a==='pool' && link.b==='dawn' ? undefined : curvedSteps(link),
+  rails:railings[link.a+'-'+link.b]??['plain','plain'],
 }))
-export const bends = routes.flatMap(link => link.steps ?? [])
+// Від останньої арки прямої галереї до косого порога — відкрита перемичка.
+const gallery=routes.find(r=>r.a==='pool' && r.b==='dawn')
+const apron=curvedSteps({...gallery,u:34,length:gallery.end.x-34})
+gallery.length=34-gallery.u
+export {apron}
+export const bends = [...routes.flatMap(link => link.steps ?? []),...apron]
 export const passageHeight = 3.4
 export const seaPassages = routes.filter(({a,b}) => a === 'deep' || b === 'deep')
 
@@ -168,7 +194,8 @@ export const pads = Object.entries(places)
   .map(([id, [, x, y, z, w, d]]) => {
     const tower = towers.some(ids => ids[0] === id)
     const bottom = tower ? -14 : ['deep', 'quay', 'tide'].includes(id) ? -12 : -2
-    return { id, x, y, z, w, d, thickness: .38, bottom }
+    const angle=angles[id]??0, c=Math.cos(angle), s=Math.abs(Math.sin(angle))
+    return { id, x, y, z, w:w*c+d*s, d:d*c+w*s, thickness: .38, bottom }
   })
 
 export function slabsFor(link) {
@@ -194,4 +221,4 @@ export function slabsFor(link) {
   })
 }
 
-export const slabs = [...pads, ...routes.flatMap(slabsFor)]
+export const slabs = [...pads, ...apron, ...routes.flatMap(slabsFor)]
