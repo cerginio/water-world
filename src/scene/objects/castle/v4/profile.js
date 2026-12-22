@@ -1,3 +1,4 @@
+import { reefHeight } from './reef.js'
 import { ISLAND_SIZE } from '../../../islandHeight.js'
 import { TERRAIN_SEGMENTS } from '../../../terrainGrid.js'
 import { lagoonLand } from '../../../lagoonHeight.js'
@@ -146,7 +147,7 @@ export function prepareSite(baseMap) {
     const [x, z] = local(X, Z)
     const original = baseMap.heightAt(X, Z)
     const land = lagoonLand(X, Z)
-    if (land <= 4) return original
+    if (land <= 4) return reefHeight(x,z,original)
     const h = ground(x, z, original, land)
     if (x < -112 || x > 115 || z < -113 || z > 115) return h
     return h + correction(X, Z) * smooth((land - 4) / 2) * smooth((115 - x) / 2)
@@ -165,7 +166,7 @@ export function prepareSite(baseMap) {
     return decor
   }
   const map = Object.freeze({
-    ...baseMap, rockySlopes: true, heightAt, decor: getDecor,
+    ...baseMap, rockySlopes: true, reefCenter: world(38,180), heightAt, decor: getDecor,
     blocked: (x, z) => occupies(x, z) || (blocked ??= decorBlocked(getDecor()))(x, z),
   })
   return { map, plan, occupies }

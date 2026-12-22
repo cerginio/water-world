@@ -208,6 +208,10 @@ const CAUSTICS = /* glsl */`
 `;
 
 const FOG = /* glsl */`
+#ifdef REEF_CENTER
+  float trench = (1.0-smoothstep(18.,30.,distance(vWPos.xz,REEF_CENTER))) * smoothstep(4.,15.,-vWPos.y);
+  outgoingLight = mix(outgoingLight,vec3(.001,.013,.043)+outgoingLight*.055,trench);
+#endif
   vec3 fdir = normalize(vWPos - cameraPosition);
   float fogAmt = 1.0 - exp(-length(vWPos - cameraPosition) * uFogDensity);
   outgoingLight = mix(outgoingLight, textureLod(uSkyCube, vec3(fdir.x, max(fdir.y, 0.0), fdir.z), 3.0).rgb, fogAmt);
@@ -350,6 +354,7 @@ export function createTerrain({ map, env, caustics, floatShadow, water, absorpti
   const { geometry } = buildTerrain(heightAt);
   const groundMat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, envMapIntensity: 0.9 });
   if (map.rockySlopes) groundMat.defines = { ...groundMat.defines, ROCKY_SLOPES: '' };
+  if (map.reefCenter) groundMat.defines.REEF_CENTER = `vec2(${map.reefCenter.join(',')})`;
   patch(groundMat, uniforms, 'terrain');
   const ground = new THREE.Mesh(geometry, groundMat);
   ground.castShadow = ground.receiveShadow = true;

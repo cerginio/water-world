@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {reef} from './reef.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import {palette,localUV,exposure,weathered} from './finishes.js'
@@ -16,7 +17,7 @@ export function architecture(ground){
       1,0,kx,0, 0,1,0,0, kz,0,1,0, 0,0,0,1))
     return g
   }
-  let detailed=false
+  let detailed=false, inReef=false
   let level='common'
   function finish(c){
     if(c===gold)return 'brass'
@@ -28,7 +29,7 @@ export function architecture(ground){
   }
   function add(g,c,x,y,z,angle=0,kind=detailed?finish(c):undefined,wrapped=false,site){
     const tinted=!kind && c!==glass && c!==lantern
-    const key=tinted?'opaque':kind+'-'+c
+    const key=tinted?(inReef?'reef':'opaque'):kind+'-'+c
     if(!batches.has(key)) batches.set(key,{color:tinted?0xffffff:c,kind,tinted,common:[],near:[],far:[]})
     const flat=g.index?g.toNonIndexed():g
     if(tinted){
@@ -805,10 +806,13 @@ export function architecture(ground){
     const hi=Math.max(z+radius+.7,bridgeZ(x)+1.9)
     box(cream,x,47.3,(lo+hi)/2,1.65,.7,hi-lo)
   }
+  inReef=true
+  reef(add,ground)
+  inReef=false
   const makeMaterial=palette()
   const ranges=[]
   const vertices=parts=>parts.reduce((sum,g)=>sum+g.attributes.position.count,0)
-  for(const {color,kind,tinted,far,common,near} of batches.values()){
+  for(const [key,{color,kind,tinted,far,common,near}] of batches){
     const material=makeMaterial(color,kind)
     material.vertexColors=tinted
     if(color===glass) Object.assign(material,{transparent:true,opacity:.26,depthWrite:false,roughness:.14})
@@ -821,6 +825,23 @@ export function architecture(ground){
       ranges.push({geometry,start,count,end:start+shared})
     }
     const mesh=new T.Mesh(geometry,material)
+    if(key==='reef'){
+      mesh.name='Lagoon reef'
+      material.onBeforeCompile=shader=>{
+        shader.vertexShader='varying vec3 reefPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n reefPos=position;')
+        shader.fragmentShader='varying vec3 reefPos;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          vec3 p=reefPos;
+          float light=smoothstep(-16.,-2.,p.y);
+          float strata=sin(p.y*18.+sin(p.x*3.)+sin(p.z*4.));
+          float grain=fract(sin(dot(floor(p*47.),vec3(3.21,17.2,8.35)))*4375.1);
+          float wave=sin(p.x*4.+sin(p.z*3.1))+sin(p.z*5.+sin(p.x*5.)+p.y);
+          float glint=pow(max(0.,1.-abs(wave)),8.);
+          outgoingLight*=vec3(.69,.94,1.)*(.25+.85*light)*(.78+.18*strata+.23*grain+.82*glint*light);
+          outgoingLight=mix(outgoingLight,vec3(.004,.092,.14),.65*smoothstep(9.,36.,length(vViewPosition)));
+          #include <opaque_fragment>`)
+      }
+    }
     mesh.castShadow=color!==glass
     mesh.receiveShadow=true
     model.add(mesh)

@@ -1,4 +1,5 @@
 import { Raycaster, Vector3 } from 'three'
+import { shelves } from '../src/scene/objects/castle/v4/reef.js'
 import { architecture } from '../src/scene/objects/castle/v4/architecture.js'
 import { MAPS } from '../src/scene/maps.js'
 import { lagoonLand } from '../src/scene/lagoonHeight.js'
@@ -233,10 +234,12 @@ describe('Castle IV · профіль Lagoon', () => {
     expect(occupies(hut.x,hut.z)).toBe(false)
   })
 
-  it('зберігає базові висоти на березі й на дні', () => {
-    for (let x = -140; x <= 140; x += 5) for (let z = -130; z <= 200; z += 5) {
+  it('зберігає берег і дно поза двома улоговинами рифу', () => {
+    for (let x = -140; x <= 140; x += 5) for (let z = -130; z <= 225; z += 5) {
       const p = world(x,z)
-      if (lagoonLand(...p) <= 4) {
+      const west = x>8 && x<44 && z>148 && z<200
+      const south = x>28 && x<68 && z>176 && z<211
+      if (lagoonLand(...p) <= 4 && !west && !south) {
         expect(map.heightAt(...p)).toBe(base.heightAt(...p))
       }
     }
@@ -253,6 +256,32 @@ describe('Castle IV · профіль Lagoon', () => {
       // Промінь з-під землі зустрічає підошву нижче піску, а в
       // просвіті — нижню поверхню склепіння високо над головою.
       const ray=new Raycaster()
+      expect(ground(27,180)-ground(28,169)).toBeGreaterThan(12)
+      expect(ground(58,189)-ground(46,189)).toBeGreaterThan(15)
+      const reef=model.getObjectByName('Lagoon reef')
+      reef.geometry.computeBoundingBox()
+      expect(reef.geometry.boundingBox.max.y).toBeLessThan(-.5)
+      // На осі арки є перемичка, а під нею — наскрізний просвіт.
+      ray.set(new Vector3(23,0,170),new Vector3(0,-1,0))
+      expect(ray.intersectObject(reef)[0].point.y).toBeGreaterThan(-3)
+      ray.set(new Vector3(37,-6,170),new Vector3(-1,0,0))
+      expect(ray.intersectObject(reef).some(hit=>hit.distance<19)).toBe(false)
+      for(const x of [44,50]){
+        ray.set(new Vector3(x,-5.5,179),new Vector3(0,0,1))
+        expect(ray.intersectObject(reef)[0].distance).toBeLessThan(13)
+      }
+      expect(shelves.length).toBeGreaterThan(0)
+      for(const [x,z,r,top] of shelves){
+        expect(ground(x,z)).toBeLessThan(top)
+        ray.set(new Vector3(x,0,z),new Vector3(0,-1,0))
+        expect(ray.intersectObjects(model.children).some(hit=>Math.abs(hit.point.y-top)<.001)).toBe(true)
+        ray.set(new Vector3(x,-32,z),new Vector3(0,1,0))
+        expect(ray.intersectObjects(model.children)[0].point.y).toBeLessThan(ground(x,z))
+        expect(x+r<38 || z-r>177).toBe(true)
+      }
+      for(const [x,z] of [[28,169],[46,189]]){
+        expect(ground(x,z)).toBeLessThan(base.heightAt(...world(x,z))-8)
+      }
       for(const [x,z] of [[71,38.5],[56,39],[94,32],[85,37.5],[76,18],[77,27],[63.2,42.6]]){
         ray.set(new Vector3(x,-3,z),new Vector3(0,1,0))
         const base=ray.intersectObjects(model.children)[0].point.y
