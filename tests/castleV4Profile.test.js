@@ -73,16 +73,45 @@ describe('Castle IV · профіль Lagoon', () => {
     expect(Math.min(edges,center,outlet,dry)).toBeGreaterThan(0)
     const rail=meshes.find(m=>m.material.color.getHex()===0xb46a3e)
     const {position:p,uv}=rail.geometry.attributes
-    let length=0
-    for(let i=0;i<p.count;i+=36){
+    // Лава й поручень мають спільний матеріал. Знаходимо верхні грані
+    // за серединою початкового ребра кожної секції садового маршу.
+    const garden=routes.find(r=>r.a==='reed'&&r.b==='wind').steps
+    let length=0, section=0
+    for(let i=0;i<p.count && section<garden.length;i+=3){
       // Середини ближнього й дальнього краю верхньої грані кожної секції.
       const mid=(a,b)=>new Vector3().fromBufferAttribute(p,i+a)
         .lerp(new Vector3().fromBufferAttribute(p,i+b),.5).setY(0)
+      const {from}=garden[section]
+      const [x,z]=from.point(1-.1/from.half)
+      if(rail.geometry.attributes.normal.getY(i)<.5 || Math.abs(p.getY(i)-from.level-1.04)>.001 ||
+        mid(0,4).distanceTo(new Vector3(x,0,z))>.001)continue
+      section++
       length+=mid(0,4).distanceTo(mid(1,2))
       expect(uv.getX(i+2)).toBeCloseTo(length,3)
       expect(uv.getY(i+2)).toBeCloseTo(uv.getY(i),5)
     }
+    expect(section).toBe(garden.length)
     expect(length).toBeGreaterThan(10)
+  })
+
+  it('тераса й портал · опора декору та просвіт на висоті очей',()=>{
+    const {model,walls}=architecture(()=>0)
+    for(const mesh of model.children){
+      expect(mesh.geometry.attributes.position.array.every(Number.isFinite)).toBe(true)
+    }
+    const decor=walls.filter(([x,y,z,w])=>
+      (y===4 && x>94 && x<97 && z<31 && z>29) ||
+      (y===7 && x>80 && x<83 && w>.69 && w<.73 && z>35 && z<41))
+    expect(decor).toHaveLength(4)
+    for(const [x,y,z] of decor){
+      const ray=new Raycaster(new Vector3(x,y+.01,z),new Vector3(0,-1,0),0,.02)
+      expect(ray.intersectObjects(model.children)[0]?.point.y).toBeCloseTo(y,4)
+    }
+    const eye=new Vector3(96,5.62,31.1)
+    for(const target of [new Vector3(94,4.6,43),new Vector3(83,8.62,38)]){
+      const ray=new Raycaster(eye,target.clone().sub(eye).normalize(),0,eye.distanceTo(target))
+      expect(ray.intersectObjects(model.children)[0]?.distance).toBeUndefined()
+    }
   })
 
   it('CASTLE-3 · боковини маршу й огорожі не перекриваються в одній площині', () => {

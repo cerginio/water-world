@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {urn,vine} from './planting.js'
 import {places,angles,routes} from './plan.js'
 
 const ivory=0xfff6df, sand=0xc49274, gold=0xe6a24e, jade=0x397d82,
@@ -97,6 +98,16 @@ export function pavilion(id,add,floors,walls,ground){
       block(tea?cedar:sand,u,.74,t,sx?.26:length,.11,sz?.26:length)
     }
   }
+  if(id==='wind'){
+    const entry=doors.find(p=>p.sx===1)
+    for(const side of [-1,1]){
+      const u=w/2-1.25,t=entry.offset+side*(entry.width/2+.1)
+      urn((g,color,x,v,z)=>put(g.scale(1,1.3,1),color,x,1.3*v,z),u,t)
+      const [a,b,l,r]=bounds(u,t,.7,.7)
+      walls.push([a,y,b,l,1.3,r,kx,kz])
+    }
+  }
+  if(tea)vine(put,-3.3,front,h)
   function post(u,t){
     const r=tea?.14:.23
     block(sand,u,0,t,.57,.32,.57)

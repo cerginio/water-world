@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import {palette,localUV,exposure,weathered} from './finishes.js'
+import {terrace,borderPlants} from './planting.js'
 import {pavilion,galleryRoof} from './pavilions.js'
 import {places,towers,routes,angles,apron,slabsFor,passageHeight} from './plan.js'
 
@@ -186,6 +187,7 @@ export function architecture(ground){
     const start=.26,end=length-.26
     pier(start)
     pier(end)
+    if(low||kind==='wall')borderPlants(add,at,length,cap,low)
     if(low||kind==='plain')return
     if(wall){
       // Два ряди з перев'язкою. У заглиблених швах видно основу муру.
@@ -286,6 +288,7 @@ export function architecture(ground){
     // Злив на зламі морського краю першої тераси.
     let drain
     if(steps[0].id==='wind-beach'){
+      terrace(steps,add,walls)
       const lip=steps.find(s=>s.from.level===s.to.level && s.from.half>s.to.half).from
       const [x,z]=lip.point(1), y=lip.level-.13
       box(stone,x,y-.14,z+.09,.44,.16,.46)
