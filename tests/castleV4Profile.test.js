@@ -1,3 +1,4 @@
+import { architecture } from '../src/scene/objects/castle/v4/architecture.js'
 import { MAPS } from '../src/scene/maps.js'
 import { lagoonLand } from '../src/scene/lagoonHeight.js'
 import { prepareSite } from '../src/scene/objects/castle/v4/profile.js'
@@ -37,6 +38,40 @@ function extrema(mesh, { x, z, w, d }) {
 }
 
 describe('Castle IV · профіль Lagoon', () => {
+  it('CASTLE-3 · боковини маршу й огорожі не перекриваються в одній площині', () => {
+    // У готовому Float32-меші шукаємо вертикальні грані за ребром у плані.
+    // Перетин трикутника посередині ребра дає інтервал висот.
+    const key = (x,z) => Math.fround(x) + ',' + Math.fround(z)
+    const edge = (a,b) => a < b ? a+'|'+b : b+'|'+a
+    const sides = new Map()
+    for (const {from,to} of plan.bends) {
+      for (const sign of [-1,1]) {
+        sides.set(edge(key(...from.point(sign)), key(...to.point(sign))), [])
+      }
+    }
+    expect(sides.size).toBeGreaterThan(100)
+    const { model } = architecture(() => 0)
+    for (const {geometry} of model.children) {
+      const p = geometry.attributes.position
+      for (let i=0; i<p.count; i+=3) {
+        const [a,b,c] = [i,i+1,i+2].map(j => key(p.getX(j),p.getZ(j)))
+        if (a!==b && a!==c && b!==c) continue
+        const spans = sides.get(edge(a,a===b ? c : b))
+        if (!spans) continue
+        const single = a===b ? i+2 : a===c ? i+1 : i
+        const heights = [i,i+1,i+2].filter(j => j!==single).map(j => (p.getY(j)+p.getY(single))/2)
+        spans.push([Math.min(...heights),Math.max(...heights)])
+      }
+    }
+    for (const [id,spans] of sides) {
+      expect(spans.length,id).toBeGreaterThanOrEqual(2)
+      spans.sort((a,b) => a[0]-b[0])
+      for (let i=1; i<spans.length; i++) {
+        expect(spans[i-1][1]-spans[i][0], id).toBeLessThanOrEqual(1e-5)
+      }
+    }
+  })
+
   it('зберігає карту й окремі кеші декору та резервує підходи', () => {
     expect(() => prepareSite(MAPS.island)).toThrow()
     expect(map.id).toBe('lagoon')
@@ -48,7 +83,11 @@ describe('Castle IV · профіль Lagoon', () => {
     expect(map.decor().palms.some(p => occupies(p.x, p.z))).toBe(false)
     expect(map.decor().palms.length).toBeGreaterThan(0)
     for (const [,x,,z] of Object.values(places)) expect(map.blocked(...world(x,z))).toBe(true)
-    for (const {u,v,sx,sz,length,kx,kz} of routes) expect(occupies(...world(u+(sx+sz*kx)*length/2,v+(sz+sx*kz)*length/2))).toBe(true)
+    for (const {u,v,sx,sz,length,kx,kz,steps} of routes) {
+      if (steps) {
+        for (const {from} of steps) expect(occupies(...world(from.x,from.z))).toBe(true)
+      } else expect(occupies(...world(u+(sx+sz*kx)*length/2,v+(sz+sx*kz)*length/2))).toBe(true)
+    }
     const { hut } = map.decor()
     expect(map.blocked(hut.x,hut.z)).toBe(true)
     expect(occupies(hut.x,hut.z)).toBe(false)
@@ -81,6 +120,16 @@ describe('Castle IV · профіль Lagoon', () => {
         const [,x,,z] = places[id]
         const steps = plan.slabsFor(route)
         const last = steps.at(-1)
+        if (id==='beach') {
+          for (const [,a,b] of last.cells) {
+            for (let i=0;i<=10;i++) {
+              const X=a[0]+(b[0]-a[0])*i/10, Z=a[1]+(b[1]-a[1])*i/10
+              const sand=mesh.at(...world(X,Z)).height
+              expect(sand).toBeGreaterThan(0)
+              expect(Math.abs(last.y-sand)).toBeLessThanOrEqual(.17)
+            }
+          }
+        }
         const {min,max} = extrema(mesh, {x: x+.05, z, w: .1, d: last.d})
         expect(min).toBeGreaterThan(0)
         rise = Math.max(rise, Math.abs(last.y-min), Math.abs(last.y-max))

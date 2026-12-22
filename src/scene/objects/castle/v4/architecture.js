@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import {places,towers,paths,route,slabsFor,passageHeight} from './plan.js'
+import {places,towers,paths,routes,route,slabsFor,passageHeight} from './plan.js'
 
 // Лише архітектура. Вода, берег і пальми належать сцені Lagoon.
 export function architecture(ground){
@@ -75,15 +75,63 @@ export function architecture(ground){
       add(page,lantern,x,y,z,angle)
     }
   }
+  // Вершини в плані йдуть від початку до кінця вздовж лівого краю,
+  // потім назад правим. Торці вертикальні навіть на похилій накривці.
+  function prism(color,cell,start,end,depth,finishDepth=depth) {
+    const vertices=[]
+    for(const bottom of [false,true]) {
+      cell.forEach(([x,z],i)=>{
+        const far=i===1||i===2
+        const drop=far?finishDepth:depth
+        vertices.push(x,(far?end:start)-(bottom?drop:0),z)
+      })
+    }
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+    g.setIndex([0,2,1,0,3,2,4,5,6,4,6,7,
+      0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7])
+    const flat=g.toNonIndexed()
+    flat.computeVertexNormals()
+    add(flat,color,0,0,0)
+  }
+  function curvedPath(steps) {
+    for(const [i,{from,to,y,cells}] of steps.entries()){
+      const color=from.level===to.level || i%2===0 ? cream : 0xf6d8af
+      // Проступ закінчується біля внутрішньої грані парапету.
+      // До спільного низу зовнішню боковину утворює тільки парапет.
+      function border(side,inset) {
+        const edge=p=>p.point(side*(1-inset/p.half))
+        return [edge(from),edge(to)]
+      }
+      const rail=.2, base=.82
+      for(const [j,cell] of cells.entries()){
+        const left=j===0 ? border(-1,rail) : cell.slice(0,2)
+        const right=j===cells.length-1 ? border(1,rail).reverse() : cell.slice(2)
+        prism(color,[...left,...right],y,y,y-from.level+base,y-to.level+base)
+      }
+      for(const side of [-1,1]){
+        function band(inset,width) {
+          const outer=border(side,inset), inner=border(side,inset+width)
+          return side<0 ? [...outer,...inner.reverse()] : [...inner,...outer.reverse()]
+        }
+        prism(stone,band(0,rail),from.level+.78,to.level+.78,.78+base)
+        prism(ivory,band(-.03,.26),from.level+.88,to.level+.88,.1)
+      }
+    }
+    for(const fraction of [.21,.5,.79]){
+      const {x,z,level}=steps[Math.floor(steps.length*fraction)].from
+      cone(cream,x,-14,z,.75,.48,level+14-.65)
+    }
+  }
   const openings={}
-  for(const edge of paths){
-    const link=route(edge)
+  for(const link of routes){
     const {a,b,width,sx,sz,u,v,length,y,Y,kx,kz}=link
     const dx=sx+sz*kx, dz=sz+sx*kz
     const covered = a==='deep'||b==='deep'
     openings[a+':'+sx+','+sz]=openings[b+':'+(-sx)+','+(-sz)]=width
     if(length===0)continue // Суміжні кімнати мають спільний поріг.
     if(y===Y&&y<64)continue
+    if(link.steps){curvedPath(link.steps);continue}
     const steps=slabsFor(link)
     const n=steps.length, stride=length/n
     for(const [i,step] of steps.entries()){

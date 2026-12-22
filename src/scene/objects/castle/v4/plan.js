@@ -75,7 +75,82 @@ export function route([a,b,width]){
   return {a,b,width,sx,sz,u,v,length,y,Y,kx,kz}
 }
 
-export const routes = paths.map(route)
+// Відстань уздовж осі порталу, бічний зсув праворуч, ширина, рівень.
+// Рівні сусідні відмітки задають майданчик. Усі стики мають осьову дотичну.
+function itinerary({a,b,width,length,y,Y}) {
+  const start = [0,0,width,y], end = [length,0,width,Y]
+  if (a==='wind' && b==='beach') return [
+    start, [10,-5.6,4.2,4], [12.5,-5.6,6.6,4], [15,-5.6,4.2,4], [22,0,3.8,1.3], [length,0,7,Y],
+  ]
+  if (a==='reed' && b==='wind') return [
+    start, [5,1.3,3,11.7], [8,2.1,4,11.7], [14,2.1,3,9.3], [17,1.2,4,9.3], end,
+  ]
+  if (a==='wind' && b==='dawn') return [
+    start, [8,-4.6,4.2,10], [9.5,-4.6,6,10], [11,-4.6,4.2,10], end,
+  ]
+}
+
+// Вибірка за довжиною дуги, щоб на вигині не змінювався крок.
+function flight(link, start, end) {
+  const [s,h,w,y] = start, [S,H,W,Y] = end
+  const {sx,sz,u,v} = link
+  const run = S-s
+  const offset = t => h+(H-h)*t*t*(3-2*t)
+  const distances = [0]
+  for (let i=1;i<=64;i++) {
+    distances.push(distances[i-1]+Math.hypot(run/64,offset(i/64)-offset((i-1)/64)))
+  }
+  const length = distances.at(-1)
+  const fan = link.b==='beach' && S===link.length
+  const count = y===Y ? Math.ceil(length/.55) : Math.ceil(Math.abs(Y-y)/(fan ? .095 : .17))
+  return Array.from({length:count+1}, (_,i) => {
+    const f=i/count, distance=f*length
+    const j=Math.max(1,distances.findIndex(d => d>=distance))
+    const t=(j-1+(distance-distances[j-1])/(distances[j]-distances[j-1]))/64
+    const x=u+sx*(s+run*t)-sz*offset(t), z=v+sz*(s+run*t)+sx*offset(t)
+    // На крутих віражах зменшуємо розворот проступів, зберігаючи внутрішній край.
+    const slope=6*t*(1-t)*(H-h)/run
+    const turn=slope*Math.min(1,run*run/(8*Math.abs(H-h)*Math.max(w,W)/2))
+    const half=(w+(W-w)*f)/2
+    function point(side) {
+      const along=-turn*side*half-(fan ? 1.35*f*side*side : 0)
+      return [x+sx*along-sz*side*half,z+sz*along+sx*side*half]
+    }
+    return {x,z,level:y+(Y-y)*f,half,point}
+  })
+}
+
+function curvedSteps(link) {
+  const knots=itinerary(link)
+  if (!knots) return
+  const steps=[]
+  for (let k=1;k<knots.length;k++) {
+    const sections=flight(link,knots[k-1],knots[k])
+    const fan=link.b==='beach' && k===knots.length-1
+    for (let i=1;i<sections.length;i++) {
+      const from=sections[i-1], to=sections[i]
+      const y=(from.level+to.level)/2
+      const cells=[]
+      const n=fan ? 12 : 1
+      for (let j=0;j<n;j++) {
+        const l=2*j/n-1, r=2*(j+1)/n-1
+        cells.push([from.point(l),to.point(l),to.point(r),from.point(r)])
+      }
+      const points=cells.flat()
+      const xs=points.map(p=>p[0]), zs=points.map(p=>p[1])
+      const left=Math.min(...xs), right=Math.max(...xs), near=Math.min(...zs), far=Math.max(...zs)
+      steps.push({
+        id:link.a+'-'+link.b,from,to,cells,y,
+        x:(left+right)/2,z:(near+far)/2,w:right-left,d:far-near,
+        thickness:link.b==='beach' ? Math.min(.38,y-link.Y-.02) : .38,
+      })
+    }
+  }
+  return steps
+}
+
+export const routes = paths.map(route).map(link => ({...link, steps:curvedSteps(link)}))
+export const bends = routes.flatMap(link => link.steps ?? [])
 export const passageHeight = 3.4
 export const seaPassages = routes.filter(({a,b}) => a === 'deep' || b === 'deep')
 
@@ -88,7 +163,9 @@ export const pads = Object.entries(places)
     return { id, x, y, z, w, d, thickness: .38, bottom }
   })
 
-export function slabsFor({ a, b, sx, sz, u, v, length, y, Y, width, kx, kz }) {
+export function slabsFor(link) {
+  if (link.steps) return link.steps
+  const { a, b, sx, sz, u, v, length, y, Y, width, kx, kz } = link
   if (!length) return []
   const gallery = y === Y && y < 64
   const breadth = gallery ? (y === 24 ? 11 : 8) : width - .4

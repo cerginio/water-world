@@ -112,7 +112,8 @@ function fitGrid(height) {
 
   for (const id of ['beach', 'dunes']) {
     const [, x, y, z] = places[id]
-    fit({ x, z, y, w: .2, d: routes.find(r => r.b === id).width }, true)
+    const approach = routes.find(r => r.b === id)
+    fit({ x, z, y, w: .2, d: approach.steps?.at(-1).d ?? approach.width }, true)
   }
   for (const slab of slabs) fit(slab)
   const delta = (i, j) => nodes.get(key(i, j))?.delta ?? 0
@@ -128,7 +129,8 @@ function fitGrid(height) {
 function occupies(X, Z) {
   const [x, z] = local(X, Z)
   return plan.pads.some(p => Math.abs(x - p.x) <= p.w / 2 + 2 && Math.abs(z - p.z) <= p.d / 2 + 2)
-    || routes.some(({ u, v, sx, sz, length, width, y, Y, kx, kz }) => {
+    || routes.some(({ u, v, sx, sz, length, width, y, Y, kx, kz, steps }) => {
+      if (steps) return steps.some(p=>Math.abs(p.x-x)<=p.w/2+2 && Math.abs(p.z-z)<=p.d/2+2)
       const t = Math.max(0, Math.min(length, (x - u) * sx + (z - v) * sz))
       const half = y === Y && y < 64 ? (y === 24 ? 5.5 : 4) : width / 2
       return Math.hypot(x - u - t * (sx+sz*kx), z - v - t * (sz+sx*kz)) <= half + 2

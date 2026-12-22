@@ -1,22 +1,44 @@
 import { dryInterior } from './dryInterior.js'
 import { architecture } from './architecture.js'
-import { world, local, rotation } from './plan.js'
+import { world, local, rotation, bends } from './plan.js'
 
 const up = Object.freeze({ x: 0, y: 1, z: 0 })
 
 // Group nearby spans before running the exact skewed footprint checks.
-function byStrip(parts, depthIndex) {
+function byStrip(parts, depthIndex, unpack = part => [part[2], part[depthIndex]/2 + 1 + Math.abs(part[depthIndex + 2] ?? 0) * (part[3]/2 + 1)]) {
   const strips = new Map()
   const strip = z => Math.floor(z / 6)
   for (const part of parts) {
-    const z = part[2], skew = Math.abs(part[depthIndex + 2] ?? 0)
-    const reach = part[depthIndex]/2 + 1 + skew * (part[3]/2 + 1)
+    const [z, reach] = unpack(part)
     for (let i=strip(z-reach); i<=strip(z+reach); i++) {
       if (!strips.has(i)) strips.set(i, [])
       strips.get(i).push(part)
     }
   }
   return z => strips.get(strip(z)) ?? []
+}
+
+// Ребра комірки обходяться проти годинникової стрілки в площині XZ.
+function contains(cell,x,z) {
+  let [u,v]=cell[3]
+  for(const [a,b] of cell){
+    if((a-u)*(z-v)-(b-v)*(x-u)<-1e-7) return false
+    u=a
+    v=b
+  }
+  return true
+}
+
+function nearSegment([u,v],[a,b],x,z,r) {
+  const dx=a-u, dz=b-v
+  const t=Math.max(0,Math.min(1,((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz)))
+  return (x-u-dx*t)**2+(z-v-dz*t)**2 < r*r
+}
+
+const beach=bends.filter(step=>step.id==='wind-beach').at(-1)
+function atBeach(x,z) {
+  return beach.cells.some(([,a,b])=>nearSegment(a,b,x,z,.32) ||
+    (z>=a[1] && z<=b[1] && x>=a[0]+(b[0]-a[0])*(z-a[1])/(b[1]-a[1])))
 }
 
 export function buildCastleV4(terrain, dunes = false) {
@@ -28,12 +50,18 @@ export function buildCastleV4(terrain, dunes = false) {
 
   const floorsAt = byStrip(floors, 4)
   const wallsAt = byStrip(walls, 5)
+  const bendsAt = byStrip(bends, 0, p => [p.z, p.d/2+1])
   function floorAt(x,z,feet) {
     let best
     if (z >= 79 && Math.hypot(x,z-79) < 4.54) best = 6
     for (const [X,Y,Z,w,d,kx=0,kz=0] of floorsAt(z)) {
       if (Math.abs(X-x-kx*(Z-z)) > w/2+1e-6 || Math.abs(Z-z-kz*(X-x)) > d/2+1e-6) continue
       if (best === undefined || Math.abs(Y-feet) < Math.abs(best-feet)) best = Y
+    }
+    for(const step of bendsAt(z)){
+      if(Math.abs(x-step.x)>step.w/2+1e-6 || Math.abs(z-step.z)>step.d/2+1e-6) continue
+      if(step.cells.some(cell=>contains(cell,x,z)) &&
+        (best===undefined || Math.abs(step.y-feet)<Math.abs(best-feet))) best=step.y
     }
     return best
   }
@@ -45,14 +73,21 @@ export function buildCastleV4(terrain, dunes = false) {
     const [u,v] = local(from.x,from.z)
     const here = floorAt(u,v,from.y)
     const aboard = here !== undefined && Math.abs(here-from.y) < .02
-    const entry = x >= 107.7 && (Math.abs(z-38) < 1.5 || Math.abs(z-4) < 1.4)
+    const entry = atBeach(x,z) || (x>=107.7 && Math.abs(z-4)<1.4)
     const next = floorAt(x,z,from.y)
     // Один підкрок walker може охопити кілька вузьких проступів.
     const supported = next !== undefined && Math.abs(next-from.y) <= .72 && (aboard || entry)
-    if (aboard && !supported && !(entry && x >= 108)) return null
+    if (aboard && !supported && !entry) return null
     const y = supported ? next : from.y
     if (wallsAt(z).some(([X,Y,Z,w,h,d,kx=0,kz=0]) => Y < y+1.85 && Y+h > y+.31 &&
       Math.abs(X-x-kx*(Z-z)) < w/2+radius && Math.abs(Z-z-kz*(X-x)) < d/2+radius)) return null
+    for(const step of bendsAt(z)){
+      if(Math.abs(step.y-y)>1.3 || Math.abs(step.x-x)>step.w/2+radius+.2 ||
+        Math.abs(step.z-z)>step.d/2+radius+.2) continue
+      const first=step.cells[0],last=step.cells.at(-1)
+      if(nearSegment(first[0],first[1],x,z,radius+.2) ||
+        nearSegment(last[2],last[3],x,z,radius+.2)) return null
+    }
     if (supported) return { x:to.x, y, z:to.z, normal:up }
   }
 

@@ -17,6 +17,64 @@ const { geometry } = buildTerrain(map.heightAt)
 const mesh = new TerrainContact(geometry,geometry.parameters.width)
 const ground = (x,z) => mesh.at(x,z)
 
+// Орієнтири в координатах палацу незалежні від генератора проступів.
+const climb=[[104,38],[102,36],[99,32.6],[95,32.4],[93,32.4],[90,33.6],[86,36.8],[83,38],[78,38]]
+const sea=[[73,38],[70,39.5],[66,42.4],[62,42.6],[59,42.4],[55,39],[52.5,38],[46,38]]
+
+function follow(w,points) {
+  for (const [u,v] of points) {
+    const [X,Z]=plan.world(u,v)
+    for (let i=0;i<200 && Math.hypot(X-w.state.x,Z-w.state.z)>.13;i++) {
+      w.state.yaw=Math.atan2(X-w.state.x,Z-w.state.z)
+      w.step(1/60,{forward:1,run:true})
+    }
+    expect(Math.hypot(X-w.state.x,Z-w.state.z), 'target '+[u,v]+' at '+plan.local(w.state.x,w.state.z)).toBeLessThan(.14)
+  }
+}
+
+test('три переходи в обидва боки по центру й біля обох огорож', () => {
+  const castle=buildCastleV4(ground)
+  function pose(x,z,y) {
+    const [X,Z]=plan.world(x,z)
+    return {x:X,z:Z,y}
+  }
+  for(const id of ['wind-beach','reed-wind','wind-dawn']){
+    const steps=plan.bends.filter(step=>step.id===id)
+    expect(steps.length).toBeGreaterThan(0)
+    for(const reverse of [false,true]) for(const side of [-.61,0,.61]){
+      const order=reverse ? steps.slice().reverse() : steps
+      const start=reverse ? order[0].to : order[0].from
+      const end=reverse ? order.at(-1).from : order.at(-1).to
+      let p=pose(...start.point(side),start.level)
+      for(const {from,to,cells,y} of order){
+        const [x,z]=from.point(side), [u,v]=to.point(side)
+        const q=pose((x+u)/2,(z+v)/2,p.y)
+        const next=castle.resolveWalk(p,q,.255)
+        expect(next?.y,id+' '+[side,x,z]).toBeCloseTo(y,6)
+        expect(Math.abs(next.y-p.y)).toBeLessThanOrEqual(.170001)
+        p=next
+        if(reverse || side!==0) continue
+        for(const edge of [-1,1]){
+          const rim=pose(...from.point(edge),y)
+          expect(castle.resolveWalk(p,rim,.255)).toBeNull()
+        }
+        for(const cell of cells) {
+          for(let i=0;i<4;i++){
+            const [a,b]=cell[i], [c,d]=cell[(i+1)%4], [e,f]=cell[(i+2)%4]
+            expect((c-a)*(f-d)-(d-b)*(e-c)).toBeGreaterThan(0)
+          }
+        }
+      }
+      expect(Math.abs(p.y-end.level)).toBeLessThanOrEqual(.170001)
+    }
+  }
+  // На старих прямих осях над схилом немає підлоги.
+  for(const p of [pose(95,38,4),pose(62,38,10)]) {
+    expect(castle.resolveWalk(p,p,.255)).toBeUndefined()
+  }
+  castle.dispose()
+})
+
 describe('Castle IV · Lagoon', () => {
   test.each([false,true])('обидва напрямки, dunes=%s', dunes => {
     const castle = buildCastleV4(ground,dunes)
@@ -24,10 +82,12 @@ describe('Castle IV · Lagoon', () => {
     const {x,z,yaw} = castle.spawn
     w.place(x,z,yaw)
     const X = () => plan.local(w.state.x,w.state.z)[0]
-    for (let i=0; i<300 && X()>78; i++) w.step(1/30,{forward:1,run:true})
+    if (!dunes) follow(w,climb)
+    else for (let i=0; i<300 && X()>78; i++) w.step(1/30,{forward:1,run:true})
     expect(X()).toBeCloseTo(78,0)
     expect(w.state.y).toBe(dunes ? 14 : 7)
-    for (let i=0; i<400 && X()<109; i++) w.step(1/30,{forward:-1,run:true})
+    if (!dunes) follow(w,[...climb.slice().reverse(),[109.1,38]])
+    else for (let i=0; i<400 && X()<109; i++) w.step(1/30,{forward:-1,run:true})
     expect(X()).toBeGreaterThanOrEqual(109)
     expect(w.state.y).toBeCloseTo(ground(w.state.x,w.state.z).height)
     castle.dispose()
@@ -51,7 +111,9 @@ test('морське кільце в обох напрямках із сухим
     expect(state.y).toBeCloseTo(height,0)
     expect(state.swim).toBeNull()
   }
+  follow(walker,climb)
   walkTo(78,38,7)
+  follow(walker,sea)
   walkTo(46,38,13)
   const loop = [[46,72,3],[46,170,-5],[81,170,4],[81,72,5],[46,72,3]]
   for (const point of loop) walkTo(...point)
