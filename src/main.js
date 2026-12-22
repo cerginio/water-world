@@ -1155,6 +1155,7 @@ function renderFrame(dt) {
 
   const camY = camera.position.y;
   castleV4?.updateDetail(camera.position);
+  castleV4?.updateBasins(camera, elapsed, env.sun.direction, sunLight);
   const dry = castleV4?.dryAt(camera.position);
   const submerged = !dry && camY < camWater - 0.3, nearSurface = !dry && camY < camWater + 1.2;
   su.uCamSide.value = dry ? 0 : camY > camWater + 0.5 ? -1 : camY < camWater - 0.5 ? 1 : 0;

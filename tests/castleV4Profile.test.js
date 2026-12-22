@@ -39,6 +39,32 @@ function extrema(mesh, { x, z, w, d }) {
 }
 
 describe('Castle IV · профіль Lagoon', () => {
+  it('CASTLE-3 · вода всередині бортика, без дубля поверхні над дном',()=>{
+    const {model}=architecture(()=>0)
+    model.updateMatrixWorld()
+    const pools=model.children.filter(m=>m.isReflector)
+    expect(pools).toHaveLength(5)
+    for(const [x,y,z,r] of [[12,13,40,2.7],[4,13,40,2.4],[50,3,75,2.6],[9,34,-42,1.8],[42,30,-33,1.75]]){
+      const water=pools.find(m=>m.position.x===x && m.position.z===z)
+      expect(water.material.transparent).toBe(true)
+      expect(water.material.depthWrite).toBe(false)
+      const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,.49)
+      const hits=d=>{
+        ray.ray.origin.set(x+d,y+.5,z+.013)
+        return ray.intersectObjects(model.children)
+      }
+      for(const d of [.037,r-.19]){
+        const inside=hits(d)
+        expect(inside).toHaveLength(2)
+        expect(inside[0].object).toBe(water)
+        expect(inside[0].point.y).toBeCloseTo(y+.28,4)
+        expect(inside[1].point.y).toBeCloseTo(y+.08,4)
+      }
+      const rim=hits(r-.08)
+      expect(rim).toHaveLength(1)
+      expect(rim[0].point.y).toBeCloseTo(y+.37,4)
+    }
+  })
   it('панорама спрощує огорожі й зелень без зміни кількості груп, зблизька повертає деталі', () => {
     const {model,updateDetail}=architecture(()=>0)
     const ranges=()=>model.children.map(({geometry:g})=>[

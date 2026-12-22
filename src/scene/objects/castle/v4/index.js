@@ -42,7 +42,7 @@ function atBeach(x,z) {
 }
 
 export function buildCastleV4(terrain, dunes = false) {
-  const { model, floors, walls, supports, updateDetail } = architecture((x,z) => terrain(...world(x,z)).height)
+  const { model, floors, walls, supports, updateDetail, updateBasins } = architecture((x,z) => terrain(...world(x,z)).height)
   const [windX,windZ]=world(78,38)
   const [ox, oz] = world(0,0)
   model.position.set(ox,0,oz)
@@ -104,7 +104,7 @@ export function buildCastleV4(terrain, dunes = false) {
   const [x,z] = world(109,dunes ? 4 : 38)
   const [cx,cz] = world(92,184), [tx,tz] = world(0,-9)
   return {
-    group:model, resolveWalk, ...dryInterior(model),
+    group:model, resolveWalk, updateBasins, ...dryInterior(model),
     updateDetail({x,y,z}) {
       updateDetail(Math.hypot(x-windX,y-7,z-windZ))
     },
@@ -118,7 +118,8 @@ export function buildCastleV4(terrain, dunes = false) {
           mesh.geometry.dispose()
           if(mesh.material.map)textures.add(mesh.material.map)
           if(mesh.material.bumpMap)textures.add(mesh.material.bumpMap)
-          mesh.material.dispose()
+          if('isReflector' in mesh)mesh.dispose()
+          else mesh.material.dispose()
         }
       }
       for(const texture of textures)texture.dispose()

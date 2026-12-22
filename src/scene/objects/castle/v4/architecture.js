@@ -6,7 +6,7 @@ import {terrace,borderPlants} from './planting.js'
 import {pavilion,galleryRoof} from './pavilions.js'
 import {places,towers,routes,angles,apron,slabsFor,passageHeight} from './plan.js'
 
-// Лише архітектура. Вода, берег і пальми належать сцені Lagoon.
+import {basins} from './basins.js'
 export function architecture(ground){
   const model=new T.Group(), batches=new Map(), floors=[], walls=[], supports=[]
   const cream=0xffe6bc, ivory=0xfff6df, stone=0xc49274, gold=0xe6a24e,
@@ -729,10 +729,7 @@ export function architecture(ground){
     add(new T.BoxGeometry(.67,.14,.21),stone,4.87*Math.sin(mid),6.89,79+4.87*Math.cos(mid),mid)
   }
   for(const [x,y,z,s] of [[-11,24,9,1.8],[1,24,0,1.5],[50,30,-32,1.2],[-52,10,80,1.45],[-44,10,72,1.4],[-44,10,80,1.15],[-51,10,72,1.1],[81,7,43.55,.86]])tree(x,y,z,s)
-  for(const [x,y,z,r] of [[12,13,40,2.7],[4,13,40,2.4],[50,3,75,2.6],[9,34,-42,1.8],[42,30,-33,1.75]]){
-    cone(stone,x,y,z,r,r,.26)
-    cone(0x54b8bf,x,y+.26,z,r-.14,r-.14,.035)
-  }
+  const updateBasins=basins(model,add,stone)
   for(const [x,y,z,w] of [[-55,24,8,4],[4,6,76,4],[-11,24,11,3],[35,18,14,3],[-67,16,36,4],[42,3,75,3]]){
     box(wood,x,y,z,w,.43,1,true)
     box(0xe7a673,x,y+.43,z,w,.14,1)
@@ -840,5 +837,5 @@ export function architecture(ground){
       geometry.setDrawRange(distant?0:start,distant?end:count)
     }
   }
-  return {model,floors,walls,supports,updateDetail}
+  return {model,floors,walls,supports,updateDetail,updateBasins}
 }
