@@ -1,3 +1,4 @@
+import { marine } from './marine.js'
 import { dryInterior } from './dryInterior.js'
 import { architecture } from './architecture.js'
 import { world, local, rotation, bends } from './plan.js'
@@ -48,6 +49,8 @@ export function buildCastleV4(terrain, dunes = false) {
   model.position.set(ox,0,oz)
   model.rotation.y = rotation
   model.name = 'Castle IV'
+  const animate=marine(model), [reefX,reefZ]=world(39,176)
+  animate(0,Infinity)
 
   const floorsAt = byStrip(floors, 4)
   const wallsAt = byStrip(walls, 5)
@@ -105,6 +108,7 @@ export function buildCastleV4(terrain, dunes = false) {
   const [cx,cz] = world(92,184), [tx,tz] = world(0,-9)
   return {
     group:model, resolveWalk, updateBasins, ...dryInterior(model),
+    updateMarine({x,y,z},time) { animate(time,Math.hypot(x-reefX,y,z-reefZ)) },
     updateDetail({x,y,z}) {
       updateDetail(Math.hypot(x-windX,y-7,z-windZ))
     },
@@ -115,7 +119,8 @@ export function buildCastleV4(terrain, dunes = false) {
       const textures=new Set()
       for (const mesh of model.children) {
         if ('geometry' in mesh && 'material' in mesh) {
-          mesh.geometry.dispose()
+          if ('isInstancedMesh' in mesh) mesh.dispose()
+        mesh.geometry.dispose()
           if(mesh.material.map)textures.add(mesh.material.map)
           if(mesh.material.bumpMap)textures.add(mesh.material.bumpMap)
           if('isReflector' in mesh)mesh.dispose()

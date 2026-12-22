@@ -170,5 +170,15 @@ test('морське кільце в обох напрямках із сухим
     const [x,z] = plan.world(u,v)
     expect(castle.dryAt({x,y:1,z})).toBe(false)
   }
+  // Без перестановок між краями даху читальні.
+  const [sx,sz]=plan.world(35,170), [ex,ez]=plan.world(56,170)
+  walker.swimAt(sx,sz)
+  state.yaw=Math.atan2(ex-sx,ez-sz)
+  for(let i=0;i<600 && Math.hypot(ex-state.x,ez-state.z)>.15;i++){
+    walker.step(1/30,{forward:1,run:true})
+    expect(state.swim).not.toBeNull()
+    expect(castle.dryAt(walker.eyes().position)).toBe(false)
+  }
+  expect(Math.hypot(ex-state.x,ez-state.z)).toBeLessThan(.16)
   castle.dispose()
 }, 30000)

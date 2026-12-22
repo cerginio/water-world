@@ -26,6 +26,15 @@ export function reefHeight(x,z,h) {
 
 export function reef(add,ground) {
   wreck(add)
+  // Кам’яні ніші з відкритою полицею перед входом.
+  for(const [x,y,z,side] of [[34,-4.55,166.75,1],[42.45,-5.32,184,-1]]){
+    const base=ground(x,z)-.35
+    add(new CylinderGeometry(1.12,1.53,y-base,10),0x89715c,x,(base+y)/2,z)
+    for(const k of [-1,1]){
+      add(new DodecahedronGeometry(1).scale(.48,.53,.6),0x735d53,x+k*.85,y+.16,z-side*.59)
+    }
+    add(new DodecahedronGeometry(1).scale(1.12,.28,.59),0x936b52,x,y+.74,z-side*.72)
+  }
   // Асиметрична вапнякова перемичка між берегами західної ущелини.
   const spine=new CatmullRomCurve3([
     [25,-12,163],[24,-6,164],[25,-4,165],[24,-3,168],
