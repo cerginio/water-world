@@ -73,7 +73,11 @@ export function pavilion(id,add,floors,walls){
   }
   block(tea?0xe5b680:ivory,0,-.38,0,w,.38,d)
   block(sand,0,-.82,0,w+.18,.44,d+.18)
-  block(0xffe6bc,0,-y-2,0,w-.55,y+1.18,d-.55,true)
+  if(id==='wind'){
+    block(0xa77b60,0,-y-2,0,w-.24,3.46,d-.24,true)
+    block(sand,0,1.46-y,0,w-.12,.26,d-.12,true)
+    block(0xc79f7b,0,1.72-y,0,w-.55,y-2.54,d-.55,true)
+  }else block(0xffe6bc,0,-y-2,0,w-.55,y+1.18,d-.55,true)
   const doors=routes.flatMap(r=>r.a===id?[r.start]:r.b===id?[r.end]:[])
   for(const [sx,sz] of [[1,0],[-1,0],[0,1],[0,-1]]){
     const door=doors.find(p=>p.sx===sx && p.sz===sz)

@@ -42,7 +42,7 @@ function atBeach(x,z) {
 }
 
 export function buildCastleV4(terrain, dunes = false) {
-  const { model, floors, walls } = architecture((x,z) => terrain(...world(x,z)).height)
+  const { model, floors, walls, supports } = architecture((x,z) => terrain(...world(x,z)).height)
   const [ox, oz] = world(0,0)
   model.position.set(ox,0,oz)
   model.rotation.y = rotation
@@ -50,6 +50,11 @@ export function buildCastleV4(terrain, dunes = false) {
 
   const floorsAt = byStrip(floors, 4)
   const wallsAt = byStrip(walls, 5)
+  const supportsAt = byStrip(supports, 0, ({cell})=>{
+    const z=cell.map(p=>p[1])
+    const min=Math.min(...z), max=Math.max(...z)
+    return [(min+max)/2,(max-min)/2+1]
+  })
   const bendsAt = byStrip(bends, 0, p => [p.z, p.d/2+1])
   function floorAt(x,z,feet) {
     let best
@@ -81,6 +86,10 @@ export function buildCastleV4(terrain, dunes = false) {
     const y = supported ? next : from.y
     if (wallsAt(z).some(([X,Y,Z,w,h,d,kx=0,kz=0]) => Y < y+1.85 && Y+h > y+.31 &&
       Math.abs(X-x-kx*(Z-z)) < w/2+radius && Math.abs(Z-z-kz*(X-x)) < d/2+radius)) return null
+    for(const {cell,bottom,top} of supportsAt(z)){
+      if(bottom>=y+1.85 || top<=y+.31) continue
+      if(contains(cell,x,z) || cell.some((p,i)=>nearSegment(p,cell[(i+1)%4],x,z,radius))) return null
+    }
     for(const step of bendsAt(z)){
       if(Math.abs(step.y-y)>1.3 || Math.abs(step.x-x)>step.w/2+radius+.2 ||
         Math.abs(step.z-z)>step.d/2+radius+.2) continue

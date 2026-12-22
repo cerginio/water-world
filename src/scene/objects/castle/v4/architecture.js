@@ -6,7 +6,7 @@ import {places,towers,routes,angles,apron,slabsFor,passageHeight} from './plan.j
 
 // Лише архітектура. Вода, берег і пальми належать сцені Lagoon.
 export function architecture(ground){
-  const model=new T.Group(), batches=new Map(), floors=[], walls=[]
+  const model=new T.Group(), batches=new Map(), floors=[], walls=[], supports=[]
   const cream=0xffe6bc, ivory=0xfff6df, stone=0xc49274, gold=0xe6a24e,
     roof=0x26606a, tile=0x397d82, wood=0x94543c, rock=0x69647a
   function skew(g,kx,kz) {
@@ -205,6 +205,47 @@ export function architecture(ground){
       }
     }
   }
+  // Підпірна стіна повторює повороти настилу. Відступи лишають
+  // видимий звис плити й окремий виступ каменів склепіння.
+  function masonry(steps) {
+    const bridge=steps[0].id==='wind-dawn'
+    const sections=[steps[0].from,...steps.map(step=>step.to)]
+    const start=Math.round(steps.length*.19), end=steps.length-start
+    const profile=sections.map((p,i)=>{
+      function edge(side,inset){
+        // Розширення оглядового майданчика лишається над склепінням.
+        const half=bridge ? Math.min(1.95,p.half) : p.half
+        const [x,z]=p.point(side*(half-inset)/p.half)
+        // Заводимо торець за відступ цоколя під порогом.
+        if(i===0 || (i===steps.length && steps[0].id!=='wind-beach')){
+          const next=sections[i===0 ? 1 : i-1]
+          const k=.36/Math.hypot(p.x-next.x,p.z-next.z)
+          return [x+k*(p.x-next.x),z+k*(p.z-next.z)]
+        }
+        return [x,z]
+      }
+      const foot=Math.min(...[-1,0,1].map(side=>ground(...edge(side,.12))))-.35
+      const t=2*(i-start)/(end-start)-1
+      const vault=2.55+5.1*Math.sqrt(Math.max(0,1-t*t))
+      return {edge,foot,vault,top:p.level-.82}
+    })
+    for(let i=0;i<steps.length;i++){
+      const a=profile[i], b=profile[i+1]
+      // Наприкінці віяла плита вже занурена в пісок.
+      if(Math.min(a.top-a.foot,b.top-b.foot)<.02) break
+      const face=inset=>[a.edge(-1,inset),b.edge(-1,inset),b.edge(1,inset),a.edge(1,inset)]
+      const opening=bridge && i>=start && i<end
+      const bottomA=opening ? a.vault : a.foot, bottomB=opening ? b.vault : b.foot
+      const rim=opening ? .54 : 0
+      const body=face(.27)
+      prism(0xc79f7b,body,a.top,b.top,a.top-bottomA-rim,b.top-bottomB-rim)
+      if(opening){
+        prism(i%2 ? cream : 0xe7c59a,face(.12),bottomA+rim,bottomB+rim,rim)
+      }
+      supports.push({cell:opening?face(.12):body,bottom:Math.min(bottomA,bottomB),top:Math.max(a.top,b.top)})
+    }
+  }
+
   function curvedPath(steps,rails) {
     const caps=rails.map(kind=>kind==='garden' ? .53 : kind==='wall' ? .9 : .92)
     for(const [i,{from,to,y,cells}] of steps.entries()){
@@ -233,6 +274,10 @@ export function architecture(ground){
     }
     railing(steps,-1,rails[0],caps[0])
     railing(steps,1,rails[1],caps[1])
+    if(['wind-beach','reed-wind','wind-dawn'].includes(steps[0].id)) {
+      masonry(steps)
+      return
+    }
     for(const fraction of [.21,.5,.79]){
       const {x,z,level}=steps[Math.floor(steps.length*fraction)].from
       cone(cream,x,-14,z,.75,.48,level+14-.65)
@@ -681,5 +726,5 @@ export function architecture(ground){
   const lamp=new T.Mesh(new T.SphereGeometry(2.42,24,16),new T.MeshStandardMaterial({color:0xffbd56}))
   lamp.position.set(88,34.9,170)
   model.add(lamp)
-  return {model,floors,walls}
+  return {model,floors,walls,supports}
 }

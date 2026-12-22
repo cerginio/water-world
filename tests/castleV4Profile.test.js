@@ -129,6 +129,17 @@ describe('Castle IV · профіль Lagoon', () => {
     const mesh = new TerrainContact(geometry, geometry.parameters.width)
     try {
       let clearance = Infinity, rise = 0
+      const ground=(x,z)=>mesh.at(...world(x,z)).height
+      const {model}=architecture(ground)
+      // Промінь з-під землі зустрічає підошву нижче піску, а в
+      // просвіті — нижню поверхню склепіння високо над головою.
+      const ray=new Raycaster()
+      for(const [x,z] of [[71,38.5],[56,39],[94,32],[85,37.5],[76,18],[77,27],[63.2,42.6]]){
+        ray.set(new Vector3(x,-3,z),new Vector3(0,1,0))
+        const base=ray.intersectObjects(model.children)[0].point.y
+        if(x===63.2) expect(base-ground(x,z)).toBeGreaterThan(6)
+        else expect(base,[x,z].join()).toBeLessThan(ground(x,z))
+      }
       for (const slab of slabs) {
         const { min, max } = extrema(mesh, slab)
         const gap = slab.y - slab.thickness - max

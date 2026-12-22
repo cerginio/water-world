@@ -35,7 +35,7 @@ function follow(w,points) {
       w.state.yaw=Math.atan2(X-w.state.x,Z-w.state.z)
       w.step(1/60,{forward:1,run:true})
     }
-    expect(Math.hypot(X-w.state.x,Z-w.state.z), 'target '+[u,v]+' at '+plan.local(w.state.x,w.state.z)).toBeLessThan(.14)
+    expect(Math.hypot(X-w.state.x,Z-w.state.z), 'target '+[u,v]+' at '+plan.local(w.state.x,w.state.z)+' y '+w.state.y).toBeLessThan(.14)
   }
 }
 
@@ -93,6 +93,35 @@ test('повернуті портали · дюни, Майстерня, гал�
   expect(w.state.y).toBe(7)
   castle.dispose()
 },30000)
+
+test('нижні проходи під морською дугою та з Кедрової до Зали',()=>{
+  const castle=buildCastleV4(ground)
+  function pose(u,v,y=undefined){
+    const [x,z]=plan.world(u,v)
+    return {x,z,y:y??ground(x,z).height}
+  }
+  for(const x of [61,63,65]){
+    for(let i=0;i<100;i++){
+      const z=37+i*.1
+      expect(castle.resolveWalk(pose(x,z),pose(x,z+.1),.255)).toBeUndefined()
+    }
+  }
+  for(const [x,z] of [[71,39],[56,39],[95,32],[76,18]]){
+    const p=pose(x,z)
+    expect(castle.resolveWalk(p,p,.255)).toBeNull()
+  }
+  for(const reverse of [false,true]){
+    let p=reverse ? pose(-12,-69,44) : pose(-52,-80,46)
+    for(let i=1;i<=400;i++){
+      const t=reverse ? 1-i/400 : i/400
+      p=castle.resolveWalk(p,pose(-52+40*t,-80+11*t,p.y),.255)
+      expect(p,'Кедрова → Зала '+t).toBeTruthy()
+    }
+    const inside=reverse ? pose(-52.3,-80) : pose(-11.7,-69)
+    expect(castle.resolveWalk(p,inside,.255)?.y).toBe(reverse ? 46 : 44)
+  }
+  castle.dispose()
+})
 
 describe('Castle IV · Lagoon', () => {
   test.each([false,true])('обидва напрямки, dunes=%s', dunes => {
