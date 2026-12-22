@@ -149,7 +149,15 @@ function curvedSteps(link) {
   return steps
 }
 
-export const routes = paths.map(route).map(link => ({...link, steps:curvedSteps(link)}))
+// Лівий і правий край за напрямком запису. Вихід із бухти лежить у +Z.
+const railings={
+  'wind-beach':['wall','balusters'],
+  'reed-wind':['garden','timber'],
+  'wind-dawn':['arches','balusters'],
+}
+export const routes = paths.map(route).map(link => ({
+  ...link, steps:curvedSteps(link), rails:railings[link.a+'-'+link.b],
+}))
 export const bends = routes.flatMap(link => link.steps ?? [])
 export const passageHeight = 3.4
 export const seaPassages = routes.filter(({a,b}) => a === 'deep' || b === 'deep')

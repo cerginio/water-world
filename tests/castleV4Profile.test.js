@@ -1,3 +1,4 @@
+import { Raycaster, Vector3 } from 'three'
 import { architecture } from '../src/scene/objects/castle/v4/architecture.js'
 import { MAPS } from '../src/scene/maps.js'
 import { lagoonLand } from '../src/scene/lagoonHeight.js'
@@ -70,6 +71,26 @@ describe('Castle IV · профіль Lagoon', () => {
         expect(spans[i-1][1]-spans[i][0], id).toBeLessThanOrEqual(1e-5)
       }
     }
+  })
+
+  it('тераса мису · видно крізь балясини, мур і поручень неперервні', () => {
+    const { model } = architecture(() => 0)
+    // Поперечні промені з середини тераси до обох країв готової моделі.
+    const ray=new Raycaster()
+    ray.far=3.7
+    let gaps=0
+    for(let i=0;i<24;i++){
+      const x=93.15+i*.2
+      function hits(y,side){
+        ray.set(new Vector3(x,y,32.4),new Vector3(0,0,side))
+        return ray.intersectObjects(model.children).length>0
+      }
+      expect(hits(4.62,-1)).toBe(true)
+      expect(hits(5,1)).toBe(true)
+      if(!hits(4.62,1))gaps++
+    }
+    expect(gaps).toBeGreaterThan(6)
+    expect(gaps).toBeLessThan(23)
   })
 
   it('зберігає карту й окремі кеші декору та резервує підходи', () => {

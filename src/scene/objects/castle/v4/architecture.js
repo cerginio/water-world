@@ -77,10 +77,11 @@ export function architecture(ground){
   }
   // Вершини в плані йдуть від початку до кінця вздовж лівого краю,
   // потім назад правим. Торці вертикальні навіть на похилій накривці.
-  function prism(color,cell,start,end,depth,finishDepth=depth) {
+  function prism(color,cell,start,end,depth,finishDepth=depth,upper=cell) {
     const vertices=[]
     for(const bottom of [false,true]) {
-      cell.forEach(([x,z],i)=>{
+      const face=bottom?cell:upper
+      face.forEach(([x,z],i)=>{
         const far=i===1||i===2
         const drop=far?finishDepth:depth
         vertices.push(x,(far?end:start)-(bottom?drop:0),z)
@@ -94,7 +95,117 @@ export function architecture(ground){
     flat.computeVertexNormals()
     add(flat,color,0,0,0)
   }
-  function curvedPath(steps) {
+  // Відстань міряємо окремо на осі кожного поручня. На віялі
+  // інтерполюємо між краями готової плити, щоб не відірвати стійки.
+  function railing(steps,side,kind,cap) {
+    const sections=[steps[0].from,...steps.map(step=>step.to)]
+    const edge=sections.map(p=>{
+      const a=p.point(side), b=p.point(side*(1-.2/p.half))
+      return {x:(a[0]+b[0])/2,z:(a[1]+b[1])/2,y:p.level,
+        dx:(b[0]-a[0])*5,dz:(b[1]-a[1])*5,s:0}
+    })
+    for(let i=1;i<edge.length;i++){
+      const a=edge[i-1], b=edge[i]
+      b.s=a.s+Math.hypot(b.x-a.x,b.z-a.z)
+    }
+    const length=edge.at(-1).s
+    function at(s){
+      const i=edge.findIndex((p,j)=>j>0 && p.s>=s)
+      const a=edge[i-1], b=edge[i], t=(s-a.s)/(b.s-a.s)
+      const mix=k=>a[k]+(b[k]-a[k])*t
+      return {x:mix('x'),z:mix('z'),y:mix('y'),dx:mix('dx'),dz:mix('dz'),s}
+    }
+    // Кожна смуга має спільний переріз із сусідньою на зламі ухилу.
+    function strip(a,b,c,width,top,bottom,endBottom=bottom,topWidth=width){
+      const rim=(p,r)=>[p.x+p.dx*r,p.z+p.dz*r]
+      const face=r=>[rim(a,r),rim(b,r),rim(b,-r),rim(a,-r)]
+      prism(c,face(side*width/2),a.y+top,b.y+top,top-bottom,top-endBottom,
+        face(side*topWidth/2))
+    }
+    function span(start,end,draw){
+      let a=at(start)
+      for(const b of edge){
+        if(b.s<=start || b.s>=end)continue
+        draw(a,b)
+        a=b
+      }
+      draw(a,at(end))
+    }
+    const timber=kind==='timber', low=kind==='garden', wall=kind==='wall'
+    for(let i=1;i<edge.length;i++){
+      const a=edge[i-1], b=edge[i]
+      if(!low && !wall)strip(a,b,cream,.32,.205,.15)
+      if(timber){
+        strip(a,b,wood,.08,.54,.46)
+        strip(a,b,wood,.11,cap+.07,cap-.04)
+        strip(a,b,0xb46a3e,.18,cap+.12,cap+.07)
+      }else{
+        strip(a,b,wall?stone:cream,.26,cap+.04,cap)
+        strip(a,b,ivory,.32,cap+.09,cap+.04)
+        strip(a,b,ivory,.32,cap+.12,cap+.09,cap+.09,.29)
+        strip(a,b,ivory,.29,cap+.13,cap+.12,cap+.12,.23)
+      }
+    }
+    function pier(s){
+      const {x,y,z}=at(s)
+      cone(stone,x,y-.02,z,.235,.235,.29,8)
+      cone(cream,x,y+.27,z,.175,.175,cap-.12,8)
+      cone(stone,x,y+cap+.15,z,.185,.235,.065,8)
+      cone(ivory,x,y+cap+.215,z,.24,.21,.08,8)
+    }
+    const start=.26,end=length-.26
+    pier(start)
+    pier(end)
+    if(low)return
+    if(wall){
+      // Два ряди з перев'язкою. У заглиблених швах видно основу муру.
+      for(let row=0;row<2;row++){
+        let s=0, j=row*2
+        while(s<length-.04){
+          const next=Math.min(length,s+[.84,1.14,.55,.95,1.27][j%5])
+          span(s+.012,next-.012,(a,b)=>strip(a,b,[0xc39877,0xab8065,0xd1a986][j%3],
+            .24,row ? .89 : .51,row ? .53 : .15))
+          s=next
+          j++
+        }
+      }
+      return
+    }
+    const arches=kind==='arches'
+    const count=Math.round((end-start)/(timber ? 1.27 : arches ? .88 : .46))
+    const pitch=(end-start)/count
+    for(let i=0;i<count;i++){
+      const s=start+i*pitch
+      if(arches){
+        // Нижня грань перемички описує півеліпс над наскрізним отвором.
+        const soffit=d=>.52+.32*Math.sqrt(Math.max(0,1-(2*(d-s)/pitch-1)**2))
+        for(let j=0;j<10;j++){
+          const cut=k=>s+pitch*(1-Math.cos(Math.PI*k/10))/2
+          span(cut(j),cut(j+1),(a,b)=>strip(a,b,cream,.17,cap,soffit(a.s),soffit(b.s)))
+        }
+      }
+      if(!i)continue
+      const {x,y,z}=at(s)
+      if(arches){
+        if(i%5===0) pier(s)
+        else {
+          cone(cream,x,y+.06,z,.09,.08,.66,8)
+          cone(ivory,x,y+.45,z,.1,.135,.09,8)
+        }
+      }else if(timber){
+        cone(stone,x,y+.03,z,.16,.135,.29,8)
+        cone(cream,x,y+.32,z,.155,.145,.07,8)
+        cone(wood,x,y+.39,z,.093,.093,.69,4)
+        cone(wood,x,y+1.08,z,.127,.04,.12,4)
+      }else{
+        const profile=[[.085,.12],[.107,.24],[.075,.26],[.071,.3],[.112,.38],
+          [.115,.44],[.055,.65],[.05,.74],[.095,.79],[.095,.82],[.12,.84],[.12,.98]]
+        add(new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),10),ivory,x,y,z)
+      }
+    }
+  }
+  function curvedPath(steps,rails) {
+    const caps=rails.map(kind=>kind==='garden' ? .53 : kind==='wall' ? .9 : .92)
     for(const [i,{from,to,y,cells}] of steps.entries()){
       const color=from.level===to.level || i%2===0 ? cream : 0xf6d8af
       // Проступ закінчується біля внутрішньої грані парапету.
@@ -114,10 +225,13 @@ export function architecture(ground){
           const outer=border(side,inset), inner=border(side,inset+width)
           return side<0 ? [...outer,...inner.reverse()] : [...inner,...outer.reverse()]
         }
-        prism(stone,band(0,rail),from.level+.78,to.level+.78,.78+base)
-        prism(ivory,band(-.03,.26),from.level+.88,to.level+.88,.1)
+        const index=side<0?0:1
+        const h=['wall','garden'].includes(rails[index]) ? caps[index] : .15
+        prism(stone,band(0,rail),from.level+h,to.level+h,h+base)
       }
     }
+    railing(steps,-1,rails[0],caps[0])
+    railing(steps,1,rails[1],caps[1])
     for(const fraction of [.21,.5,.79]){
       const {x,z,level}=steps[Math.floor(steps.length*fraction)].from
       cone(cream,x,-14,z,.75,.48,level+14-.65)
@@ -131,7 +245,7 @@ export function architecture(ground){
     openings[a+':'+sx+','+sz]=openings[b+':'+(-sx)+','+(-sz)]=width
     if(length===0)continue // Суміжні кімнати мають спільний поріг.
     if(y===Y&&y<64)continue
-    if(link.steps){curvedPath(link.steps);continue}
+    if(link.steps){curvedPath(link.steps,link.rails);continue}
     const steps=slabsFor(link)
     const n=steps.length, stride=length/n
     for(const [i,step] of steps.entries()){
