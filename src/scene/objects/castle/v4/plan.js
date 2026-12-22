@@ -76,6 +76,8 @@ export function route([a,b,width]){
 }
 
 export const routes = paths.map(route)
+export const passageHeight = 3.4
+export const seaPassages = routes.filter(({a,b}) => a === 'deep' || b === 'deep')
 
 // Нижній контур башти накриває також сходову клітку всіх вищих поверхів.
 export const pads = Object.entries(places)

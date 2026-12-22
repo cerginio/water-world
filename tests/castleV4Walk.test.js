@@ -33,3 +33,32 @@ describe('Castle IV · Lagoon', () => {
     castle.dispose()
   })
 })
+
+test('морське кільце в обох напрямках із сухими сходами', () => {
+  const castle = buildCastleV4(ground)
+  const walker = createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+  const {x,z,yaw} = castle.spawn
+  walker.place(x,z,yaw)
+  const state = walker.state
+  function walkTo(u,v,height) {
+    const [X,Z] = plan.world(u,v)
+    for (let i=0; i<900 && Math.hypot(X-state.x,Z-state.z)>.13; i++) {
+      state.yaw = Math.atan2(X-state.x,Z-state.z)
+      if (!walker.step(1/30,{forward:1,run:true})) break
+      if (state.y < 0 && !castle.dryAt(walker.eyes().position)) throw Error('wet at '+plan.local(state.x,state.z))
+    }
+    expect(plan.local(state.x,state.z), 'target '+[u,v]).toEqual([expect.closeTo(u,0),expect.closeTo(v,0)])
+    expect(state.y).toBeCloseTo(height,0)
+    expect(state.swim).toBeNull()
+  }
+  walkTo(78,38,7)
+  walkTo(46,38,13)
+  const loop = [[46,72,3],[46,170,-5],[81,170,4],[81,72,5],[46,72,3]]
+  for (const point of loop) walkTo(...point)
+  for (const point of loop.reverse()) walkTo(...point)
+  for (const [u,v] of [[46,170],[46,145],[59,170]]) {
+    const [x,z] = plan.world(u,v)
+    expect(castle.dryAt({x,y:1,z})).toBe(false)
+  }
+  castle.dispose()
+}, 30000)

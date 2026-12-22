@@ -1154,17 +1154,18 @@ function renderFrame(dt) {
   query.submit(pts, floaters.count, floaters.layout, elapsed);
 
   const camY = camera.position.y;
-  const submerged = camY < camWater - 0.3, nearSurface = camY < camWater + 1.2;
-  su.uCamSide.value = camY > camWater + 0.5 ? -1 : camY < camWater - 0.5 ? 1 : 0;
+  const dry = castleV4?.dryAt(camera.position);
+  const submerged = !dry && camY < camWater - 0.3, nearSurface = !dry && camY < camWater + 1.2;
+  su.uCamSide.value = dry ? 0 : camY > camWater + 0.5 ? -1 : camY < camWater - 0.5 ? 1 : 0;
   snow.update(camera, hdrRT.height, nearSurface);
   uwComp += ((submerged ? look.underwater : 1) - uwComp) * Math.min(1, dt * 3);
   post.params.exposure = ui.exposure * uwComp;
   // water on the lens for a few seconds after surfacing
-  post.params.droplets = wasSubmerged && !submerged ? 1 : submerged ? 0 : Math.max(0, post.params.droplets - dt / 5);
+  post.params.droplets = dry ? 0 : wasSubmerged && !submerged ? 1 : submerged ? 0 : Math.max(0, post.params.droplets - dt / 5);
   wasSubmerged = submerged;
 
   timer.begin('reflection');
-  if (quality.reflections && !submerged) {
+  if (quality.reflections && !submerged && (!dry || camY > 0)) {
     reflection.render(renderer, scene, camera, drawReflection);
     su.uReflection.value = reflection.target.texture;
   } else su.uReflection.value = emptyReflection;
@@ -1546,6 +1547,7 @@ function showCastleV4() {
 const castleOpening = siteV4 ? import('./scene/objects/castle/v4/index.js').then(({ buildCastleV4 }) => {
   if (disposed) return;
   castleV4 = buildCastleV4(walkGround, args.get('entry') === 'dunes');
+  castleV4.clipWater(surface.material);
   castleSpawn = castleV4.spawn;
   scene.add(castleV4.group);
   if (!args.has('story') && !args.has('tiles')) showCastleV4();

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import {places,towers,paths,route,slabsFor} from './plan.js'
+import {places,towers,paths,route,slabsFor,passageHeight} from './plan.js'
 
 // Лише архітектура. Вода, берег і пальми належать сцені Lagoon.
 export function architecture(ground){
@@ -66,12 +66,21 @@ export function architecture(ground){
     floors.push([x,y,z,w,d])
     box(c,x,y-.38,z,w,.38,d)
   }
+  const lantern=0xffce81, glass=0x44baba
+  function bookSign(x,y,z,angle){
+    add(new T.BoxGeometry(1.86,1.04,.12),roof,x,y,z,angle)
+    for(const sign of [-1,1]){
+      const page=new T.BoxGeometry(.67,.58,.08).rotateZ(sign*.14)
+      page.translate(sign*.35,0,.1)
+      add(page,lantern,x,y,z,angle)
+    }
+  }
   const openings={}
   for(const edge of paths){
     const link=route(edge)
     const {a,b,width,sx,sz,u,v,length,y,Y,kx,kz}=link
     const dx=sx+sz*kx, dz=sz+sx*kz
-    if(a==='deep'||b==='deep')continue
+    const covered = a==='deep'||b==='deep'
     openings[a+':'+sx+','+sz]=openings[b+':'+(-sx)+','+(-sz)]=width
     if(length===0)continue // Суміжні кімнати мають спільний поріг.
     if(y===Y&&y<64)continue
@@ -106,6 +115,21 @@ export function architecture(ground){
       const base=rise?-.48:-.4
       span(stone,offset,base,.2,.78-base)
       span(ivory,offset,.78,.26,.1)
+    }
+    if(covered){
+      span(roof,0,passageHeight,width+.24,.26)
+      for(const sign of [-1,1]){
+        const edge=sign*(width/2-.1)
+        span(cream,edge,.88,.2,passageHeight-.88)
+        span(gold,edge-sign*.12,2.94,.08,.08)
+      }
+      const bays=Math.ceil(length/5)
+      for(let i=0;i<bays;i++){
+        const t=(i+.5)/bays
+        const x=u+dx*length*t, z=v+dz*length*t, level=y+rise*t
+        box(wood,x,level+3.15,z,sx?.22:width,.28,sx?width:.22)
+        box(lantern,x,level+3.04,z,sx?.32:1.1,.11,sx?1.1:.32)
+      }
     }
     if(n>1){
       span(cream,0,-.82,width-.5,.58,.04)
@@ -259,6 +283,7 @@ export function architecture(ground){
     box(ivory,x,top+5.62,z,19.4,.5,21.4)
     box(gold,x,top+6.12,z,19.65,.21,21.65)
     if(beacon){
+      bookSign(x-8.52,base+3.68,z,Math.PI/2)
       cone(roof,x,top+6.33,z,14,5,3.2,8)
       cone(gold,x,top+9.53,z,5,5,.36)
       for(let j=0;j<12;j++){
@@ -281,6 +306,56 @@ export function architecture(ground){
     if(!w||towers.flat().includes(key))continue
     floor(x,y,z,w,d,key==='home'||key==='nest'?0xd39970:0xffe5bc)
     box(stone,x,y-.82,z,w+.24,.44,d+.24)
+    if(key==='deep'){
+      // З двох боків — портали, з двох інших — суцільне панорамне скло.
+      box(cream,x,-12,z,w-.55,y+12-.82,d-.55,true)
+      box(roof,x,y+passageHeight,z,w+.24,.3,d+.24)
+      for(const sign of [-1,1]){
+        box(cream,x+sign*5,y,z-d/2+.15,6,passageHeight,.3,true)
+        box(cream,x+w/2-.15,y,z+sign*4.5,.3,passageHeight,5,true)
+        box(wood,x+sign*5,y,z-d/2+.6,5.4,2.8,.65,true)
+        for(let row=0;row<5;row++){
+          for(let i=0;i<24;i++){
+            const height=.28+((i*7+row*3)%9)*.02
+            box([tile,stone,gold,roof,wood][(i+row)%5],x+sign*5+(i-11.5)*.21,
+              y+.18+row*.51,z-d/2+.99,.18,height,.18)
+          }
+        }
+        for(let row=0;row<6;row++)box(wood,x+sign*5,y+.11+row*.51,z-d/2+1,5.4,.07,.29)
+        box(lantern,x+sign*5,y+2.86,z-d/2+1,4.7,.08,.16)
+        const desk=x+sign*4
+        box(wood,desk,y+.67,z+3.8,2.6,.12,1.1,true)
+        for(const side of [-1,1])box(wood,desk+side*1.1,y,z+3.8,.14,.67,.95,true)
+        box(wood,desk,y,z+2.7,.92,.44,.74,true)
+        box(tile,desk,y+.44,z+2.7,.94,.11,.76)
+        box(wood,desk,y+.44,z+2.35,.92,.63,.1,true)
+        cone(gold,desk+sign*.9,y+.79,z+3.8,.14,.04,.45)
+        cone(lantern,desk+sign*.9,y+1.24,z+3.8,.29,.16,.28)
+        box(ivory,x+sign*4,y+.79,z+3.8,.68,.06,.42)
+        box(lantern,x+sign*4,y+3.25,z+3.8,2.5,.15,.46)
+      }
+      for(const west of [true,false]){
+        const X=west?x-w/2+.15:x, Z=west?z:z+d/2-.15
+        const pane=(color,base,height,depth,solid=false)=>
+          box(color,X,y+base,Z,west?depth:w,height,west?d:depth,solid)
+        pane(stone,0,.5,.32,true)
+        pane(glass,.5,2.6,.1,true)
+        pane(wood,3.1,.3,.32,true)
+        for(let i=-2;i<=2;i++){
+          const offset=i*(west?d:w)/4
+          box(wood,X+(west?0:offset),y+.5,Z+(west?offset:0),.19,2.6,.19)
+        }
+      }
+      continue
+    }
+    if(key==='tide'){
+      arch(x,y,z+d/2-.36,4.5,4.2,false)
+      bookSign(x,y+3.72,z+d/2-.68,Math.PI)
+      for(const sign of [-1,1]){
+        box(wood,x+sign*2.15,y+1.9,z+d/2-.7,.45,.72,.44)
+        box(lantern,x+sign*2.15,y+2,z+d/2-.76,.47,.5,.48)
+      }
+    }
     const bottom=key==='quay'||key==='tide'?-12:-2
     box(cream,x,bottom,z,w-.55,y-.82-bottom,d-.55,true)
     const h=({home:5.4,nest:3.9,west:5,dawn:6.4,sky:8,east:5,reed:5.2,grove:0})[key]
@@ -424,8 +499,12 @@ export function architecture(ground){
     box(cream,x,47.3,(lo+hi)/2,1.65,.7,hi-lo)
   }
   for(const [color,parts] of batches){
-    const mesh=new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({color,roughness:.88}))
-    mesh.castShadow=mesh.receiveShadow=true
+    const material=new T.MeshStandardMaterial({color,roughness:.88})
+    if(color===glass) Object.assign(material,{transparent:true,opacity:.26,depthWrite:false,roughness:.14})
+    if(color===lantern) material.emissive.setHex(lantern).multiplyScalar(2)
+    const mesh=new T.Mesh(mergeGeometries(parts),material)
+    mesh.castShadow=color!==glass
+    mesh.receiveShadow=true
     model.add(mesh)
   }
   const lamp=new T.Mesh(new T.SphereGeometry(2.42,24,16),new T.MeshStandardMaterial({color:0xffbd56}))
