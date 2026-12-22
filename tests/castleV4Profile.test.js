@@ -39,6 +39,32 @@ function extrema(mesh, { x, z, w, d }) {
 }
 
 describe('Castle IV · профіль Lagoon', () => {
+  it('фактури · волокна вздовж поручня, масштаб у метрах і різний блиск', () => {
+    const {model}=architecture(()=>0)
+    const meshes=model.children.filter(m=>m.material.map)
+    for(const {geometry,material} of meshes){
+      expect(geometry.attributes.uv.array.every(Number.isFinite)).toBe(true)
+      expect(material.map.repeat.equals(material.bumpMap.repeat)).toBe(true)
+    }
+    const finish=name=>meshes.find(m=>m.material.name===name).material
+    expect(finish('brass').metalness).toBeGreaterThan(finish('timber').metalness)
+    expect(finish('brass').roughness).toBeLessThan(finish('timber').roughness)
+    expect(finish('timber').roughness).toBeLessThan(finish('plaster').roughness)
+    expect(finish('ashlar').map.repeat.equals(finish('paving').map.repeat)).toBe(true)
+    const rail=meshes.find(m=>m.material.color.getHex()===0xb46a3e)
+    const {position:p,uv}=rail.geometry.attributes
+    let length=0
+    for(let i=0;i<p.count;i+=36){
+      // Середини ближнього й дальнього краю верхньої грані кожної секції.
+      const mid=(a,b)=>new Vector3().fromBufferAttribute(p,i+a)
+        .lerp(new Vector3().fromBufferAttribute(p,i+b),.5).setY(0)
+      length+=mid(0,4).distanceTo(mid(1,2))
+      expect(uv.getX(i+2)).toBeCloseTo(length,3)
+      expect(uv.getY(i+2)).toBeCloseTo(uv.getY(i),5)
+    }
+    expect(length).toBeGreaterThan(10)
+  })
+
   it('CASTLE-3 · боковини маршу й огорожі не перекриваються в одній площині', () => {
     // У готовому Float32-меші шукаємо вертикальні грані за ребром у плані.
     // Перетин трикутника посередині ребра дає інтервал висот.

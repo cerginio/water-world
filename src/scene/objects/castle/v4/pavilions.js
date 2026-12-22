@@ -94,6 +94,7 @@ export function pavilion(id,add,floors,walls){
   function post(u,t){
     const r=tea?.14:.23
     block(sand,u,0,t,.57,.32,.57)
+    if(tea)put(new T.CylinderGeometry(.167,.18,.13,8),gold,u,.385,t)
     const [a,b,l,rim]=bounds(u,t,.57,.57)
     walls.push([a,y,b,l,h,rim,kx,kz])
     put(new T.CylinderGeometry(r*.83,r,h-.72,tea?8:16),tea?cedar:ivory,u,h/2-.04,t)
@@ -109,7 +110,7 @@ export function pavilion(id,add,floors,walls){
     curve.absellipse(0,-rise-.22,r,rise,0,Math.PI,false,0)
     curve.closePath()
     put(new T.ExtrudeGeometry(curve,{depth:.38,bevelEnabled:false,curveSegments:12})
-      .translate(0,0,-.19),ivory,(a+b)/2,h,t)
+      .translate(0,0,-.19),0xffe6bc,(a+b)/2,h,t)
   }
   const bays=tea?[-half,-3.3,3.1,half]:sea?[-half,-4.8,-3.1,3.05,5.15,half]:[-half,-1.55,half]
   for(const t of [back,front]){

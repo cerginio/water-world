@@ -108,12 +108,16 @@ export function buildCastleV4(terrain, dunes = false) {
     camera:{ x:cx,y:96,z:cz }, target:{ x:tx,y:39,z:tz },
     dispose() {
       model.removeFromParent()
+      const textures=new Set()
       for (const mesh of model.children) {
         if ('geometry' in mesh && 'material' in mesh) {
           mesh.geometry.dispose()
+          if(mesh.material.map)textures.add(mesh.material.map)
+          if(mesh.material.bumpMap)textures.add(mesh.material.bumpMap)
           mesh.material.dispose()
         }
       }
+      for(const texture of textures)texture.dispose()
     },
   }
 }
