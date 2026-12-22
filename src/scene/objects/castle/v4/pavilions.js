@@ -48,15 +48,19 @@ function canopy(put,w,d,ridge,rise,lift,shift=0){
   }
 }
 
-export function pavilion(id,add,floors,walls){
+export function pavilion(id,add,floors,walls,ground){
   const [,x,y,z,w,d]=places[id], angle=angles[id]
   const c=Math.cos(angle), s=Math.sin(angle)
   const tea=id==='reed', sea=id==='dawn'
   const h=tea?3.65:sea?5.7:4.85
   const back=-d/2+.34, front=tea?d/2-.34:sea?2.85:3.35
   const half=w/2-.34
-  function put(g,color,u,v,t){
-    add(g.translate(u,v,t),color,x,y,z,angle)
+  // Злив із карниза тераси. Відстань до нього у локальній системі фасаду.
+  const outlet=tea?3.7:sea?-5.7:2.6
+  const site={base:(x,z)=>ground(x,z),drain:(X,Y,Z,n,i)=>
+    s*n.getX(i)+c*n.getZ(i)>.99 ? c*(X-x)-s*(Z-z)-outlet : 99}
+  function put(g,color,u,v,t,weather){
+    add(g.translate(u,v,t),color,x,y,z,angle,undefined,false,weather)
   }
   // Той самий обернений поворот у перевірці підлоги й колізій.
   function bounds(u,t,width,depth){
@@ -65,7 +69,7 @@ export function pavilion(id,add,floors,walls){
   const [X,Z,W,D,kx,kz]=bounds(0,0,w,d)
   floors.push([X,y,Z,W,D,kx,kz])
   function block(color,u,v,t,width,height,depth,solid=false){
-    put(new T.BoxGeometry(width,height,depth),color,u,v+height/2,t)
+    put(new T.BoxGeometry(width,height,depth),color,u,v+height/2,t,v<0?site:undefined)
     if(solid){
       const [a,b,l,r]=bounds(u,t,width,depth)
       walls.push([a,y+v,b,l,height,r,kx,kz])
@@ -78,6 +82,8 @@ export function pavilion(id,add,floors,walls){
     block(sand,0,1.46-y,0,w-.12,.26,d-.12,true)
     block(0xc79f7b,0,1.72-y,0,w-.55,y-2.54,d-.55,true)
   }else block(0xffe6bc,0,-y-2,0,w-.55,y+1.18,d-.55,true)
+  put(new T.CylinderGeometry(.13,.13,.54,12).rotateX(Math.PI/2),gold,outlet,-.56,d/2+.18)
+  put(new T.CircleGeometry(.098,12),cedar,outlet,-.56,d/2+.452)
   const doors=routes.flatMap(r=>r.a===id?[r.start]:r.b===id?[r.end]:[])
   for(const [sx,sz] of [[1,0],[-1,0],[0,1],[0,-1]]){
     const door=doors.find(p=>p.sx===sx && p.sz===sz)

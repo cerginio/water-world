@@ -51,6 +51,26 @@ describe('Castle IV · профіль Lagoon', () => {
     expect(finish('brass').roughness).toBeLessThan(finish('timber').roughness)
     expect(finish('timber').roughness).toBeLessThan(finish('plaster').roughness)
     expect(finish('ashlar').map.repeat.equals(finish('paving').map.repeat)).toBe(true)
+    // На реальному віялі обидва зовнішні краї мають нульову відстань
+    // до моху. На осі залишається місце для смуги ходьби.
+    let edges=0, center=0, outlet=0, dry=0
+    for(const {geometry,material} of meshes){
+      const {position,uv,exposure,normal}=geometry.attributes
+      if(!exposure)continue
+      expect(exposure.array.every(Number.isFinite)).toBe(true)
+      for(let i=0;i<position.count;i++){
+        const x=position.getX(i), y=position.getY(i), z=position.getZ(i)
+        if(x>105 && y<1.3 && exposure.getX(i)>0){
+          if(Math.abs(Math.abs(uv.getY(i))-exposure.getX(i))<1e-5)edges++
+          if(Math.abs(uv.getY(i))<.01)center++
+        }
+        if(material.name==='plaster' && Math.abs(x-17)<.01 && z<36 && y>12 && y<19){
+          if(normal.getX(i)<-.9 && Math.abs(exposure.getZ(i))<2 && exposure.getY(i)<.1)outlet++
+        }
+        if(Math.abs(x-17.32)<.01 && z<36 && y>12 && y<19 && normal.getX(i)>.9 && exposure.getZ(i)>50 && exposure.getY(i)>50)dry++
+      }
+    }
+    expect(Math.min(edges,center,outlet,dry)).toBeGreaterThan(0)
     const rail=meshes.find(m=>m.material.color.getHex()===0xb46a3e)
     const {position:p,uv}=rail.geometry.attributes
     let length=0

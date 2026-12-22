@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // Один повтор у метрах для всіх поверхонь. У другій карті R — висота,
-// G — шорсткість. Обидві читає стандартний матеріал Three.
+// G — шорсткість, BA — зерно й плями. Обидві читає стандартний матеріал Three.
 const repeat=2.4
 const finishes={
   ashlar:[.94,.014], paving:[.79,.008], plaster:[.93,.005],
@@ -74,7 +74,9 @@ function maps(kind){
     rgb[k+2]=255*clamp(tone*blue)
     relief[k]=255*clamp(height)
     relief[k+1]=255*clamp(gloss)
-    rgb[k+3]=relief[k+3]=255
+    relief[k+2]=255*(.45*fine+.3*cloud+.25*fleck)
+    rgb[k+3]=255
+    relief[k+3]=255*cloud
   }
   function texture(bytes){
     const t=new T.DataTexture(bytes,n,n)
@@ -91,14 +93,73 @@ function maps(kind){
   return {map:texture(rgb),bumpMap,roughnessMap:bumpMap}
 }
 
+// Координати в метрах до об'єднання геометрій. За межами зони
+// стоку велика відстань лишає поверхню сухою навіть під тим самим дахом.
+export function exposure(g,site={}){
+  const {position:p,normal}=g.attributes
+  const data=new T.BufferAttribute(new Float32Array(p.count*4),4)
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i)
+    const half=site.tread?.[i] ?? 0
+    const vertical=Math.abs(normal.getY(i))<.2
+    const base=vertical && site.base ? y-site.base(x,z,normal,i) : 99
+    const drain=vertical && site.drain ? site.drain(x,y,z,normal,i) : 99
+    data.setXYZW(i,half,base,drain,y)
+  }
+  g.setAttribute('exposure',data)
+}
+
+// Статичні маски на самій кладці без додаткових граней на стиках.
+export const weathered=kind=>['ashlar','plaster','paving'].includes(kind)
+
+function weather(shader){
+  shader.vertexShader='attribute vec4 exposure; varying vec4 vSite; varying vec2 vMeters;\n'+
+    shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vSite = exposure;
+      vMeters = uv;`)
+  shader.fragmentShader='varying vec4 vSite; varying vec2 vMeters;\n'+
+    shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      vec4 grain = texture2D(bumpMap, vBumpMapUv);
+      float scatter = grain.b - 0.5;
+      float joint = 1.0 - smoothstep(0.18, 0.55, grain.r);
+      float foot = 1.0 - smoothstep(0.02, 0.86, vSite.y + scatter * 0.54);
+      float line = vSite.z + scatter * 0.11;
+      float runoff = 1.0 - smoothstep(0.07, 0.39 + 0.17 * foot, abs(line) + scatter * 0.19);
+      runoff *= 0.77 + 0.23 * sin(71.0 * line + scatter);
+      float wet = max(foot * 0.79, runoff);
+      float moss = wet * (0.25 + 0.7 * joint + scatter);
+      float wear = 0.0;
+      if (vSite.x > 0.0) {
+        float across = abs(vMeters.y + 0.09 * scatter);
+        float edge = vSite.x - across;
+        wear = 1.0 - smoothstep(0.18, 0.96, across);
+        float patchiness = (grain.a - 0.5) * 0.72 + scatter * 0.39;
+        moss = 1.0 - smoothstep(-0.06, 0.24, edge + patchiness - joint * 0.12);
+        wet = moss * 0.65;
+      }
+      float salt = 1.0 - smoothstep(0.35, 1.22, vSite.w + scatter * 0.43);
+      vec3 stone = diffuseColor.rgb * (1.0 + 0.26 * wear - 0.53 * wet);
+      // Вицвілий відкритий фасад над смугою вологи.
+      float sun = step(abs(vSite.z), 30.0) * (1.0 - wet);
+      stone = mix(stone, vec3(0.98, 0.88, 0.72), sun * (0.13 + scatter * 0.18));
+      stone = mix(stone, vec3(0.068, 0.113, 0.031), clamp(moss, 0.0, 0.91));
+      diffuseColor.rgb = mix(stone, vec3(0.91, 0.89, 0.77),
+        salt * (0.16 + 0.46 * joint + 0.16 * scatter) * (1.0 - wear));
+      roughnessFactor *= 1.0 - 0.4 * wear - 0.22 * wet;`)
+}
+
 export function palette(){
   const cache=new Map()
   return (color,kind)=>{
     if(!kind)return new T.MeshStandardMaterial({color,roughness:.88})
     if(!cache.has(kind))cache.set(kind,maps(kind))
     const [roughness,bumpScale]=finishes[kind]
-    return new T.MeshStandardMaterial({name:kind,color,roughness,bumpScale,
+    const material=new T.MeshStandardMaterial({name:kind,color,roughness,bumpScale,
       metalness:kind==='brass'?.68:0,...cache.get(kind)})
+    if(weathered(kind))material.onBeforeCompile=weather
+    return material
   }
 }
 

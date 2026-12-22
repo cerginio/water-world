@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import {palette,localUV} from './finishes.js'
+import {palette,localUV,exposure,weathered} from './finishes.js'
 import {pavilion,galleryRoof} from './pavilions.js'
 import {places,towers,routes,angles,apron,slabsFor,passageHeight} from './plan.js'
 
@@ -24,17 +24,18 @@ export function architecture(ground){
     if(c===cream)return 'plaster'
     if([stone,ivory,0xf6d8af].includes(c))return 'paving'
   }
-  function add(g,c,x,y,z,angle=0,kind=detailed?finish(c):undefined,wrapped=false){
+  function add(g,c,x,y,z,angle=0,kind=detailed?finish(c):undefined,wrapped=false,site){
     const key=kind+'-'+c
     if(!batches.has(key)) batches.set(key,{color:c,kind,parts:[]})
     const flat=g.index?g.toNonIndexed():g
     if(!kind)flat.deleteAttribute('uv')
     else if(!wrapped)localUV(flat,kind,x,y,z)
     flat.rotateY(angle).translate(x,y,z)
+    if(weathered(kind))exposure(flat,site)
     batches.get(key).parts.push(flat)
   }
-  function box(c,x,y,z,w,h,d,solid=false){
-    add(new T.BoxGeometry(w,h,d),c,x,y+h/2,z)
+  function box(c,x,y,z,w,h,d,solid=false,site){
+    add(new T.BoxGeometry(w,h,d),c,x,y+h/2,z,0,undefined,false,site)
     if(solid) walls.push([x,y,z,w,h,d])
   }
   function cone(c,x,y,z,r,R,h,n=12){
@@ -110,8 +111,10 @@ export function architecture(ground){
       // Довжина вздовж шляху та поперечна відстань на верхній грані.
       // На бічних гранях муру висота абсолютна, на поручні — від накривки.
       const uv=[]
+      if(wrap.width)wrap.tread=[]
       for(const [i,index] of g.index.array.entries()){
         const k=index%4, far=k===1||k===2
+        if(wrap.width && i<6)wrap.tread.push(wrap.width[far?1:0])
         const y=vertices[index*3+1]
         const v=wrap.across[k], u=wrap.along[k]
         const endFace=(i>=18 && i<24)||i>=30
@@ -119,7 +122,7 @@ export function architecture(ground){
       }
       flat.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
     }
-    add(flat,color,0,0,0,0,detailed && wrap ? wrap.kind : undefined,!!wrap)
+    add(flat,color,0,0,0,0,detailed && wrap ? wrap.kind : undefined,!!wrap,wrap)
   }
   // Відстань міряємо окремо на осі кожного поручня. На віялі
   // інтерполюємо між краями готової плити, щоб не відірвати стійки.
@@ -233,7 +236,7 @@ export function architecture(ground){
   }
   // Підпірна стіна повторює повороти настилу. Відступи лишають
   // видимий звис плити й окремий виступ каменів склепіння.
-  function masonry(steps) {
+  function masonry(steps,drain) {
     const bridge=steps[0].id==='wind-dawn'
     const sections=[steps[0].from,...steps.map(step=>step.to)]
     const start=Math.round(steps.length*.19), end=steps.length-start
@@ -268,7 +271,7 @@ export function architecture(ground){
       const distance=(i,j)=>Math.hypot(body[i][0]-body[j][0],body[i][1]-body[j][1])
       const l=left+distance(0,1),r=right+distance(3,2)
       prism(0xc79f7b,body,a.top,b.top,a.top-bottomA-rim,b.top-bottomB-rim,body,
-        {along:[left,l,r,right],across:[0,0,distance(1,2),distance(0,3)],kind:'ashlar'})
+        {along:[left,l,r,right],across:[0,0,distance(1,2),distance(0,3)],kind:'ashlar',base:opening?undefined:(x,z)=>ground(x,z),drain})
       left=l
       right=r
       if(opening){
@@ -280,6 +283,15 @@ export function architecture(ground){
 
   function curvedPath(steps,rails) {
     detailed=['wind-beach','reed-wind','wind-dawn'].includes(steps[0].id)||steps===apron
+    // Злив на зламі морського краю першої тераси.
+    let drain
+    if(steps[0].id==='wind-beach'){
+      const lip=steps.find(s=>s.from.level===s.to.level && s.from.half>s.to.half).from
+      const [x,z]=lip.point(1), y=lip.level-.13
+      box(stone,x,y-.14,z+.09,.44,.16,.46)
+      for(const side of [-1,1])box(ivory,x+side*.17,y+.02,z+.09,.1,.13,.46)
+      drain=(u,h,v,n,i)=>n.getZ(i)>.3 ? u-x : 99
+    }
     let run=0
     const caps=rails.map(kind=>kind==='garden' ? .53 : kind==='wall' ? .9 : .92)
     for(const [i,{from,to,y,cells}] of steps.entries()){
@@ -300,7 +312,7 @@ export function architecture(ground){
         const a=2*j/cells.length-1,b=2*(j+1)/cells.length-1
         prism(color,slab,y,y,y-from.level+base,y-to.level+base,slab,
           {along:[run,next,next,run],across:[a*from.half+near,a*to.half+near,
-            b*to.half-far,b*from.half-far],kind:'paving'})
+            b*to.half-far,b*from.half-far],kind:'paving',width:[from.half-rail,to.half-rail]})
       }
       for(const side of [-1,1]){
         function band(inset,width) {
@@ -311,14 +323,14 @@ export function architecture(ground){
         const h=['wall','plain','garden'].includes(rails[index]) ? caps[index] : .15
         const curb=band(0,rail)
         prism(stone,curb,from.level+h,to.level+h,h+base,h+base,curb,
-          {along:[run,next,next,run],across:[0,0,rail,rail],kind:'plaster'})
+          {along:[run,next,next,run],across:[0,0,rail,rail],kind:'plaster',drain:side>0?drain:undefined})
       }
       run=next
     }
     railing(steps,-1,rails[0],caps[0])
     railing(steps,1,rails[1],caps[1])
     if(['wind-beach','reed-wind','wind-dawn'].includes(steps[0].id)) {
-      masonry(steps)
+      masonry(steps,drain)
       detailed=false
       return
     }
@@ -402,7 +414,20 @@ export function architecture(ground){
     floor(center,y,v,length,depth,detailed?ivory:cream)
     const gap=width+.32
     for(const dir of [-1,1])for(const side of [-1,1]){
-      box(cream,center+dir*(length/2-.16),y-.06,v+side*(depth+gap)/4,.32,5.66,(depth-gap)/2,true)
+      const X=center+dir*(length/2-.16), Z=v+side*(depth+gap)/4
+      const outlet=Z+side*.64
+      // Парапет сусіднього майданчика закриває низ торця.
+      const site=detailed && side===dir ? {
+        base:(x,z,n,i)=>dir*n.getX(i)>.9 ? y+.85 : -99,
+        drain:(x,h,z,n,i)=>dir*n.getX(i)>.9 ? z-outlet : 99,
+      } : undefined
+      box(cream,X,y-.06,Z,.32,5.66,(depth-gap)/2,true,site)
+      if(site){
+        const edge=X+dir*.27
+        cone(gold,edge,y+1.14,outlet,.073,.073,4.43)
+        cone(gold,edge,y+5.57,outlet,.079,.18,.31)
+        for(const h of [1.32,2.88,5.42])box(wood,edge-dir*.06,y+h,outlet,.32,.073,.19)
+      }
     }
     for(let i=1;i<count;i+=2){
       const X=u+sx*bay*i
@@ -565,7 +590,7 @@ export function architecture(ground){
     if(!w||towers.flat().includes(key))continue
     if(angles[key]){
       detailed=true
-      pavilion(key,add,floors,walls)
+      pavilion(key,add,floors,walls,ground)
       detailed=false
       continue
     }
