@@ -1,3 +1,4 @@
+import { prepareSite } from './scene/objects/castle/v4/profile.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import GUI from 'lil-gui';
@@ -71,7 +72,12 @@ const mobile = args.has('mobile') || (!args.has('desktop') && matchMedia('(point
 // the map is picked before anything is built (ISLAND-MAPS-SPEC §4.1): missing or unknown ?map → island
 const baseMap = pickMap(args.get('map'));
 const vaultPlacement = baseMap.id === 'lagoon' && args.has('vault-preview') ? lagoonVaultPlacement(baseMap.heightAt) : null;
-const map = vaultPlacement
+const wantsV4 = baseMap.id === 'lagoon' && args.has('castle-v4');
+const siteV4 = wantsV4 && !vaultPlacement && !args.has('castle-preview') ? prepareSite(baseMap) : null;
+if (wantsV4 && !siteV4) console.warn('[castle-v4] Skipping conflicting preview');
+/** @type {ReturnType<typeof import('./scene/objects/castle/v4/index.js').buildCastleV4> | undefined} */
+let castleV4;
+const map = siteV4 ? siteV4.map : vaultPlacement
   ? { ...baseMap, heightAt: withVaultFoundation(baseMap.heightAt, vaultPlacement, ISLAND_SIZE / TERRAIN_SEGMENTS) }
   : baseMap;
 const heightAt = map.heightAt, heroRock = map.heroRock();
@@ -347,7 +353,7 @@ function walkerSpawn() {
 async function walkerReady() {
   walkerLoading ??= createWalkerHost({ scene, rig, ground: storyGround,
     constrainWalk: (from, to, radius) => vaultPreview?.constrainWalk(from, to, radius) ?? to,
-    resolveWalk: previewCastle ? (from, to, radius) => castlePreview?.resolveWalk(from, to, radius) : undefined,
+    resolveWalk: siteV4 ? (from, to, radius) => castleV4?.resolveWalk(from, to, radius) : previewCastle ? (from, to, radius) => castlePreview?.resolveWalk(from, to, radius) : undefined,
     canvas: renderer.domElement, isEditing,
     decks: () => raft?.decks() ?? [],
     pull: { active: () => !!raft?.kite.up, course: (dir) => raft?.course(dir) }, water: () => walkerWater,
@@ -1388,7 +1394,13 @@ function setResolution(r) {
   auto.n = -60;   // the resize hitches; let it settle
 }
 
+let castleLabel;
+let lastCastleMode;
 function tick(now) {
+  if (castleLabel && walkerHost?.mode !== lastCastleMode) {
+    lastCastleMode = walkerHost?.mode;
+    castleLabel();
+  }
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   fatesUpdate(dt);
@@ -1482,6 +1494,8 @@ window.app.lifecycle = {
       castleTours = undefined;
       castlePreview?.dispose();
       castlePreview = undefined;
+      castleV4?.dispose();
+      castleV4 = undefined;
       castleSpawn = undefined;
       controls.dispose();
       tiles.groupOrder.dispose();
@@ -1514,7 +1528,20 @@ if (vaultPlacement) {
 // a link with ?story or ?tiles opens on the field once it has loaded and been placed (?story wins);
 // with ?walk it opens instead on the overview and goes down into the walker's eyes once the
 // field is there (Q2b: loading the story used to throw the camera out of the eyes)
-const castleOpening = previewCastle ? Promise.all([
+function showCastleV4() {
+  if (!castleV4) return;
+  const { camera: eye, target } = castleV4;
+  const scale = Math.max(1, 1.42 / camera.aspect);
+  setShot(target.x + (eye.x-target.x)*scale, target.y + (eye.y-target.y)*scale,
+    target.z + (eye.z-target.z)*scale, target.x, target.y, target.z);
+}
+const castleOpening = siteV4 ? import('./scene/objects/castle/v4/index.js').then(({ buildCastleV4 }) => {
+  if (disposed) return;
+  castleV4 = buildCastleV4(walkGround, args.get('entry') === 'dunes');
+  castleSpawn = castleV4.spawn;
+  scene.add(castleV4.group);
+  if (!args.has('story') && !args.has('tiles')) showCastleV4();
+}) : previewCastle ? Promise.all([
   import('./scene/objects/castle/index.js'), import('./scene/objects/castle/tour.js'), import('./scene/objects/castle/tourRoutes.js'),
 ]).then(([{ buildCastle, previewSpawn, previewShot }, { createCastleTours }, { exteriorTour, mainGateTour }]) => {
   if (disposed) return;
@@ -1529,10 +1556,44 @@ const castleOpening = previewCastle ? Promise.all([
 }) : Promise.resolve();
 castleOpening.catch((error) => console.error('[castle-preview]', error));
 const walking = args.has('walk');
+// Standalone navigation. The embedded product owns its own map choice.
+if (!['embed', 'story', 'tiles', 'castle-preview', 'vault-preview'].some(key => args.has(key))) {
+  if (siteV4) {
+    const button = document.createElement('button');
+    button.className = 'castle-link';
+    button.disabled = true;
+    const updateLabel = () => {
+      const inside = walkerHost?.mode === 'eyes' || walkerHost?.mode === 'boarding';
+      button.textContent = inside ? ({ uk: 'Панорама', en: 'Overview', es: 'Panorama' })[sceneLocale] :
+        ({ uk: 'Прогулянка', en: 'Walk', es: 'Paseo' })[sceneLocale];
+    };
+    castleOpening.then(() => {
+      updateLabel();
+      button.disabled = false;
+    }).catch(() => { button.textContent = 'Lagoon'; button.disabled = false; });
+    button.onclick = async () => {
+      if (!castleV4) { location.assign('/?map=lagoon'); return; }
+      if (walkerHost?.mode === 'eyes' || walkerHost?.mode === 'boarding') {
+        walkerHost.leaveEyes();
+        showCastleV4();
+      } else await startWalk({ overview: false });
+      updateLabel();
+      button.blur();
+    };
+    document.body.append(button);
+    castleLabel = updateLabel;
+  } else {
+    const link = document.createElement('a');
+    link.className = 'castle-link';
+    link.href = '/?map=lagoon&castle-v4&lang=' + sceneLocale;
+    link.textContent = 'Castle IV';
+    document.body.append(link);
+  }
+}
 const showField = () => { if (tiles.loaded && !walking) viewController.setValue('Tiles'); };
 const opening = args.has('story') ? loadStory(args.get('story')).then(showField)
   : tilesUi.source !== 'none' ? loadTiles(tilesUi.source).then(showField) : Promise.resolve();
-if (walking) Promise.all([opening, castleOpening]).then(() => !disposed && startWalk()).catch((e) => console.error('[walker]', e));
+if (walking) Promise.all([opening, castleOpening]).then(() => !disposed && startWalk({ overview: !siteV4 })).catch((e) => console.error('[walker]', e));
 // in a product's iframe (STORY-QUEST-SPEC §4.4): the contract's commands over postMessage
 if (args.has('embed')) {
   // the product's panel has the weather and the story: the scene's own mood pad and station rail

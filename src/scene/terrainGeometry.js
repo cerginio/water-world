@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { halfTexture } from '../engine/halfTexture.js';
 import { ISLAND_SIZE } from './islandHeight.js';
 
-export const TERRAIN_SEGMENTS = 384;
+import { TERRAIN_SEGMENTS } from './terrainGrid.js';
+export { TERRAIN_SEGMENTS };
 
 // Grid mesh of the map's relief (heightAt — the map profile's, src/scene/maps.js) plus a half-float
 // heightmap of the same footprint, which the water uses for shore depth (wave damping, shallow

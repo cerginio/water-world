@@ -240,3 +240,11 @@ canvas { display: block; width: 100%; height: 100%; }
 /* in a product's iframe (&embed, STORY-QUEST-SPEC §4.4): the product's panel has the weather and
    the story, so the mood pad and the station rail step aside; the walker's controls stay */
 body.embed :is(#moodPad, #moodPanel, #stationRail, #stationFade) { display: none !important; }
+
+.castle-link {
+  position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  z-index: 8; padding: 0 18px; border: 1px solid #fff6; border-radius: 24px;
+  background: #10232dd9; color: #fff3d3; font: 600 14px/44px system-ui, sans-serif;
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.castle-link:hover, .castle-link:focus-visible { background: #16545d; border-color: #fff3d3; }

@@ -54,7 +54,7 @@ const textByLocale = { ...TEXT, es };
 // the route of §2 is the product: the walker and the miniatures always (Q7)
 const ROUTE = ['walk', 'minis'];
 // the scene's own switches a product link may carry through
-const PASS = ['stick', 'mobile', 'desktop', 'fps', 'controls', 'debug', 'vault-preview', 'vault-hanging', 'castle-preview'];
+const PASS = ['stick', 'mobile', 'desktop', 'fps', 'controls', 'debug', 'vault-preview', 'vault-hanging', 'castle-preview', 'castle-v4'];
 
 const params = new URLSearchParams(location.search);
 let story = params.get('story');
@@ -122,7 +122,7 @@ async function words() {
   const w = textByLocale[shell.locale], { state, error } = catalogState;
   if (state === 'ready') { shell.say(null); return; }
   // Keep the lagoon's preview in view. Stories are still available in the side panel.
-  if (state === 'idle' && map() === 'lagoon' && params.has('vault-preview')) { shell.say(null); return; }
+  if (state === 'idle' && map() === 'lagoon' && (params.has('vault-preview') || params.has('castle-v4'))) { shell.say(null); return; }
   if (state === 'pending') { shell.say(w.pending(catalogState.story), 'pending'); return; }
   const lines = state === 'failed' ? [w.failed[error?.code] ?? w.failed.unknown] : [w.none];
   shell.say(lines[0], state);

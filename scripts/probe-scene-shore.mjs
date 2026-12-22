@@ -74,6 +74,16 @@ async function run(name, hide) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   await page.goto(BASE);
   await page.waitForFunction(() => window.app?.stations, {}, { timeout: START_TIMEOUT });
+  if (new URL(BASE).searchParams.has('castle-v4')) {
+    await page.waitForFunction(() => window.app.scene.getObjectByName('Castle IV') !== undefined);
+    if (name === 'desktop' && SHOTS) await page.screenshot({path:join(SHOTS, 'castle-v4.png')});
+    if (name === 'desktop') {
+      await page.locator('button.castle-link').click();
+      await page.waitForFunction(() => window.app.walker?.mode === 'eyes');
+      if (SHOTS) await page.screenshot({path:join(SHOTS, 'castle-v4-beach.png')});
+      await page.locator('button.castle-link').click();
+    }
+  }
   const arrived = await page.evaluate(() => app.stations.go('island'));
   await page.waitForTimeout(1500);
   const r = await page.evaluate((ext) => {

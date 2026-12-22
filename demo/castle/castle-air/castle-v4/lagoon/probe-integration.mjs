@@ -1,3 +1,6 @@
+import assert from 'node:assert/strict'
+import { MAPS } from '../../../../../src/scene/maps.js'
+import { prepareSite } from '../../../../../src/scene/objects/castle/v4/profile.js'
 import { Raycaster, Vector3 } from 'three'
 import { buildTerrain } from '../../../../../src/scene/terrainGeometry.js'
 import { TerrainContact } from '../../../../../src/scene/TerrainContact.js'
@@ -5,7 +8,14 @@ import { ground, local, world, paths, places, route } from './plan.js'
 import { build } from './palace.js'
 
 // Діагностика прямого перенесення плану на сітку застосунку, до корекції фундаментів.
-const { geometry, heightMap } = buildTerrain((x, z) => ground(...local(x, z)))
+const site = process.argv.includes('--site') ? prepareSite(MAPS.lagoon) : null
+if (site) {
+  assert.deepEqual(site.plan.places, places)
+  assert.deepEqual(site.plan.paths, paths)
+  for (const edge of paths) assert.deepEqual(site.plan.route(edge), route(edge))
+}
+const { geometry, heightMap } = buildTerrain(site?.map.heightAt ?? ((x, z) => ground(...local(x, z))))
+let crossings = 0
 const mesh = new TerrainContact(geometry, geometry.parameters.width)
 const { stand, model } = build()
 const at = (x, z) => mesh.at(...world(x, z)).height
@@ -34,8 +44,11 @@ for (const edge of paths) {
     }
   }
   if (blocked) console.log(a, b, 'пропущено точок без опори', blocked)
+  if (worst > 0) crossings++
   if (worst > 0) console.log(a, b, 'земля вище на', worst.toFixed(3), 'локальні x,z', ...point)
 }
+console.log('Переходів із виступами ґрунту', crossings)
+if (site) assert.equal(crossings, 0)
 mesh.dispose()
 geometry.dispose()
 heightMap.dispose()
