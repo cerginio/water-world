@@ -13,8 +13,8 @@ export function buildCastleV4(terrain, dunes = false) {
   function floorAt(x,z,feet) {
     let best
     if (z >= 79 && Math.hypot(x,z-79) < 4.54) best = 6
-    for (const [X,Y,Z,w,d] of floors) {
-      if (Math.abs(X-x) > w/2+1e-6 || Math.abs(Z-z) > d/2+1e-6) continue
+    for (const [X,Y,Z,w,d,kx=0,kz=0] of floors) {
+      if (Math.abs(X-x-kx*(Z-z)) > w/2+1e-6 || Math.abs(Z-z-kz*(X-x)) > d/2+1e-6) continue
       if (best === undefined || Math.abs(Y-feet) < Math.abs(best-feet)) best = Y
     }
     return best
@@ -23,7 +23,7 @@ export function buildCastleV4(terrain, dunes = false) {
   /** @type {import('../../../../walker/groundWalk.js').WalkSupport} */
   function resolveWalk(from,to,radius) {
     const [x,z] = local(to.x,to.z)
-    if (x > 110 || x < -85 || z < -85 || z > 185) return
+    if (x > 110 || x < -85 || z < -95 || z > 185) return
     const [u,v] = local(from.x,from.z)
     const here = floorAt(u,v,from.y)
     const aboard = here !== undefined && Math.abs(here-from.y) < .02
@@ -33,8 +33,8 @@ export function buildCastleV4(terrain, dunes = false) {
     const supported = next !== undefined && Math.abs(next-from.y) <= .72 && (aboard || entry)
     if (aboard && !supported && !(entry && x >= 108)) return null
     const y = supported ? next : from.y
-    if (walls.some(([X,Y,Z,w,h,d]) => Y < y+1.85 && Y+h > y+.31 &&
-      Math.abs(X-x) < w/2+radius && Math.abs(Z-z) < d/2+radius)) return null
+    if (walls.some(([X,Y,Z,w,h,d,kx=0,kz=0]) => Y < y+1.85 && Y+h > y+.31 &&
+      Math.abs(X-x-kx*(Z-z)) < w/2+radius && Math.abs(Z-z-kz*(X-x)) < d/2+radius)) return null
     if (supported) return { x:to.x, y, z:to.z, normal:up }
   }
 

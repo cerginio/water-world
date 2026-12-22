@@ -44,7 +44,7 @@ vec2 rippleSlope(vec2 p, vec2 d, float w, float s, float a, float amp) {
   return grad * amp * (cos(ph) + 0.5 * sin(2.0 * ph));
 }
 uniform mat4 uSunShadowMatrix;
-#ifdef ROCK
+#if defined(ROCK) || defined(ROCKY_SLOPES)
 // 3D value noise: the rock faces are steep, a 2D world-xz pattern would streak down them
 float th3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float tn3(vec3 p) { vec3 i = floor(p), f = fract(p); vec3 u = f * f * (3.0 - 2.0 * f);
@@ -74,8 +74,16 @@ const ALBEDO = /* glsl */`
   float sandLine = 2.4 + 1.6 * n3 + 0.8 * n1;
   vec3 albedo = mix(seabed, sand, smoothstep(-0.05, 0.05, hgt));
   albedo = mix(albedo, grass, smoothstep(sandLine, sandLine + 1.5, hgt) * smoothstep(0.62, 0.8, flat_));
+#ifdef ROCKY_SLOPES
+  float ledge = tn3(vWPos * vec3(0.12, 0.39, 0.12));
+  float slope = 1.0 - smoothstep(0.63, 0.91, flat_ + 0.16 * (n3 - 0.5) + 0.09 * (ledge - 0.5));
+  vec3 meadow = mix(vec3(0.105,0.215,0.117), vec3(0.37,0.405,0.155), smoothstep(0.14,0.86,n3*0.8+n1*0.2));
+  vec3 limestone = rock * vec3(1.13,1.08,1.01) * (0.78 + 0.42*ledge);
+  albedo = mix(albedo, mix(meadow*(0.82+0.32*n2), limestone, slope), smoothstep(sandLine, sandLine+2.7,hgt));
+#else
   albedo = mix(albedo, rock, smoothstep(0.78, 0.62, flat_) * smoothstep(-6.0, 1.0, hgt));
   albedo = mix(albedo, rock * 1.1, smoothstep(38.0, 52.0, hgt + n1 * 8.0));
+#endif
 #endif
   // wet band above the waterline, plus where the swash has run (dries over seconds)
   vec3 sw = swash(vWPos.xz, hgt);
@@ -341,6 +349,7 @@ export function createTerrain({ map, env, caustics, floatShadow, water, absorpti
 
   const { geometry } = buildTerrain(heightAt);
   const groundMat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, envMapIntensity: 0.9 });
+  if (map.rockySlopes) groundMat.defines = { ...groundMat.defines, ROCKY_SLOPES: '' };
   patch(groundMat, uniforms, 'terrain');
   const ground = new THREE.Mesh(geometry, groundMat);
   ground.castShadow = ground.receiveShadow = true;

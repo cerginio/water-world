@@ -14,6 +14,7 @@ import { decorBlocked, lagoonDecor } from './lagoonDecor.js';
  *   storyBearing: (setBearing: number) => number,
  *   heroRock: () => XZ,
  *   openSea: { x: number, z: number, yaw: number } | null,
+ *   rockySlopes?: boolean,
  *   viewRadius?: number,
  *   rocks?: (x: number, z: number) => boolean,
  *   decor?: () => import('./lagoonDecor.js').LagoonDecor,

@@ -2,34 +2,50 @@ import { ISLAND_SIZE } from '../../../islandHeight.js'
 import { TERRAIN_SEGMENTS } from '../../../terrainGrid.js'
 import { lagoonLand } from '../../../lagoonHeight.js'
 import { decorBlocked, lagoonDecor } from '../../../lagoonDecor.js'
+import { fbm, ridged } from '../../../noise.js'
 import * as plan from './plan.js'
 
 const { local, world, places, routes, slabs } = plan
 const step = ISLAND_SIZE / TERRAIN_SEGMENTS
-const beds = routes.filter(p => p.length && p.y < 64)
+
 function smooth(t) {
   t = Math.max(0, Math.min(1, t))
   return t * t * (3 - 2 * t)
 }
 
+// Лінії вододілів від верхів’я до моря. Вузол — x, z, півширина,
+// підйом над підніжжям. Форма острова не залежить від будівель.
+const spurs = [
+  [[-268,-196,82,35],[-182,-248,107,82],[-132,-220,72,48],[-108,-172,54,10]],
+  [[-247,-172,58,14],[-217,-103,58,27],[-172,-72,39,9],[-154,-42,46,15],[-125,51,43,9]],
+  [[-74,-101,32,12],[-59,-79,38,24],[-47,-42,40,16],[-68,12,52,10],[-35,86,39,2]],
+  [[-16,-396,101,39],[62,-312,124,91],[143,-278,116,55],[260,-314,70,26]],
+  [[61,-292,86,53],[97,-203,88,31],[59,-125,69,34],[42,-61,47,19],[70,13,35,3]],
+  [[196,-250,70,19],[280,-176,105,66],[358,-63,68,29],[294,57,51,7]],
+  [[313,-114,74,26],[228,-85,63,21],[172,-32,45,6]],
+  [[-43,-46,32,9],[7,-9,30,8],[6,45,22,2]],
+]
+
 function ground(x, z, original, land) {
-  const ridge = (cx, cz, w, d) => Math.exp(-(((x-cx)/w)**2 + ((z-cz)/d)**2))
-  const raised = original + 18*ridge(-50,-45,35,34) + 12*ridge(38,-52,30,31) + 10*ridge(-30,18,50,50)
-  // Віяло огляду із Зали двох горизонтів до західного саду.
-  const along = Math.max(0, Math.min(59, z+55))
-  let cap = 39 - along*.42 + Math.max(0, Math.abs(x+5+along*.74)-5-along*.25)*1.45
-    + Math.max(0, -55-z, z-4)*1.5
-  for (const { x: X, y: Y, z: Z, w, d } of plan.pads) {
-    const dist = Math.hypot(Math.max(0, Math.abs(x-X)-w/2), Math.max(0, Math.abs(z-Z)-d/2))
-    cap = Math.min(cap, Y - 1.6 + dist*1.12)
+  if (land <= 12) return original
+  // Похилі шари породи розривають прямі лінії та створюють малі відроги.
+  const u = x + 17 * fbm(x*.012, z*.009, 3, 41)
+  const v = z + 12 * fbm(x*.009, z*.014, 3, 57)
+  let relief = 0
+  for (const line of spurs) {
+    for (let i=1; i<line.length; i++) {
+      const [a,b,w,h] = line[i-1], [c,d,W,H] = line[i]
+      const dx=c-a, dz=d-b
+      const t = Math.max(0, Math.min(1, ((u-a)*dx+(v-b)*dz)/(dx*dx+dz*dz)))
+      const r = Math.hypot(u-a-t*dx, v-b-t*dz)/(w+t*(W-w))
+      relief = Math.max(relief, (h+t*(H-h)) * (1-smooth((r-.12)/.88)))
+    }
   }
-  for (const { u, v, sx, sz, length, y, Y, width } of beds) {
-    const t = Math.max(0, Math.min(length, (x-u)*sx + (z-v)*sz))
-    const dist = Math.hypot(x-u-t*sx, z-v-t*sz)
-    cap = Math.min(cap, y + (Y-y)*t/length - 2 + Math.max(0, dist-width/2)*1.25)
-  }
-  const fade = smooth((108-x)/8) * smooth((land-4)/18) * smooth(Math.min(x+112,115-x,z+113,115-z)/25)
-  return original + fade*(Math.max(.15, Math.min(cap, raised)) - original)
+  const shelf = 20 * (1 - Math.exp(-land/105))
+  const folds = ridged((u+.42*v)*.026, v*.012, 4, 17) - .45
+  const height = shelf + relief * (1 + .34*folds) + 3.8*fbm(u*.023,v*.023,3,7)
+  const blend = smooth((land-12)/65)
+  return original + blend * (Math.max(1,height) - original)
 }
 
 // У межах трикутника висота лінійна. Досить обмежити її у вершинах
@@ -112,10 +128,10 @@ function fitGrid(height) {
 function occupies(X, Z) {
   const [x, z] = local(X, Z)
   return plan.pads.some(p => Math.abs(x - p.x) <= p.w / 2 + 2 && Math.abs(z - p.z) <= p.d / 2 + 2)
-    || routes.some(({ u, v, sx, sz, length, width, y, Y }) => {
+    || routes.some(({ u, v, sx, sz, length, width, y, Y, kx, kz }) => {
       const t = Math.max(0, Math.min(length, (x - u) * sx + (z - v) * sz))
       const half = y === Y && y < 64 ? (y === 24 ? 5.5 : 4) : width / 2
-      return Math.hypot(x - u - t * sx, z - v - t * sz) <= half + 2
+      return Math.hypot(x - u - t * (sx+sz*kx), z - v - t * (sz+sx*kz)) <= half + 2
     })
 }
 
@@ -126,10 +142,11 @@ export function prepareSite(baseMap) {
   function heightAt(X, Z) {
     const [x, z] = local(X, Z)
     const original = baseMap.heightAt(X, Z)
-    if (x < -112 || x > 115 || z < -113 || z > 115) return original
     const land = lagoonLand(X, Z)
     if (land <= 4) return original
-    return ground(x, z, original, land) + correction(X, Z) * smooth((land - 4) / 2) * smooth((115 - x) / 2)
+    const h = ground(x, z, original, land)
+    if (x < -112 || x > 115 || z < -113 || z > 115) return h
+    return h + correction(X, Z) * smooth((land - 4) / 2) * smooth((115 - x) / 2)
   }
   let decor, blocked
   function getDecor() {
@@ -145,7 +162,7 @@ export function prepareSite(baseMap) {
     return decor
   }
   const map = Object.freeze({
-    ...baseMap, heightAt, decor: getDecor,
+    ...baseMap, rockySlopes: true, heightAt, decor: getDecor,
     blocked: (x, z) => occupies(x, z) || (blocked ??= decorBlocked(getDecor()))(x, z),
   })
   return { map, plan, occupies }

@@ -48,16 +48,16 @@ describe('Castle IV · профіль Lagoon', () => {
     expect(map.decor().palms.some(p => occupies(p.x, p.z))).toBe(false)
     expect(map.decor().palms.length).toBeGreaterThan(0)
     for (const [,x,,z] of Object.values(places)) expect(map.blocked(...world(x,z))).toBe(true)
-    for (const {u,v,sx,sz,length} of routes) expect(occupies(...world(u+sx*length/2,v+sz*length/2))).toBe(true)
+    for (const {u,v,sx,sz,length,kx,kz} of routes) expect(occupies(...world(u+(sx+sz*kx)*length/2,v+(sz+sx*kz)*length/2))).toBe(true)
     const { hut } = map.decor()
     expect(map.blocked(hut.x,hut.z)).toBe(true)
     expect(occupies(hut.x,hut.z)).toBe(false)
   })
 
-  it('зберігає базові висоти поза ділянкою, на березі й на дні', () => {
+  it('зберігає базові висоти на березі й на дні', () => {
     for (let x = -140; x <= 140; x += 5) for (let z = -130; z <= 200; z += 5) {
       const p = world(x,z)
-      if (x < -112 || x > 115 || z < -113 || z > 115 || lagoonLand(...p) <= 4) {
+      if (lagoonLand(...p) <= 4) {
         expect(map.heightAt(...p)).toBe(base.heightAt(...p))
       }
     }

@@ -1530,6 +1530,14 @@ if (vaultPlacement) {
 // field is there (Q2b: loading the story used to throw the camera out of the eyes)
 function showCastleV4() {
   if (!castleV4) return;
+  if (args.get('view') === 'cedar') {
+    const { places, world } = siteV4.plan;
+    const [, x, y, z] = places.cedar;
+    const [ex, ez] = world(x - 7.85, z);
+    const [tx, tz] = world(x - 70, z);
+    setShot(ex, y + 1.6, ez, tx, y - 15, tz);
+    return;
+  }
   const { camera: eye, target } = castleV4;
   const scale = Math.max(1, 1.42 / camera.aspect);
   setShot(target.x + (eye.x-target.x)*scale, target.y + (eye.y-target.y)*scale,

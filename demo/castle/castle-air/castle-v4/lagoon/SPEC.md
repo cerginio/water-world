@@ -1,6 +1,6 @@
 # Палац двох веж · Варіант для лагуни
 
-[Висновки з прототипу](REVIEW.md) · [Специфікація інтеграції в Lagoon](INTEGRATION.md)
+[Висновки з прототипу](REVIEW.md) · [Специфікація інтеграції в Lagoon](INTEGRATION.md) · [Ландшафт Lagoon](LANDSCAPE.md)
 
 [Сцена](http://localhost:5199/demo/castle/castle-air/castle-v4/lagoon/index.html) · [Острів](island.png) · [Палац](preview.png) · [Модель у світових координатах](lagoon.glb) · [Задум](../intent.md)
 

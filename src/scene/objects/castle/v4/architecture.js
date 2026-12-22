@@ -8,6 +8,11 @@ export function architecture(ground){
   const model=new T.Group(), batches=new Map(), floors=[], walls=[]
   const cream=0xffe6bc, ivory=0xfff6df, stone=0xc49274, gold=0xe6a24e,
     roof=0x26606a, tile=0x397d82, wood=0x94543c, rock=0x69647a
+  function skew(g,kx,kz) {
+    if(kx || kz) g.applyMatrix4(new T.Matrix4().set(
+      1,0,kx,0, 0,1,0,0, kz,0,1,0, 0,0,0,1))
+    return g
+  }
   function add(g,c,x,y,z,angle=0){
     g.rotateY(angle).translate(x,y,z)
     if(!batches.has(c)) batches.set(c,[])
@@ -43,15 +48,15 @@ export function architecture(ground){
     gem(gold,x,y+h+.35,z,.25,.25,.25)
   }
   // Локальна вісь уздовж фасаду. Проріз має справжню глибину.
-  function arch(x,y,z,w,h,side){
-    const r=w/2-.24, spring=h-r-.24
+  function arch(x,y,z,w,h,side,kz=0){
+    const r=w/2-.24, rise=Math.min(r,h*.86), spring=h-rise-.24
     const shape=new T.Shape()
     shape.moveTo(-w/2,h); shape.lineTo(w/2,h); shape.lineTo(w/2,spring)
-    shape.lineTo(r,spring); shape.absarc(0,spring,r,0,Math.PI,false)
+    shape.lineTo(r,spring); shape.absellipse(0,spring,r,rise,0,Math.PI,false,0)
     shape.lineTo(-w/2,spring); shape.closePath()
-    add(new T.ExtrudeGeometry(shape,{depth:.44,bevelEnabled:false,curveSegments:10}).translate(0,0,-.22),cream,x,y,z,side?Math.PI/2:0)
+    add(skew(new T.ExtrudeGeometry(shape,{depth:.44,bevelEnabled:false,curveSegments:10}).translate(0,0,-.22),0,kz),cream,x,y,z,side?Math.PI/2:0)
     for(const sign of [-1,1]){
-      const X=x+(side?0:sign*(w/2-.12)), Z=z+(side?sign*(w/2-.12):0)
+      const X=x+(side?0:sign*(w/2-.12)), Z=z+(side?sign*(w/2-.12):kz*(X-x))
       box(ivory,X,y+.22,Z,.36,spring-.44,.36,true)
       box(stone,X,y-.04,Z,.53,.26,.53,true)
       box(stone,X,y+spring-.22,Z,.53,.22,.53,true)
@@ -63,20 +68,23 @@ export function architecture(ground){
   }
   const openings={}
   for(const edge of paths){
-    const {a,b,width,sx,sz,u,v,length,y,Y}=route(edge)
+    const link=route(edge)
+    const {a,b,width,sx,sz,u,v,length,y,Y,kx,kz}=link
+    const dx=sx+sz*kx, dz=sz+sx*kz
     if(a==='deep'||b==='deep')continue
     openings[a+':'+sx+','+sz]=openings[b+':'+(-sx)+','+(-sz)]=width
     if(length===0)continue // Суміжні кімнати мають спільний поріг.
     if(y===Y&&y<64)continue
-    const steps=slabsFor(route(edge))
+    const steps=slabsFor(link)
     const n=steps.length, stride=length/n
     for(const [i,step] of steps.entries()){
-      const {x:px,y:py,z:pz,w,d,thickness}=step
-      floors.push([px,py,pz,w,d])
-      box(i%2?0xf6d8af:cream,px,py-thickness,pz,w,thickness,d)
+      const {x:px,y:py,z:pz,thickness}=step
+      const w=sx?stride:width-.4, d=sx?width-.4:stride
+      floors.push([px,py,pz,w,d,kx,kz])
+      add(skew(new T.BoxGeometry(w,thickness,d),kx,kz),i%2?0xf6d8af:cream,px,py-thickness/2,pz)
       for(const sign of [-1,1]){
         const xx=px+sign*sz*(width/2-.1),zz=pz+sign*sx*(width/2-.1)
-        walls.push([xx,py-.4,zz,sx?stride:.2,1.18,sx?.2:stride])
+        walls.push([xx,py-.4,zz,sx?stride:.2,1.18,sx?.2:stride,kx,kz])
       }
     }
     // Усі похилі деталі маршу мають спільний ухил і вертикальні торці.
@@ -90,7 +98,7 @@ export function architecture(ground){
         p.setY(i,p.getY(i)+rise*along/length)
       }
       g.computeVertexNormals()
-      add(g,color,u+sx*length/2+sz*offset,(y+Y)/2+base+height/2,v+sz*length/2+sx*offset)
+      add(skew(g,kx,kz),color,u+dx*length/2+sz*offset,(y+Y)/2+base+height/2,v+dz*length/2+sx*offset)
     }
     // Одна боковина та один поручень на всю довжину кожного боку.
     for(const sign of [-1,1]){
@@ -103,7 +111,7 @@ export function architecture(ground){
       span(cream,0,-.82,width-.5,.58,.04)
       for(const t of [.21,.5,.79]){
         const py=y+rise*t-.74
-        cone(cream,u+sx*t*length,-14,v+sz*t*length,.75,.48,py+14)
+        cone(cream,u+dx*t*length,-14,v+dz*t*length,.75,.48,py+14)
       }
     }
   }
@@ -335,12 +343,12 @@ export function architecture(ground){
     const mid=a+Math.PI/48
     add(new T.BoxGeometry(.67,.14,.21),stone,4.87*Math.sin(mid),6.89,79+4.87*Math.cos(mid),mid)
   }
-  for(const [x,y,z,s] of [[-5,24,9,1.8],[7,24,0,1.5],[50,30,-32,1.2],[-57,10,76,1.45],[-49,10,68,1.4],[-49,10,76,1.15],[-56,10,68,1.1],[80,7,42,.86]])tree(x,y,z,s)
-  for(const [x,y,z,r] of [[4,13,40,2.7],[-4,13,40,2.4],[50,3,75,2.6],[4,34,-32,1.8],[42,30,-33,1.75]]){
+  for(const [x,y,z,s] of [[-11,24,9,1.8],[1,24,0,1.5],[50,30,-32,1.2],[-52,10,80,1.45],[-44,10,72,1.4],[-44,10,80,1.15],[-51,10,72,1.1],[80,7,42,.86]])tree(x,y,z,s)
+  for(const [x,y,z,r] of [[12,13,40,2.7],[4,13,40,2.4],[50,3,75,2.6],[9,34,-42,1.8],[42,30,-33,1.75]]){
     cone(stone,x,y,z,r,r,.26)
     cone(0x54b8bf,x,y+.26,z,r-.14,r-.14,.035)
   }
-  for(const [x,y,z,w] of [[-55,24,8,4],[4,6,76,4],[-5,24,11,3],[75,14,7,3],[42,18,8,3],[-56,16,41,4],[42,3,75,3],[48,13,42,3]]){
+  for(const [x,y,z,w] of [[-55,24,8,4],[4,6,76,4],[-11,24,11,3],[75,14,7,3],[35,18,14,3],[-67,16,36,4],[42,3,75,3],[48,13,42,3]]){
     box(wood,x,y,z,w,.43,1,true)
     box(0xe7a673,x,y+.43,z,w,.14,1)
   }
@@ -352,10 +360,31 @@ export function architecture(ground){
   box(wood,-64,24,1,4,.48,2.8,true)
   box(ivory,-64,24.48,1,4,.3,2.8)
   box(tile,-63,24.78,1,2,.08,2.8)
-  tree(-55,34,-28,1.68)
-  for(let i=0;i<18;i++)gem(0xe4a044,-55+Math.sin(i*2.4)*1.76,39+i*.14,-28+Math.cos(i*2.4)*1.76,.94,.87,.94)
+  tree(-48,34,-38,1.68)
+  for(let i=0;i<18;i++)gem(0xe4a044,-48+Math.sin(i*2.4)*1.76,39+i*.14,-38+Math.cos(i*2.4)*1.76,.94,.87,.94)
   for(const [x,z,s] of [[-21,-34,2],[-25,-32,1.4],[-28,-36,1.7],[-18,-35,1.4],[-26,-24,1.6]]){
     tree(x,ground(x,z)-.35,z,s)
+  }
+  // Темні кипариси вздовж улоговин, світлі крони на нижчих полицях.
+  for(const [cx,cz,count,spread] of [
+    [-95,-64,9,13],[-111,-91,17,15],[-129,-95,15,20],[-156,-52,18,22],[-169,-106,19,24],[-86,-86,5,6],[-93,-17,12,16],
+    [-38,-111,11,16],[7,-91,7,10],[74,-55,13,16],[21,-16,5,6],
+    [-32,30,8,11],[-83,52,5,9],[24,56,4,5],
+  ]){
+    for(let i=0;i<count;i++){
+      const a=i*2.4+rand()*.65, r=spread*Math.sqrt(rand())
+      const x=cx+Math.cos(a)*r, z=cz+Math.sin(a)*r
+      const y=ground(x,z), s=.72+rand()*.98
+      if(y<4)continue
+      if(rand()<.38){tree(x,y-.55,z,s*.82);continue}
+      cone(wood,x,y-1,z,.19*s,.1*s,3*s+1)
+      const lean=(rand()-.5)*.8
+      for(let j=0;j<5;j++){
+        const w=s*(1.17-.15*j)
+        gem([0x214837,0x275437,0x325f42,0x426e44,0x557c49][j],
+          x+lean*j*.28,y+(2+j*.96)*s,z+.17*Math.sin(j),w,1.74*s,w*.88)
+      }
+    }
   }
   // Вікно з двома стулками, полиця для сидіння і вогнище.
   box(wood,-64,24.01,8.14,9.5,.51,1.14,true)
@@ -369,15 +398,31 @@ export function architecture(ground){
     for(let i=0;i<7;i++)box(tile,-64+sign*(1.9+i*.42),25,8.37,.37,2.84,.23)
   }
   // Два напрямки погляду, вільна вісь проходу крізь залу.
-  cone(gold,-4.8,44,-55.1,.58,.25,.43)
-  cone(tile,-4.8,44.43,-55.1,.72,.72,.22)
-  walls.push([-4.8,44,-55.1,1.3,.65,1.3])
-  for(let j=0;j<3;j++)add(new T.TorusGeometry(1.45+j*.24,.045,6,56).rotateX(Math.PI/2),gold,-4.8,44.035,-55.1)
+  cone(gold,-4.8,44,-62.1,.58,.25,.43)
+  cone(tile,-4.8,44.43,-62.1,.72,.72,.22)
+  walls.push([-4.8,44,-62.1,1.3,.65,1.3])
+  for(let j=0;j<3;j++)add(new T.TorusGeometry(1.45+j*.24,.045,6,56).rotateX(Math.PI/2),gold,-4.8,44.035,-62.1)
   // Аркада під верхньою галереєю спирається на бічні пілони обабіч зали.
-  for(const [a,b] of [[-43,-16],[-16,16],[16,37]]){
-    for(const sign of [-1,1])arch((a+b)/2,45,-62+sign*1.46,b-a,18.6,false)
+  const bridge=route(paths.find(([a])=>a==='cedar3'))
+  const bridgeZ=x=>bridge.v+(x-bridge.u)*bridge.kz
+  const piers=[bridge.u,-19,16,bridge.u+bridge.length]
+  for(let i=1;i<piers.length;i++){
+    const a=piers[i-1], b=piers[i], x=(a+b)/2
+    for(const sign of [-1,1])arch(x,48,bridgeZ(x)+sign*1.46,b-a,15.6,false,bridge.kz)
   }
-  for(const X of [-16,16])box(stone,X,32,-62,1.4,13,4)
+  // Нижні сходи проходять у порталах під аркадою.
+  for(const x of piers.slice(1,-1)){
+    const link=route(paths.find(([a])=>a===(x<0?'cedar':'sky')))
+    const z=link.v+(x-link.u)*link.kz
+    const radius=link.width/2+1.1
+    for(const side of [-1,1]){
+      const zz=z+side*radius, foot=ground(x,zz)-2
+      box(stone,x,foot,zz,1.4,47.3-foot,1.35,true)
+    }
+    const lo=Math.min(z-radius-.7,bridgeZ(x)-1.9)
+    const hi=Math.max(z+radius+.7,bridgeZ(x)+1.9)
+    box(cream,x,47.3,(lo+hi)/2,1.65,.7,hi-lo)
+  }
   for(const [color,parts] of batches){
     const mesh=new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({color,roughness:.88}))
     mesh.castShadow=mesh.receiveShadow=true
