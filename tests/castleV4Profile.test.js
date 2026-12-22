@@ -39,6 +39,24 @@ function extrema(mesh, { x, z, w, d }) {
 }
 
 describe('Castle IV · профіль Lagoon', () => {
+  it('панорама спрощує огорожі й зелень без зміни кількості груп, зблизька повертає деталі', () => {
+    const {model,updateDetail}=architecture(()=>0)
+    const ranges=()=>model.children.map(({geometry:g})=>[
+      g.drawRange.start,Math.min(g.attributes.position.count,g.drawRange.count)
+    ])
+    const near=ranges()
+    updateDetail(170)
+    const far=ranges()
+    expect(far).toHaveLength(near.length)
+    const reduced=model.children.filter((mesh,i)=>far[i][1]<near[i][1])
+    expect(reduced.some(m=>m.material.vertexColors)).toBe(true)
+    expect(reduced.some(m=>m.material.name==='paving')).toBe(true)
+    updateDetail(128)
+    expect(ranges()).toEqual(far)
+    updateDetail(10)
+    expect(ranges()).toEqual(near)
+  })
+
   it('фактури · волокна вздовж поручня, масштаб у метрах і різний блиск', () => {
     const {model}=architecture(()=>0)
     const meshes=model.children.filter(m=>m.material.map)

@@ -17,6 +17,7 @@ export function architecture(ground){
     return g
   }
   let detailed=false
+  let level='common'
   function finish(c){
     if(c===gold)return 'brass'
     if(c===0xe5b680)return 'boards'
@@ -26,14 +27,21 @@ export function architecture(ground){
     if([stone,ivory,0xf6d8af].includes(c))return 'paving'
   }
   function add(g,c,x,y,z,angle=0,kind=detailed?finish(c):undefined,wrapped=false,site){
-    const key=kind+'-'+c
-    if(!batches.has(key)) batches.set(key,{color:c,kind,parts:[]})
+    const tinted=!kind && c!==glass && c!==lantern
+    const key=tinted?'opaque':kind+'-'+c
+    if(!batches.has(key)) batches.set(key,{color:tinted?0xffffff:c,kind,tinted,common:[],near:[],far:[]})
     const flat=g.index?g.toNonIndexed():g
+    if(tinted){
+      const tint=new T.Color(c)
+      const colors=new Float32Array(flat.attributes.position.count*3)
+      for(let i=0;i<colors.length;i+=3)tint.toArray(colors,i)
+      flat.setAttribute('color',new T.BufferAttribute(colors,3))
+    }
     if(!kind)flat.deleteAttribute('uv')
     else if(!wrapped)localUV(flat,kind,x,y,z)
     flat.rotateY(angle).translate(x,y,z)
     if(weathered(kind))exposure(flat,site)
-    batches.get(key).parts.push(flat)
+    batches.get(key)[level].push(flat)
   }
   function box(c,x,y,z,w,h,d,solid=false,site){
     add(new T.BoxGeometry(w,h,d),c,x,y+h/2,z,0,undefined,false,site)
@@ -187,7 +195,11 @@ export function architecture(ground){
     const start=.26,end=length-.26
     pier(start)
     pier(end)
-    if(low||kind==='wall')borderPlants(add,at,length,cap,low)
+    if(low||kind==='wall'){
+      if(!low)level='near' // папороть у швах
+      borderPlants(add,at,length,cap,low)
+      level='common'
+    }
     if(low||kind==='plain')return
     if(wall){
       // Два ряди з перев'язкою. У заглиблених швах видно основу муру.
@@ -232,7 +244,12 @@ export function architecture(ground){
       }else{
         const profile=[[.085,.12],[.107,.24],[.075,.26],[.071,.3],[.112,.38],
           [.115,.44],[.055,.65],[.05,.74],[.095,.79],[.095,.82],[.12,.84],[.12,.98]]
-        add(new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),10),ivory,x,y,z)
+        const points=profile.map(([r,h])=>new T.Vector2(r,h))
+        level='near'
+        add(new T.LatheGeometry(points,10),ivory,x,y,z)
+        level='far'
+        add(new T.LatheGeometry([points[0],points[5],points[7],points[11]],5),ivory,x,y,z)
+        level='common'
       }
     }
   }
@@ -792,11 +809,21 @@ export function architecture(ground){
     box(cream,x,47.3,(lo+hi)/2,1.65,.7,hi-lo)
   }
   const makeMaterial=palette()
-  for(const {color,kind,parts} of batches.values()){
+  const ranges=[]
+  const vertices=parts=>parts.reduce((sum,g)=>sum+g.attributes.position.count,0)
+  for(const {color,kind,tinted,far,common,near} of batches.values()){
     const material=makeMaterial(color,kind)
+    material.vertexColors=tinted
     if(color===glass) Object.assign(material,{transparent:true,opacity:.26,depthWrite:false,roughness:.14})
     if(color===lantern) material.emissive.setHex(lantern).multiplyScalar(2)
-    const mesh=new T.Mesh(mergeGeometries(parts),material)
+    // Обидва діапазони містять спільну середину буфера.
+    const geometry=mergeGeometries([...far,...common,...near])
+    if(far.length||near.length){
+      const start=vertices(far), shared=vertices(common), count=shared+vertices(near)
+      geometry.setDrawRange(start,count)
+      ranges.push({geometry,start,count,end:start+shared})
+    }
+    const mesh=new T.Mesh(geometry,material)
     mesh.castShadow=color!==glass
     mesh.receiveShadow=true
     model.add(mesh)
@@ -804,5 +831,14 @@ export function architecture(ground){
   const lamp=new T.Mesh(new T.SphereGeometry(2.42,24,16),new T.MeshStandardMaterial({color:0xffbd56}))
   lamp.position.set(88,34.9,170)
   model.add(lamp)
-  return {model,floors,walls,supports}
+  let distant=false
+  function updateDetail(distance){
+    const next=distance>(distant?120:135)
+    if(next===distant)return
+    distant=next
+    for(const {geometry,start,count,end} of ranges){
+      geometry.setDrawRange(distant?0:start,distant?end:count)
+    }
+  }
+  return {model,floors,walls,supports,updateDetail}
 }

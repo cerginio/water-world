@@ -42,7 +42,8 @@ function atBeach(x,z) {
 }
 
 export function buildCastleV4(terrain, dunes = false) {
-  const { model, floors, walls, supports } = architecture((x,z) => terrain(...world(x,z)).height)
+  const { model, floors, walls, supports, updateDetail } = architecture((x,z) => terrain(...world(x,z)).height)
+  const [windX,windZ]=world(78,38)
   const [ox, oz] = world(0,0)
   model.position.set(ox,0,oz)
   model.rotation.y = rotation
@@ -104,6 +105,9 @@ export function buildCastleV4(terrain, dunes = false) {
   const [cx,cz] = world(92,184), [tx,tz] = world(0,-9)
   return {
     group:model, resolveWalk, ...dryInterior(model),
+    updateDetail({x,y,z}) {
+      updateDetail(Math.hypot(x-windX,y-7,z-windZ))
+    },
     spawn:{ x,z,yaw:rotation-Math.PI/2 },
     camera:{ x:cx,y:96,z:cz }, target:{ x:tx,y:39,z:tz },
     dispose() {
