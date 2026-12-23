@@ -257,7 +257,8 @@ export function architecture(ground){
   // Підпірна стіна повторює повороти настилу. Відступи лишають
   // видимий звис плити й окремий виступ каменів склепіння.
   function masonry(steps,drain) {
-    const bridge=steps[0].id==='wind-dawn'
+    const high=steps[0].id==='sky-pearl'
+    const bridge=high || steps[0].id==='wind-dawn'
     const sections=[steps[0].from,...steps.map(step=>step.to)]
     const start=Math.round(steps.length*.19), end=steps.length-start
     const profile=sections.map((p,i)=>{
@@ -275,7 +276,7 @@ export function architecture(ground){
       }
       const foot=Math.min(...[-1,0,1].map(side=>ground(...edge(side,.12))))-.35
       const t=2*(i-start)/(end-start)-1
-      const vault=2.55+5.1*Math.sqrt(Math.max(0,1-t*t))
+      const vault=(high?30:2.55)+(high?9:5.1)*Math.sqrt(Math.max(0,1-t*t))
       return {edge,foot,vault,top:p.level-.82}
     })
     let left=0,right=0
@@ -290,7 +291,7 @@ export function architecture(ground){
       const body=face(.27)
       const distance=(i,j)=>Math.hypot(body[i][0]-body[j][0],body[i][1]-body[j][1])
       const l=left+distance(0,1),r=right+distance(3,2)
-      prism(0xc79f7b,body,a.top,b.top,a.top-bottomA-rim,b.top-bottomB-rim,body,
+      prism(steps[0].id==='rain-east' ? 0xb56849 : 0xc79f7b,body,a.top,b.top,a.top-bottomA-rim,b.top-bottomB-rim,body,
         {along:[left,l,r,right],across:[0,0,distance(1,2),distance(0,3)],kind:'ashlar',base:opening?undefined:(x,z)=>ground(x,z),drain})
       left=l
       right=r
@@ -347,6 +348,37 @@ export function architecture(ground){
           {along:[run,next,next,run],across:[0,0,rail,rail],kind:'plaster',drain:side>0?drain:undefined})
       }
       run=next
+    }
+    if(steps[0].id==='sky-pearl'){
+      // Розкрита лоджія на верхній полиці.
+      for(const side of [-1,1]){
+        for(const k of [8,13]){
+          const p=steps.find(s=>Math.abs(s.from.x-12-k)<.01).from
+          const [x,z]=p.point(side*.94)
+          cone(ivory,x,42,z,.17,.12,3.8)
+          cone(gold,x,45.55,z,.15,.28,.25)
+        }
+      }
+      add(skew(new T.BoxGeometry(5.9,.26,5),0,10/22),roof,22.5,45.93,-69+10.5*10/22+2)
+    }
+    if(steps[0].id==='rain-east'){
+      for(const sign of [-1,1])arch(48+sign*3.1,26,-14,3.3,5,true)
+      for(const side of [-1,1]){
+        const x=48+side*3.1
+        // Цегляні контрфорси під п’ятами арок, поза проходом.
+        for(const z of [-15.53,-12.47]){
+          const base=ground(x,z)-.35
+          box(0xa77b60,x,base,z,.84,26-base,.82,true,{base:ground,drain:u=>u-51.46})
+          for(let j=0;j<12;j++)box(j%3?0xb45e41:0x9b513e,x,26+j*.25,z,.56,.237,.56)
+        }
+        box(wood,x,30.98,-14,.42,.26,4.55)
+        add(new T.BoxGeometry(3.92,.22,4.7).rotateZ(-side*.29),tile,48+side*1.86,31.7,-14)
+        box(gold,48+side*3.75,31,-14,.21,.17,4.75)
+      }
+      box(roof,48,32.2,-14,.28,.21,4.84)
+      cone(roof,51.74,25.9,-12.47,.1,.1,5.18)
+      cone(gold,51.74,30.75,-12.47,.11,.24,.31)
+      box(roof,51.56,25.84,-12.47,.49,.15,.18)
     }
     railing(steps,-1,rails[0],caps[0])
     railing(steps,1,rails[1],caps[1])
@@ -571,6 +603,19 @@ export function architecture(ground){
         box(stone,x+5,y-.06,z-8.5,.18,1.08,3,true)
       }
       if(!(beacon&&last))room(x,y,z+5.25,(ids[0]==='pearl'?[4,5,1,2,6]:[0,1,2,3,4,1,2,6])[level])
+      if(id==='pearl'){
+        for(const sign of [-1,1]){
+          const u=x+sign*5.8
+          box(tile,u,y,z+6.6,2.1,.58,1.24,true)
+          box(gold,u,y+.52,z+6.6,2.18,.09,1.31)
+          for(let i=0;i<13;i++){
+            const a=i*2.4
+            gem(i%3?0x477f67:0x90ba6e,u+.75*Math.cos(a),y+.86+i*.055,z+6.6+.38*Math.sin(a),.32,.45,.28)
+            gem(i%2?ivory:0xef936f,u+.83*Math.cos(a),y+1.24+i*.055,z+6.6+.43*Math.sin(a),.13,.14,.12)
+          }
+          box(glass,x+sign*8.83,y+.94,z+4,.08,3.35,2.96)
+        }
+      }
       if(beacon){
         for(const sign of [-1,1])box(0xb54d37,x,y-.36,z+sign*10,18.3,.32,.49)
       }
@@ -752,7 +797,7 @@ export function architecture(ground){
         box(wood,x+sx*(w/2-.14),y+2.65,z+sz*(d/2-.14),sx?.46:gap+.6,.18,sx?gap+.6:.46)
       }
       if(!h||closed)continue
-      const count=span>=16?5:3
+      const count=key==='sky' && sx===1 ? 3 : span>=16?5:3
       for(let i=0;i<count;i++){
         const off=(i-(count-1)/2)*span/count
         arch(x+sx*(w/2-.14)+sz*off,y,z+sz*(d/2-.14)+sx*off,span/count,h,!!sx)
@@ -846,8 +891,11 @@ export function architecture(ground){
   // Нижні сходи проходять у порталах під аркадою.
   for(const x of piers.slice(1,-1)){
     const link=routes.find(({a})=>a===(x<0?'cedar':'sky'))
-    const z=link.v+(x-link.u)*link.kz
-    const radius=link.width/2+1.1
+    // Усі перерізи в смузі опори, включно з косими краями повороту.
+    const edges=link.steps?.filter(s=>Math.abs(s.x-x)<=s.w/2+.7)
+      .flatMap(s=>s.cells.flat().map(p=>p[1]))
+    const z=edges?.length ? (Math.min(...edges)+Math.max(...edges))/2 : link.v+(x-link.u)*link.kz
+    const radius=(edges?.length ? (Math.max(...edges)-Math.min(...edges))/2 : link.width/2)+1.1
     for(const side of [-1,1]){
       const zz=z+side*radius, foot=ground(x,zz)-2
       box(stone,x,foot,zz,1.4,47.3-foot,1.35,true)

@@ -111,6 +111,15 @@ function itinerary({a,b,width,length,y,Y,start:entry}) {
   if (a==='east' && b==='dawn') return [
     start,[7,-1.4,4.2,15.4],[10,-1.4,5,15.4],end,
   ]
+  if (a==='rain') return [
+    start,[8,-4.5,4,26],[12,-4.5,5.6,26],[19,2,4,22],[21,2,4.6,22],end,
+  ]
+  if (a==='pearl') return [
+    [0,0,3,y],[5.6,-3.6,3.8,35],[7.4,-3.6,5.2,35],[11.8,0,6.6,31.1],[length,0,3.6,Y],
+  ]
+  if (a==='sky' && b==='pearl') return [
+    start,[8,2,3.7,42],[13,2,4.2,42],[16,1.8,6.4,42],[length,0,3.3,Y],
+  ]
   if (angles[a] || angles[b]) return [start,end]
 }
 
@@ -181,6 +190,9 @@ function curvedSteps(link) {
 
 // Лівий і правий край за напрямком запису. Вихід із бухти лежить у +Z.
 const railings={
+  'rain-east':['wall','arches'],
+  'pearl-rain':['balusters','garden'],
+  'sky-pearl':['arches','balusters'],
   'wind-beach':['wall','balusters'],
   'reed-dunes':['garden','timber'],
   'east-reed':['wall','timber'],
