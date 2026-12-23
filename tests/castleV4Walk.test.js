@@ -23,6 +23,7 @@ const sea=[[73,38],[70,39.5],[66,42.4],[62,42.6],[59,42.4],[55,39],[52.5,38],[46
 
 const garden=[[78,31],[77,26],[75.9,23],[75.9,17],[76.7,14],[78,9],[78,4]]
 const workshop=[[70.8,4],[60.5,8.65],[57.5,9.4],[50.5,9],[46.5,10],[39,10],[39,16],[43.4,23],[44.7,26],[46,32.45],[46,38]]
+const drive=[[31.5,10],[27,10.9],[25,10.4],[17,4.75],[14,4],[7,4],[-6,4]]
 const pool=[[37.9,38],[34,38],[17,38],[9,38]]
 const rainWalk=[[39,4],[38.75,-3],[39.25,-5],[47.5,-12],[48.5,-16],[46,-24],[46,-30],
   [46,-36],[45.72,-37.2],[48.31,-41.6],[47.89,-43.4],[43,-49],[43,-59],
@@ -42,13 +43,14 @@ function follow(w,points) {
   }
 }
 
-test('дев’ять переходів в обидва боки по центру й біля обох огорож', () => {
+test('15 переходів в обидва боки по центру й біля обох огорож', () => {
   const castle=buildCastleV4(ground)
   function pose(x,z,y) {
     const [X,Z]=plan.world(x,z)
     return {x:X,z:Z,y}
   }
-  for(const id of ['wind-beach','reed-wind','wind-dawn','reed-dunes','east-reed','east-dawn','rain-east','pearl-rain','sky-pearl']){
+  for(const id of ['wind-beach','reed-wind','wind-dawn','reed-dunes','east-reed','east-dawn','rain-east','pearl-rain','sky-pearl',
+    'home-court','court-east','court-pool','court-spring','spring-sky','grove-spring']){
     const steps=plan.bends.filter(step=>step.id===id)
     expect(steps.length).toBeGreaterThan(0)
     for(const reverse of [false,true]) for(const side of [-.61,0,.61]){
@@ -85,6 +87,24 @@ test('дев’ять переходів в обидва боки по цент�
   castle.dispose()
 })
 
+test('Серце замку · шість підходів із Майстерні й назад',()=>{
+  const castle=buildCastleV4(ground)
+  const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+  const {x,z,yaw}=castle.spawn
+  w.place(x,z,yaw)
+  const yard=[-6,4], source=[5,-40]
+  const portico=[[-19,4],[-32,4],[-45,4],[-49,4]]
+  const mirror=[[-6,13],[-4.1,21],[-1.9,24],[6.5,30],[8,32],[8,35]]
+  const brook=[[-6,-5],[-7.7,-14],[-6.6,-17],[.43,-28],[1.17,-30],[5,-35],source]
+  const bay=[[-3,-40],[-13.5,-37],[-27.5,-37],[-38.5,-40],[-44,-40]]
+  const hall=[[5,-45],[7,-51.5],[6,-54.5],[0,-61],[0,-69]]
+  follow(w,[...climb,...garden,...workshop.slice(0,4),[39,10],...drive,
+    ...portico,...reverse(portico,yard),...mirror,...reverse(mirror,yard),...brook,
+    ...bay,...reverse(bay,source),...hall,...reverse(hall,source),...reverse(brook,yard),...reverse(drive,[39,10])])
+  expect(w.state.y).toBe(18)
+  castle.dispose()
+},30000)
+
 test('Перлинна · від саду до обсерваторії, на міст і назад',()=>{
   const castle=buildCastleV4(ground)
   const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
@@ -113,7 +133,7 @@ test('повернуті портали · дюни, Майстерня, гал�
     ...pool,...reverse(pool,[46,38]),...bath,...reverse(bath,[46,38]),
     ...reverse(workshop.slice(3),[39,10]),
     ...rainWalk,...reverse(rainWalk,[39,10]),
-    [31.5,10],[7,4],[-6,4],[7,4],[31.5,10],[39,10],
+    ...drive,...reverse(drive,[39,10]),
     ...reverse(workshop.slice(0,4),[78,4]),...reverse(garden,[78,38]),...sea,...reverse(sea,[78,38])])
   expect(w.state.y).toBe(7)
   castle.dispose()

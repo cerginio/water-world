@@ -120,6 +120,22 @@ function itinerary({a,b,width,length,y,Y,start:entry}) {
   if (a==='sky' && b==='pearl') return [
     start,[8,2,3.7,42],[13,2,4.2,42],[16,1.8,6.4,42],[length,0,3.3,Y],
   ]
+  if (a==='home' && b==='court') return [start,[8,0,5,y],[16,0,5,y],[22,0,7,y],end]
+  if (a==='court' && b==='east') return [
+    start,[7,-1.7,7,y],[10,-1.7,6,y],[18,2,4.6,20],[20,2,6,20],end,
+  ]
+  if (a==='court' && b==='pool') return [
+    start,[8,4,4.4,18.6],[11,4,8.2,18.6],[17,0,6.6,14.4],end,
+  ]
+  if (a==='court' && b==='spring') return [
+    start,[9,-5,3.3,27],[12,-5,4.3,27],[23,-2,3.2,32],[25,-2,4,32],end,
+  ]
+  if (a==='spring' && b==='sky') return [
+    start,[6.5,4,4,39],[9.5,4,4.8,39],[length,0,4,Y],
+  ]
+  if (a==='grove' && b==='spring') return [
+    start,[11,3,3,y],[16,3,6.4,y],[20,3,6.4,y],[25,3,3,y],end,
+  ]
   if (angles[a] || angles[b]) return [start,end]
 }
 
@@ -190,6 +206,12 @@ function curvedSteps(link) {
 
 // Лівий і правий край за напрямком запису. Вихід із бухти лежить у +Z.
 const railings={
+  'home-court':['arches','garden'],
+  'court-east':['wall','timber'],
+  'court-pool':['balusters','garden'],
+  'court-spring':['garden','wall'],
+  'spring-sky':['arches','wall'],
+  'grove-spring':['timber','garden'],
   'rain-east':['wall','arches'],
   'pearl-rain':['balusters','garden'],
   'sky-pearl':['arches','balusters'],

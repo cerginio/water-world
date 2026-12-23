@@ -349,6 +349,50 @@ export function architecture(ground){
       }
       run=next
     }
+    const id=steps[0].id
+    if(id==='home-court'){
+      for(const x of [-37,-33,-29])arch(x,24,4,4.8,5,true)
+      box(roof,-33,29,4,9.4,.28,5.6)
+    }
+    if(id==='court-east'){
+      arch(26,20,10.65,5,5,true)
+      for(const sign of [-1,1]){
+        add(new T.BoxGeometry(2.95,.18,2.4).rotateZ(-sign*.33),tile,26,25.55,10.65-sign*1.35,Math.PI/2)
+        box(wood,26,24.94,10.65+sign*2.52,2.5,.23,.26)
+      }
+      box(gold,26,25.99,10.65,2.62,.12,.17)
+    }
+    if(id==='grove-spring'){
+      // Лава й навіс лише в кишені, поза смугою ходи.
+      for(const x of [-22.2,-18.8]){
+        box(wood,x,34,-39.62,.18,2.88,.18,true)
+        box(wood,x,36.73,-38.82,.16,.17,2.2)
+      }
+      for(let j=0;j<8;j++)box(0xe5b680,-20.5,36.91+j*.045,-37.88-j*.29,4.2,.11,.31)
+      box(wood,-20.5,34,-39.56,3.2,.44,.49,true)
+      box(0xe5b680,-20.5,34.44,-39.56,3.2,.09,.56)
+    }
+    if(id==='court-spring'){
+      // Кам’яне русло зовні правого муру, на рівні проступів.
+      let distance=0
+      for(const {from,to} of steps){
+        const line=(p,k)=>p.point(1+k/p.half)
+        for(const [offset,w,dy,c] of [[-.035,.67,-.14,rock],[.5,.13,0,stone],[.06,.39,-.11,0x37868a]]){
+          const bed=[line(from,offset),line(to,offset),line(to,offset+w),line(from,offset+w)]
+          prism(c,bed,from.level+dy,to.level+dy,c===stone?.45:c===rock?.3:.04)
+        }
+        distance+=Math.hypot(to.x-from.x,to.z-from.z)
+        if(distance>3){
+          const [x,z]=line(to,.65)
+          gem(0x567b53,x,to.level,z,.44,.38,.55)
+          distance=0
+        }
+      }
+    }
+    if(id==='spring-sky'){
+      for(const z of [-52,-53,-54])arch(9+(z+45)*5/16,39,z,4.3,5.2,false)
+      box(roof,6.5,44.2,-53,5.3,.28,3.5)
+    }
     if(steps[0].id==='sky-pearl'){
       // Розкрита лоджія на верхній полиці.
       for(const side of [-1,1]){
@@ -402,7 +446,7 @@ export function architecture(ground){
     openings[a+':'+sx+','+sz]=openings[b+':'+(-sx)+','+(-sz)]=width
     if(link.start)openings[a+':'+sx+','+sz]=link.start.width
     if(length===0)continue // Суміжні кімнати мають спільний поріг.
-    if(y===Y&&y<64)continue
+    if(y===Y&&y<64&&!link.steps)continue
     if(link.steps){curvedPath(link.steps,link.rails);continue}
     const steps=slabsFor(link)
     const n=steps.length, stride=length/n
@@ -459,9 +503,9 @@ export function architecture(ground){
       }
     }
   }
-  // Житлові крила вздовж трьох горизонтальних галерей.
-  for(const {a,sx,u,v,length,y,Y,width} of routes){
-    if(!length||y!==Y||y===64)continue
+  // Житлові крила прямої галереї.
+  for(const {a,sx,u,v,length,y,Y,width,steps} of routes){
+    if(steps||!length||y!==Y||y===64)continue
     const center=u+sx*length/2, count=Math.round(length/5),bay=length/count
     const depth=y===24?11:8
     detailed=a==='pool'
@@ -707,7 +751,7 @@ export function architecture(ground){
       detailed=false
       continue
     }
-    detailed=key==='east'
+    detailed=['east','court','spring','sky'].includes(key)
     floor(x,y,z,w,d,detailed?ivory:key==='home'||key==='nest'?0xd39970:0xffe5bc)
     box(stone,x,y-.82,z,w+.24,.44,d+.24)
     if(key==='deep'){
@@ -761,6 +805,26 @@ export function architecture(ground){
       }
     }
     const bottom=key==='quay'||key==='tide'?-12:-2
+    if(key==='court'){
+      // Критий кут грушевого двору; чотири осі до брам вільні.
+      for(const x of [-17,-13,-9]){
+        arch(x,y,-1.45,3.95,4.6,false)
+        box(wood,x,y+4.62,-2.86,3.98,.16,3.52)
+        for(let j=0;j<6;j++)box(tile,x,y+4.78+j*.15,-1.25-j*.61,3.98,.14,.64)
+      }
+      for(const [u,v] of [[-11,9],[1,0]])for(let i=0;i<16;i++){
+        const a=i*2.4
+        gem(i%2?0xd4b242:0xbaba4f,u+2.6*Math.cos(a),y+3.4+.12*i,v+2.6*Math.sin(a),.13,.19,.13)
+      }
+    }
+    if(key==='spring'){
+      for(const u of [8,11.8]){
+        cone(ivory,u,y,-44,.26,.18,3.6)
+        cone(gold,u,y+3.54,-44,.22,.33,.2)
+      }
+      box(wood,9.9,y+3.74,-44,4.6,.23,.52)
+      for(let j=0;j<9;j++)box(wood,7.9+j*.5,y+3.97,-43.1,.16,.16,2.6)
+    }
     if(key==='east')workshop(x,y,z,w,d)
     else box(cream,x,bottom,z,w-.55,y-.82-bottom,d-.55,true)
     const h=({home:5.4,nest:3.9,west:5,sky:8,east:0,grove:0})[key]
