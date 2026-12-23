@@ -85,21 +85,36 @@ function shape(kind){
 /** @type {[string,number,number,number,number,number,number,number,number][]} */
 const routes=[
   // вид, кількість, центр, півосі, рад/с, масштаб
-  ['shoal',24,32,-3.3,169,2.9,1.55,.48,.35],
-  ['shoal',18,47,-2.8,182,3.8,1.6,-.41,.4],
-  ['banner',4,35,-3.15,167.7,.97,.56,.72,.56],
-  ['banner',3,50,-3.7,181.6,.84,1.33,-.57,.61],
-  ['wrasse',3,30,-4.5,172,1.6,.59,-.76,.7],
-  ['wrasse',4,44,-4.7,182.6,.65,1.35,.67,.67],
-  ['shark',1,30,-2.25,169,2.9,2.6,.34,1.34],
-  ['shark',1,47,-2.36,183,3.6,2.2,-.28,1.43],
-  ['ray',1,31,-5.7,169.8,2.3,1.35,-.39,.94],
-  ['ray',1,47,-5.8,182,2.2,1.8,.33,.92],
-  ['octopus',1,34,-4.55,167.07,0,0,.6,.85],
-  ['octopus',1,42.45,-5.32,183.68,0,0,.47,.94],
+  ['shoal',24,30,-3.3,169,1.85,1.35,.48,.35],
+  ['shoal',18,47,-2.8,183,1.57,1.16,-.41,.4],
+  ['banner',4,35,-3.15,170.5,.97,.56,.72,.56],
+  ['banner',3,47.9,-3.7,183.6,.74,1.13,-.57,.61],
+  ['wrasse',3,30,-4.5,170,1.6,.59,-.76,.7],
+  ['wrasse',4,46.4,-4.7,183.5,.65,1.1,.67,.67],
+  ['shark',1,29.7,-2.65,168.95,1.65,1.18,.43,1.12],
+  ['shark',1,47,-2.65,183.6,1.49,1.45,-.39,1.07],
+  ['ray',1,29.7,-5.35,168.9,1.24,.88,-.39,.82],
+  ['ray',1,47,-5.35,183.75,1.05,.84,.33,.79],
+  ['octopus',1,35.25,-7.16,167.55,0,0,.6,.63],
+  ['octopus',1,47,-16.56,186.5,0,0,.47,.63],
 ]
 
+// Межі всіх фаз bend, включно з кінцями плавців і щупалець.
+function envelope(kind,geometry){
+  const box=new T.Box3(),p=geometry.attributes.position,pt=new T.Vector3()
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    const arm=kind==='octopus', wing=kind==='ray'
+    const dx=arm?.09:0, dz=arm?.09:wing?0:.24*Math.max(0,-x)
+    const dy=arm?0:wing?.36*z*z:.12*Math.abs(z)
+    box.expandByPoint(pt.set(x-dx,y-dy,z-dz))
+    box.expandByPoint(pt.set(x+dx,y+dy+(arm?.11:0),z+dz))
+  }
+  return box
+}
+
 export function marine(model){
+  const bounds=new T.Box3()
   const pose=new T.Object3D(), batches=new Map(), clock={value:0}
   for(const [kind,count] of routes){
     if(batches.has(kind))continue
@@ -121,11 +136,12 @@ export function marine(model){
         ${bend}`)
     }
     const mesh=new T.InstancedMesh(shape(kind),mat,n)
+    mesh.userData.volume=envelope(kind,mesh.geometry)
     mesh.name='Reef '+kind;mesh.frustumCulled=false
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     model.add(mesh);batches.set(kind,mesh)
   }
-  return function updateMarine(time,distance){
+  return function updateMarine(time,distance,water=null){
     clock.value=time
     for(const mesh of batches.values()){
       mesh.visible=distance<65;mesh.count=0
@@ -139,10 +155,17 @@ export function marine(model){
         const c=Math.cos(a),s=Math.sin(a), offset=school?.61*Math.sin(phase):0
         const feed=kind==='wrasse'?.5+.5*Math.sin(phase+time*2):0
         const hide=den?Math.pow(.5+.5*s,3):0
-        pose.position.set(x+(rx+offset)*c,y+(den?0:(school?.46:.16)*Math.sin(phase+time*1.4)-feed*.32),z+(rz+offset)*s-hide*(x<38?1:-1))
+        pose.position.set(x+(rx+offset)*c,y+(den?0:(school?.46:.16)*Math.sin(phase+time*1.4)-feed*.32),z+(rz+offset)*s-1.43*hide*(x<38?1:-1))
         pose.rotation.set(.13*Math.sin(a),den?(x<38?-.55:1.75)+.19*c:Math.atan2(-rz*c*speed,-rx*s*speed),den?0:-.58*feed+.07*Math.sin(phase+time),'YXZ')
         pose.scale.setScalar(size*(1+.11*Math.sin(phase)-hide*.36))
-        pose.updateMatrix();mesh.setMatrixAt(mesh.count++,pose.matrix)
+        pose.updateMatrix()
+        bounds.copy(mesh.userData.volume).applyMatrix4(pose.matrix)
+        const gap=water?water.minimum(bounds)-bounds.max.y:Infinity
+        // Починаємо занурення до наближення западини, без зламу швидкості.
+        const dive=gap>=.9?0:gap<=.5?.7-gap:(.9-gap)**2/.8
+        // У нішах під полицею є лише 6 см вільного ходу до опори.
+        pose.matrix.elements[13]-=den?Math.min(.06,dive):dive
+        mesh.setMatrixAt(mesh.count++,pose.matrix)
       }
       lane++
     }

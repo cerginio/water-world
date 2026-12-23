@@ -3,7 +3,7 @@ import { Quaternion, CylinderGeometry, DodecahedronGeometry, Vector3, TubeGeomet
 
 // x, z, радіус полиці, відмітка верхньої грані, висота колонії.
 export const shelves = [
-  [32,163,3.8,-3.9,2.4], [29,177,4.2,-4.4,2.9], [18,163,4,-3.2,1.9],
+  [32,161.8,3.8,-3.9,2.4], [29,177,4.2,-4.4,2.9], [18,163,4,-3.2,1.9],
   [16,177,3.7,-4.7,3.1], [34,184,5.3,-3.4,2.1], [40,185,2.9,-6.1,3.2],
   [55,184,4.5,-3.6,2.2], [57,192,5.1,-3.3,1.9], [39,198,4,-3.7,2.3],
   [55,201,4.8,-5.5,3.4], [25,191,4.7,-4.4,2.7],
@@ -27,13 +27,13 @@ export function reefHeight(x,z,h) {
 export function reef(add,ground) {
   wreck(add)
   // Кам’яні ніші з відкритою полицею перед входом.
-  for(const [x,y,z,side] of [[34,-4.55,166.75,1],[42.45,-5.32,184,-1]]){
+  for(const [x,y,z,side] of [[35.25,-7.35,166.75,1],[47,-16.75,187.3,-1]]){
     const base=ground(x,z)-.35
     add(new CylinderGeometry(1.12,1.53,y-base,10),0x89715c,x,(base+y)/2,z)
     for(const k of [-1,1]){
-      add(new DodecahedronGeometry(1).scale(.48,.53,.6),0x735d53,x+k*.85,y+.16,z-side*.59)
+      add(new DodecahedronGeometry(1).scale(.48,.53,.6),0x735d53,x+k*1.23,y+.31,z-side*.59)
     }
-    add(new DodecahedronGeometry(1).scale(1.12,.28,.59),0x936b52,x,y+.74,z-side*.72)
+    add(new DodecahedronGeometry(1).scale(1.55,.23,.59),0x936b52,x,y+1.12,z-side*.72)
   }
   // Асиметрична вапнякова перемичка між берегами західної ущелини.
   const spine=new CatmullRomCurve3([
