@@ -101,6 +101,16 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
   };
 
   /** One stroke in the water (swim.js); out onto wadeable ground, or onto a deck ahead. */
+  const swimHeight = (depth,x,z) => eyeLevel(depth,water(x,z))-eye;
+  function depthAt(y,level) {
+    if (y >= eyeLevel(0,level)) return 0;
+    let lo = 0, hi = SWIM.depth;
+    for (let i=0;i<24;i++) {
+      const mid = (lo+hi)/2;
+      if (eyeLevel(mid,level)>y) lo=mid; else hi=mid;
+    }
+    return hi;
+  }
   const swimStep = (dt, { forward = 0, strafe = 0, run = false }) => {
     const sw = state.swim;
     const length = Math.hypot(forward, strafe);
@@ -110,6 +120,15 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
     }
     const next = stepSwim({ x: state.x, z: state.z, depth: sw.depth, target: sw.target }, dt,
       { forward, strafe, yaw: state.yaw, pitch: state.pitch, run }, { ground: world.ground, water });
+    let y = swimHeight(next.depth,next.x,next.z);
+    if (traversal) {
+      const hit = traversal.swim(state,{...next,y},bodyScale,radius);
+      if (Math.abs(hit.y-y)>1e-6) {
+        next.depth = next.target = depthAt(hit.y+eye,water(hit.x,hit.z));
+      }
+      Object.assign(next,hit);
+      y = hit.y;
+    }
     const g = world.ground(next.x, next.z);
     if (g && g.height >= -wade) {
       // the shallows: stand up there, pushed clear of the wading line as a walker is
@@ -124,7 +143,7 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
       }
     }
     sw.depth = next.depth; sw.target = next.target;
-    Object.assign(state, { x: next.x, z: next.z, y: eyeLevel(next.depth, water(next.x, next.z)) - eye,
+    Object.assign(state, { x: next.x, z: next.z, y,
       moving: next.moved > 1e-4 });
     state.walked += next.moved;
     return next.moved;
@@ -189,12 +208,34 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
     return moved;
   };
 
+  // Optional site motion; ordinary worlds retain the original walk and water paths.
+  let traversal;
   const walker = {
+    dropAt({x,y,z},direction,level) {
+      const bed = world.ground(x,z);
+      if (!traversal || !bed || state.flight) return false;
+      const site = traversal.drop(x,y,z,bodyScale,radius,bed.height);
+      if (!site) return false;
+      const swim = !site.dry && site.floor < level-wade && site.floor < -wade;
+      const depth = swim ? depthAt(y,level) : 0;
+      // A trough can be shallower than the body above a submerged roof.
+      const feet = swim ? Math.max(site.floor,eyeLevel(depth,level)-eye) : site.floor;
+      if (swim && !traversal.clear(x,feet,z,bodyScale,radius)) return false;
+      walker.place(x,z,Math.atan2(direction.x,direction.z));
+      if (swim) walker.swimAt(x,z,depth);
+      state.y = feet;
+      state.pitch = Math.max(-PACE.maxPitch,Math.min(PACE.maxPitch,Math.asin(direction.y)));
+      if (feet>bed.height) state.normal = UP;
+      return true;
+    },
+    setTraversal(controller) { traversal = controller; },
+    leap() { return !state.swim && !state.deck && !state.flight && !!traversal?.jump(); },
     state,
     bodyScale,
     pace: PACE,
     /** Puts the feet on the ground at (x, z), facing yaw (0 = +z, π/2 = +x). */
     place(x, z, yaw = state.yaw) {
+      traversal?.reset();
       const g = world.ground(x, z);
       if (!g) throw new Error(`walker: (${x.toFixed(1)}, ${z.toFixed(1)}) is off the terrain`);
       Object.assign(state, { x, y: g.height, z, yaw, pitch: 0, normal: g.normal, moving: false, deck: null,
@@ -205,6 +246,7 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
      * @param {import('./deck.js').Deck} deck
      */
     board(deck, u = 0, v = 0, yaw = state.yaw) {
+      traversal?.reset();
       const c = clampToDeck(deck, u, v, radius), p = fromDeck(deck, c.u, c.v);
       Object.assign(state, { x: p.x, y: deck.y, z: p.z, yaw, normal: UP, moving: false, deck: { id: deck.id, u: c.u, v: c.v },
         jump: { x: 0, y: 0, z: 0 }, flight: null, swim: null });
@@ -220,7 +262,11 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
       const fade = Math.exp(-Math.max(0, dt) / GLIDE), j = state.jump;
       j.x *= fade; j.y *= fade; j.z *= fade;
       if (Math.hypot(j.x, j.y, j.z) < 1e-3) j.x = j.y = j.z = 0;
-      if (state.swim) { state.y = eyeLevel(state.swim.depth, water(state.x, state.z)) - eye; return; }
+      if (state.swim) {
+        const y = swimHeight(state.swim.depth,state.x,state.z);
+        state.y = traversal ? traversal.swim(state,{...state,y},bodyScale,radius).y : y;
+        return;
+      }
       if (!state.deck) return;
       const deck = deckOf(state.deck.id);
       if (!deck) {
@@ -318,6 +364,7 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
      * stops the next stroke): the scene's contract puts a walker there (src/embed/, QDa).
      */
     swimAt(x, z, depth = 0) {
+      traversal?.reset();
       enterWater(x, z);
       const d = Math.min(SWIM.depth, Math.max(0, depth));
       state.swim.depth = state.swim.target = d;
@@ -369,11 +416,23 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
     },
     /** @param {number} dt seconds @param {WalkIntent} intent */
     step(dt, intent = {}) {
-      const { forward = 0, strafe = 0, turn = 0, pitch = 0, run = false, look } = intent;
+      let { forward = 0, strafe = 0, turn = 0, pitch = 0, run = false, look } = intent;
       state.yaw += turn * PACE.turn * dt + (look?.yaw ?? 0);
       state.pitch = Math.max(-PACE.maxPitch, Math.min(PACE.maxPitch,
         state.pitch + pitch * PACE.pitch * dt + (look?.pitch ?? 0)));
       if (state.swim) return swimStep(dt, intent);
+      if (traversal && !state.deck) {
+        const dir = walker.direction(intent);
+        const travel = traversal.advance(state, dt, dir && { ...dir, speed: run ? PACE.run : PACE.walk },
+          bodyScale, radius, world.ground, water, enterWater);
+        if (travel !== undefined) {
+          state.moving = travel > 1e-4;
+          state.walked += travel;
+          return travel;
+        }
+        const guide = traversal.guide(state, dt, intent);
+        if (guide) ({ forward, strafe } = guide);
+      }
       const length = Math.hypot(forward, strafe);
       if (length < 1e-6) { state.moving = false; return 0; }
       const scale = Math.min(1, length) / length * (run ? PACE.run : PACE.walk) * dt;
@@ -405,6 +464,7 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
       const next = walkOnGround(state, offset, move);
       const moved = Math.hypot(next.x - state.x, next.z - state.z);
       Object.assign(state, { x: next.x, y: next.y, z: next.z, normal: next.normal, moving: moved > 1e-4 });
+      traversal?.eyes(state, dt);
       state.walked += moved;
       return moved;
     },
@@ -412,7 +472,7 @@ export function createWalker(world, { bodyScale = WALK.bodyScale, eye = WALK.eye
     eyes() {
       const cp = Math.cos(state.pitch);
       const j = state.jump;
-      const position = { x: state.x + j.x, y: state.y + eye + j.y, z: state.z + j.z };
+      const position = { x: state.x + j.x, y: state.y + eye + j.y + (traversal?.offset ?? 0), z: state.z + j.z };
       const target = { x: position.x + Math.sin(state.yaw) * cp, y: position.y + Math.sin(state.pitch),
         z: position.z + Math.cos(state.yaw) * cp };
       return { position, target };

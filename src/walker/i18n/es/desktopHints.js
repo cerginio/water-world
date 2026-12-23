@@ -1,5 +1,6 @@
 export default {
   help: 'Controles',
+  drop: 'Trasladarse a la cámara',
   actions: 'Acciones disponibles',
   move: 'Moverse',
   walk: 'Caminar',

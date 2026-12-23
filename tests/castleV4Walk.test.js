@@ -395,3 +395,118 @@ test('морське кільце в обох напрямках із сухим
   expect(Math.hypot(ex-state.x,ez-state.z)).toBeLessThan(.16)
   castle.dispose()
 }, 30000)
+
+import { traversal } from '../src/scene/objects/castle/v4/traverse.js'
+import { towers,places } from '../src/scene/objects/castle/v4/plan.js'
+
+test('L24a: swim and Space respect lighthouse, dry library and passage; camera drop',()=>{
+  const castle=buildCastleV4(ground),motion=castle.traversal()
+  const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+  w.setTraversal(motion)
+  const pos=(u,y,v)=>{const [x,z]=plan.world(u,v);return {x,y,z}}
+  function swim(u,v,depth,du,dv){
+    const p=pos(u,0,v),q=pos(u+du,0,v+dv)
+    w.swimAt(p.x,p.z,depth)
+    w.state.yaw=Math.atan2(q.x-p.x,q.z-p.z)
+    for(let i=0;i<80;i++){w.ride(1/60);w.step(1/60,{forward:1,run:true})}
+    return plan.local(w.state.x,w.state.z)
+  }
+  expect(swim(100,170,0,-1,0)[0]).toBeGreaterThan(97)
+  expect(swim(46,180,3,0,-1)[1]).toBeGreaterThan(177)
+  expect(swim(60,175,2,0,-1)[1]).toBeGreaterThan(172)
+  const p=pos(46,0,170)
+  w.swimAt(p.x,p.z)
+  w.dive()
+  for(let i=0;i<150;i++){w.ride(1/60);w.step(1/60)}
+  expect(w.state.y).toBeGreaterThanOrEqual(-1.301)
+  const under=pos(70,-6,170)
+  w.swimAt(under.x,under.z,4)
+  w.rise()
+  for(let i=0;i<180;i++){w.ride(1/60);w.step(1/60)}
+  expect(w.state.y+1.7).toBeLessThan(0)
+  const dir={x:1,y:0,z:0}
+  expect(w.dropAt(pos(46,1,170),dir,-.4)).toBe(true)
+  expect(w.state.y).toBeCloseTo(-1.3)
+  expect(w.dropAt(pos(46,-3,170),dir,0)).toBe(true)
+  expect(w.state.swim).toBeNull()
+  expect(w.state.y).toBeCloseTo(-5)
+  expect(w.dropAt(pos(88,24,170),dir,0)).toBe(true)
+  expect(w.state.y).toBeCloseTo(22)
+  expect(w.dropAt(pos(88,0,170),dir,0)).toBe(false)
+  expect(w.state.y).toBeCloseTo(22)
+  expect(w.dropAt(pos(120,-2,170),dir,0)).toBe(true)
+  expect(w.state.swim).toBeTruthy()
+  expect(w.eyes().position.y).toBeCloseTo(-2)
+})
+
+test('L24a: full height, not eye height; no second impulse or ceiling bypass',()=>{
+  function jump(top,roof=10,width=2){
+    const motion=traversal((x,z,r)=>Math.abs(z-1)<.12+r ? [[0,top],[0,width<2*r?4:0],[roof,12]]:[[roof,12]],()=>false)
+    const s={x:0,y:0,z:0}
+    motion.jump()
+    for(let n=0;n<100;n++){
+      motion.advance(s,1/60,{x:0,z:1,speed:4.2},1.7,.255,()=>({height:0}),()=>-2,()=>{})
+      if(!motion.airborne)break
+      if(n===1)expect(motion.jump()).toBe(false)
+    }
+    expect(s.y).toBe(0)
+    return s.z
+  }
+  for(const h of [.4,1.65,1.699])expect(jump(h)).toBeGreaterThan(2)
+  for(const h of [1.7,1.8])expect(jump(h)).toBeLessThan(1)
+  expect(jump(.95,2.4)).toBeLessThan(1)
+  expect(jump(.4,4,.45)).toBeLessThan(1)
+})
+
+test('L24a: real tower walks, window, closed pane and dry library',()=>{
+  const castle=buildCastleV4(ground),motion=castle.traversal()
+  const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+  w.setTraversal(motion)
+  function start(x,y,z,dx=1,dz=0){
+    const [X,Z]=plan.world(x,z),[U,V]=plan.world(x+dx,z+dz)
+    w.place(X,Z,Math.atan2(U-X,V-Z))
+    w.state.y=y
+  }
+  function leap(){
+    expect(w.leap()).toBe(true)
+    for(let n=0;n<360;n++){
+      w.step(1/60,n?{}:{forward:1,run:true})
+      if(!motion.airborne)break
+    }
+    expect(motion.airborne).toBe(false)
+    return plan.local(w.state.x,w.state.z)
+  }
+  start(46,-5,170,0,1)
+  leap()
+  expect(w.state.swim).toBeNull()
+  expect(w.state.y).toBeCloseTo(-5)
+  start(50,40,-55)
+  expect(leap()[0]).toBeLessThan(52)
+  start(95,22,170)
+  for(let n=0;n<30;n++)w.step(1/60,{forward:1})
+  expect(plan.local(w.state.x,w.state.z)[0]).toBeLessThan(97)
+  expect(leap()[0]).toBeGreaterThan(97)
+  expect(w.state.swim).toBeTruthy()
+  for(const sign of [-1,1]){
+    start(82.9,4,133.5,sign,0)
+    expect((leap()[0]-82.9)*sign).toBeGreaterThan(2)
+    expect(w.state.swim).toBeTruthy()
+  }
+  for(const ids of towers){
+    const [,x,y,z]=places[ids[0]]
+    for(const assist of [false,true]){
+      motion.assist=assist
+      const path=[[-7,-5.5],[7,-5.5],[7,-8.5],[-7,-8.5]].map(([u,v])=>[x+u,z+v])
+      start(x-7,y,z-5.5)
+      follow(w,path)
+      expect(w.state.y).toBeCloseTo(y+6)
+      follow(w,path.reverse())
+      expect(w.state.y).toBeCloseTo(y)
+      start(x+6,y+3,z-5.5)
+      const hint={forward:1,look:{yaw:.02}}
+      expect(!!motion.guide(w.state,1/60,hint)).toBe(assist)
+      expect(motion.guide(w.state,1/60,{...hint,strafe:1})).toBeUndefined()
+      expect(motion.guide(w.state,1/60,{forward:1})).toBeUndefined()
+    }
+  }
+})

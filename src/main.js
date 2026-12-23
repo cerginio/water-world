@@ -354,6 +354,7 @@ function walkerSpawn() {
   for (let i = 0; i < 400 && (walkGround(p.x, p.y)?.height ?? -1) < 1; i++) p.addScaledVector(inward, 0.5);
   return { x: p.x, z: p.y, yaw: Math.atan2(out.x, out.y) };
 }
+let stairMotion;
 async function walkerReady() {
   walkerLoading ??= createWalkerHost({ scene, rig, ground: storyGround,
     constrainWalk: (from, to, radius) => vaultPreview?.constrainWalk(from, to, radius) ?? to,
@@ -368,6 +369,11 @@ async function walkerReady() {
     pull: { active: () => !!raft?.kite.up, course: (dir) => raft?.course(dir) }, water: () => walkerWater,
     calm: () => reducedMotion.matches });
   walkerHost = await walkerLoading;
+  if (castleV4 && !stairMotion) {
+    stairMotion = castleV4.traversal();
+    stairMotion.assist = !args.has('no-stair-assist');
+    walkerHost.walker.setTraversal(stairMotion);
+  }
   if (walkerHost.mode === 'off') {
     const spawn = walkerSpawn();
     walkerHost.place(spawn.x, spawn.z, spawn.yaw);
@@ -557,6 +563,7 @@ function flyAction() {
   if (!walkerHost || walkerHost.mode !== 'eyes') return null;
   const w = walkerHost.walker;
   if (w.state.swim) return w.under ? (w.rise() && 'rise') : (w.dive() && 'dive');
+  if (stairMotion && !w.state.flight && !w.state.deck && w.leap()) return 'jump';
   if (!raft) return null;
   if (w.state.flight) return w.land();
   if (!raft.boarded) return null;
@@ -624,9 +631,21 @@ function runFate(name) {
   if (kind) return fateAction(kind);
   return name === 'keep' ? keepFate() : undoFate();
 }
-const WALK_KEYS = { mini: 'KeyG', pack: 'KeyB', lift: 'KeyU', kite: 'KeyK', flight: 'Space', view: 'KeyV',
+const WALK_KEYS = { mini: 'KeyG', pack: 'KeyB', lift: 'KeyU', kite: 'KeyK', flight: 'Space', view: 'KeyV', drop: 'Enter',
   release: 'KeyZ', sink: 'KeyX', break: 'KeyC', undo: 'KeyH', keep: 'KeyL' };
+function canDrop() {
+  return stairMotion && walkerHost?.mode === 'standing' && !walkerHost.state.flight;
+}
+function dropHere() {
+  if (!canDrop()) return false;
+  const dir = camera.getWorldDirection(new THREE.Vector3());
+  if (!walkerHost.walker.dropAt(camera.position,dir,camWater)) return false;
+  walkerWater = camWater;
+  walkerHost.enterEyes();
+  return true;
+}
 const WALK_ACTIONS = {
+  [WALK_KEYS.drop]: dropHere,
   [WALK_KEYS.mini]: miniAction, [WALK_KEYS.pack]: packAction, [WALK_KEYS.lift]: liftAction,
   [WALK_KEYS.kite]: kiteAction, [WALK_KEYS.flight]: flyAction,
   [WALK_KEYS.release]: () => fateAction('release'), [WALK_KEYS.sink]: () => fateAction('sink'),
@@ -637,6 +656,7 @@ const WALK_ACTIONS = {
 function desktopActions() {
   const hints = [];
   const add = (code, name) => { if (name) hints.push({ code, name }); };
+  if (canDrop()) add(WALK_KEYS.drop, 'drop');
   add(WALK_KEYS.mini, miniHint());
   add(WALK_KEYS.pack, minis?.packed.length ? 'unpack' : minis?.carried ? 'pack' : null);
   add(WALK_KEYS.lift, liftTarget() !== null ? 'lift' : null);
@@ -647,6 +667,7 @@ function desktopActions() {
 }
 
 addEventListener('keydown', (e) => {
+  if (e.code === WALK_KEYS.drop && (e.defaultPrevented || e.target instanceof Element && e.target.closest('button,a,summary,[role=button]'))) return;
   const run = WALK_ACTIONS[e.code];
   if (!run || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditing(e.target)) return;
   if (run()) e.preventDefault();

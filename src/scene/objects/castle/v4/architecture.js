@@ -89,6 +89,12 @@ export function architecture(ground){
   // Локальна вісь уздовж фасаду. Проріз має справжню глибину.
   function arch(x,y,z,w,h,side,kz=0){
     const r=w/2-.24, rise=Math.min(r,h*.86), spring=h-rise-.24
+    // Approximate the underside by narrow conservative collision strips.
+    for(let n=0;n<16;n++){
+      const u=r*((n+.5)/8-1), edge=Math.abs(u)+r/16
+      const low=spring+rise*Math.sqrt(Math.max(0,1-(edge/r)**2))
+      walls.push([x+(side?0:u),y+low,z+(side?u:kz*u),side?.44:r/8,h-low,side?r/8:.44,0,side?0:kz])
+    }
     const shape=new T.Shape()
     shape.moveTo(-w/2,h); shape.lineTo(w/2,h); shape.lineTo(w/2,spring)
     shape.lineTo(r,spring); shape.absellipse(0,spring,r,rise,0,Math.PI,false,0)
@@ -721,7 +727,7 @@ export function architecture(ground){
       }
       // Отвір сходової клітки за салоном. Уздовж вікон можна обійти меблі.
       box(cream,x+2.06,y,z-4,13.88,1.1,.22,true)
-      box(wood,x+2.06,y+1.1,z-4,13.88,.1,.26)
+      box(wood,x+2.06,y+1.1,z-4,13.88,.1,.26,true)
       if(last)box(stone,x-5.12,y,z-5.55,.18,.98,2.88,true)
       if(last){
         box(stone,x,y-.06,z-7,10,.98,.18,true)
@@ -738,7 +744,7 @@ export function architecture(ground){
             gem(i%3?0x477f67:0x90ba6e,u+.75*Math.cos(a),y+.86+i*.055,z+6.6+.38*Math.sin(a),.32,.45,.28)
             gem(i%2?ivory:0xef936f,u+.83*Math.cos(a),y+1.24+i*.055,z+6.6+.43*Math.sin(a),.13,.14,.12)
           }
-          box(glass,x+sign*8.83,y+.94,z+4,.08,3.35,2.96)
+          box(glass,x+sign*8.83,y+.94,z+4,.08,3.35,2.96,true)
         }
       }
       if(beacon){
@@ -756,7 +762,7 @@ export function architecture(ground){
       }
     }
     const cedar=ids[0]==='cedar'
-    box(ivory,x,top+5.62,z,19.4,.5,21.4)
+    box(ivory,x,top+5.62,z,19.4,.5,21.4,true)
     box(gold,x,top+6.12,z,19.65,.21,21.65)
     if(beacon){
       detailed=true
@@ -853,7 +859,7 @@ export function architecture(ground){
     if(key==='deep'){
       // З двох боків — портали, з двох інших — суцільне панорамне скло.
       box(cream,x,-12,z,w-.55,y+12-.82,d-.55,true)
-      box(roof,x,y+passageHeight,z,w+.24,.3,d+.24)
+      box(roof,x,y+passageHeight,z,w+.24,.3,d+.24,true)
       for(const sign of [-1,1]){
         box(cream,x+sign*5,y,z-d/2+.15,6,passageHeight,.3,true)
         box(cream,x+w/2-.15,y,z+sign*4.5,.3,passageHeight,5,true)

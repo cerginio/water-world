@@ -1,8 +1,9 @@
+import { traversal } from './traverse.js'
 import { reefWater } from './reefWater.js'
 import { marine } from './marine.js'
 import { dryInterior } from './dryInterior.js'
 import { architecture } from './architecture.js'
-import { world, local, rotation, bends } from './plan.js'
+import { world, local, rotation, bends, seaPassages, passageHeight } from './plan.js'
 
 const up = Object.freeze({ x: 0, y: 1, z: 0 })
 
@@ -107,10 +108,33 @@ export function buildCastleV4(terrain, dunes = false) {
     if (supported) return { x:to.x, y, z:to.z, normal:up }
   }
 
+  const dry=dryInterior(model)
+  // All overlapping vertical spans, not just the floor nearest the old feet.
+  function intervals(X,Z,r){
+    const [x,z]=local(X,Z), result=[]
+    const touches=cell=>contains(cell,x,z)||cell.some((p,j)=>nearSegment(p,cell[(j+1)%4],x,z,r))
+    const hit=(u,v,w,d,kx=0,kz=0)=>Math.abs(u-x-kx*(v-z))<w/2+r*Math.hypot(1,kx) &&
+      Math.abs(v-z-kz*(u-x))<d/2+r*Math.hypot(1,kz)
+    for(const [u,y,v,w,d,kx,kz] of floorsAt(z))if(hit(u,v,w,d,kx,kz))result.push([y-.38,y])
+    for(const [u,y,v,w,h,d,kx,kz] of wallsAt(z))if(hit(u,v,w,d,kx,kz))result.push([y,y+h])
+    for(const {cell,bottom,top} of supportsAt(z))if(touches(cell))result.push([bottom,top])
+    for(const step of bendsAt(z))if(step.cells.some(touches))result.push([step.y-.38,step.y])
+    if(z>=79 && Math.hypot(x,z-79)<4.54+r)result.push([5.62,6])
+    // Sloping roof and side panes are meshes rather than ordinary wall boxes.
+    for(const {u,v,sx,sz,length,width,y,Y} of seaPassages){
+      const along=(x-u)*sx+(z-v)*sz, across=Math.abs((x-u)*sz+(z-v)*sx)
+      if(along < -r || along>length+r || across>width/2+.12+r)continue
+      const slope=(Y-y)/length, base=y+slope*along, margin=Math.abs(slope)*r
+      result.push([base+passageHeight-margin,base+passageHeight+.26+margin])
+      if(across<=width/2-.25+r)result.push([base-.82-margin,base-.24+margin])
+      if(across>=width/2-.1-r)result.push([base-.82-margin,base+passageHeight+margin])
+    }
+    return result
+  }
   const [x,z] = world(109,dunes ? 4 : 38)
   const [cx,cz] = world(92,184), [tx,tz] = world(0,-9)
   return {
-    group:model, resolveWalk, updateBasins, ...dryInterior(model),
+    group:model, resolveWalk, updateBasins, ...dry, traversal:()=>traversal(intervals,dry.dryAt),
     updateMarine({x,y,z},time,frame=null) {
       updateFlames(time)
       const distance=Math.hypot(x-reefX,y,z-reefZ)
