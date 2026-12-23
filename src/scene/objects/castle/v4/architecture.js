@@ -8,6 +8,8 @@ import {pavilion,galleryRoof} from './pavilions.js'
 import {places,towers,routes,angles,apron,slabsFor,passageHeight} from './plan.js'
 
 import {basins} from './basins.js'
+import {furnish} from './interiors.js'
+import {flames} from './flames.js'
 export function architecture(ground){
   const model=new T.Group(), batches=new Map(), floors=[], walls=[], supports=[]
   const cream=0xffe6bc, ivory=0xfff6df, stone=0xc49274, gold=0xe6a24e,
@@ -54,7 +56,8 @@ export function architecture(ground){
   function gem(c,x,y,z,w,h,d,detail=0){
     add(new T.DodecahedronGeometry(1,detail).scale(w,h,d),c,x,y,z,x+z)
   }
-  let seed=71
+  // Окремий початковий стан гаю після вилучення випадкових книг та вогню.
+  let seed=139453747
   const rand=()=> (seed=seed*16807%2147483647)/2147483647
   function tree(x,y,z,s){
     cone(wood,x,y-.08,z,.22*s,.1*s,2.7*s+.08)
@@ -663,57 +666,16 @@ export function architecture(ground){
       add(g,roof,center,y+5.91+depth*.18,v+sign*depth*.265)
     }
   }
-  function room(x,y,z,kind){
-    box(wood,x,y-.02,z,6,.055,4)
-    box(kind%2?0xb36344:0x39787a,x,y+.035,z,5.75,.025,3.75)
-    // Меблювання стоїть осторонь проходу між вікнами і сходами.
-    const desk=(X,Z,w,d,h)=>{
-      box(wood,X,y,Z,w,.12,d,true)
-      box(stone,X,y+.12,Z,w-.24,h-.12,d-.24,true)
-      box(wood,X,y+h,Z,w+.12,.09,d+.12)
-    }
-    const seat=(X,Z,w=2)=>{
-      desk(X,Z,w,1,.36)
-      box(0xe4aa74,X,y+.45,Z,w-.08,.17,1)
-      box(wood,X,y+.6,Z-.46,w,.55,.13)
-    }
-    if(kind===0){
-      box(stone,x+4,y,z,4.2,3.8,1,true)
-      box(wood,x+4,y+1.9,z,4.6,.24,1.4)
-      box(0x432d29,x+4,y+.1,z+.54,2.1,1.7,.1)
-      for(let j=0;j<5;j++)gem(gold,x+3.3+.35*j,y+.38,z+.64,.18,.35+rand()*.45,.09)
-      seat(x-4.7,z-.25,2.6)
-    }else if(kind===3){
-      desk(x+3,z,3.9,2,1.14)
-      box(roof,x+3,y+1.23,z,3.96,.14,2.1)
-      for(let i=0;i<27;i++){
-        box(ivory,x+1.44+.12*i,y+.88,z+1.22,.11,.08,.42)
-        if(![2,6].includes(i%7))box(0x292739,x+1.5+.12*i,y+.96,z+1.12,.06,.065,.24)
-      }
-      seat(x+3,z+2,1.6)
-    }else if(kind===2){
-      desk(x+3,z,3.2,3.9,.45)
-      box(ivory,x+3,y+.54,z,3.1,.24,3.8)
-      for(const a of [-.7,.7])box(cream,x+3+a,y+.78,z-1.25,1.2,.22,.72)
-      box(roof,x+3,y+.78,z+.87,3.11,.1,2.1)
-    }else if(kind===4){
-      tree(x+4,y,z,1.03);tree(x-4,y,z+1,.78)
-    }else if(kind===5){
-      desk(x,z,5,1.7,.77)
-      for(const a of [-1,1])for(const b of [-1,1])seat(x+a*1.6,z+b*1.65,1.15)
-    }else if(kind===6){
-      cone(gold,x+3,y+.06,z,.35,.2,1.34)
-      for(const a of [0,1.57,.7])add(new T.TorusGeometry(1.05,.05,6,36).rotateY(a),gold,x+3,y+1.9,z)
-    }else{
-      desk(x+3,z,3,1.4,.74)
-      box(ivory,x+3,y+.83,z,.85,.025,.6)
-      const h=2.2
-      box(wood,x-4,y,z-1,4,h,.55,true)
-      for(let j=0;j<Math.floor(h/.46);j++)for(let i=0;i<18;i++)
-        box([roof,stone,gold,tile][(i+j)%4],x-5.8+i*.21,y+.09+j*.46,z-.7,.18,.23+rand()*.16,.18)
-    }
-    if(kind!==5)seat(x-2,z+1.3,2.5)
+  const sources=[]
+  function candle(x,y,z){
+    cone(gold,x,y,z,.135,.11,.04)
+    cone(gold,x,y+.04,z,.044,.032,.14)
+    cone(gold,x,y+.18,z,.108,.094,.045)
+    cone(0xffe6ad,x,y+.225,z,.068,.064,.277)
+    cone(0x392020,x,y+.502,z,.009,.006,.035)
+    sources.push([x,y+.523,z,.34,.21])
   }
+  const furniture={box,cone,gem,add,tree,candle,sources}
   for(const ids of towers){
     const [,x,base,z]=places[ids[0]], top=base+6*(ids.length-1)
     const beacon=ids[0]==='light'
@@ -753,7 +715,7 @@ export function architecture(ground){
         box(stone,x,y-.06,z-7,10,.98,.18,true)
         box(stone,x+5,y-.06,z-8.5,.18,1.08,3,true)
       }
-      if(!(beacon&&last))room(x,y,z+5.25,(ids[0]==='pearl'?[4,5,1,2,6]:[0,1,2,3,4,1,2,6])[level])
+      furnish(id,furniture)
       if(id==='pearl'){
         for(const sign of [-1,1]){
           const u=x+sign*5.8
@@ -1065,18 +1027,11 @@ export function architecture(ground){
   }
   for(const [x,y,z,s] of [[-11,24,9,1.8],[1,24,0,1.5],[50,30,-32,1.2],[-52,10,80,1.45],[-44,10,72,1.4],[-44,10,80,1.15],[-51,10,72,1.1],[81,7,43.55,.86]])tree(x,y,z,s)
   const updateBasins=basins(model,add,stone)
-  for(const [x,y,z,w] of [[-55,24,8,4],[4,6,76,4],[-11,24,11,3],[35,18,14,3],[-67,16,36,4],[42,3,75,3]]){
+  for(const key of ['nest','home','deep','tide','sky','east','west'])furnish(key,furniture)
+  for(const [x,y,z,w] of [[4,6,76,4],[-11,24,11,3]]){
     box(wood,x,y,z,w,.43,1,true)
     box(0xe7a673,x,y+.43,z,w,.14,1)
   }
-  for(const x of [-55,-49]){
-    box(wood,x,24,0,3.8,3,.6,true)
-    for(let i=0;i<18;i++)for(let j=0;j<6;j++)
-      box([tile,stone,gold,roof][(i+j)%4],x-1.72+i*.2,24.16+.46*j,.32,.17,.33,.14)
-  }
-  box(wood,-64,24,1,4,.48,2.8,true)
-  box(ivory,-64,24.48,1,4,.3,2.8)
-  box(tile,-63,24.78,1,2,.08,2.8)
   tree(-48,34,-38,1.68)
   for(let i=0;i<18;i++)gem(0xe4a044,-48+Math.sin(i*2.4)*1.76,39+i*.14,-38+Math.cos(i*2.4)*1.76,.94,.87,.94)
   for(const [x,z,s] of [[-21,-34,2],[-25,-32,1.4],[-28,-36,1.7],[-18,-35,1.4],[-26,-24,1.6]]){
@@ -1109,7 +1064,9 @@ export function architecture(ground){
   box(stone,-68,24.01,4,1.45,3.8,3,true)
   box(wood,-68,25.69,4,1.74,.22,3.4)
   box(0x482933,-67.25,24.15,4,.09,1.44,2.1)
-  for(let i=0;i<7;i++)gem(gold,-67.16,24.5,3.32+i*.22,.15,.25+.28*rand(),.23)
+  box(wood,-67.16,24.15,4,.32,.18,1.9)
+  sources.push([-67.08,24.31,4,2.1,1.24])
+  for(const k of [-1,1])candle(-67.4,25.91,4+k*1.22)
   for(const sign of [-1,1]){
     box(wood,-64+sign*3.18,24.9,8.54,3.1,2.98,.2)
     for(let i=0;i<7;i++)box(tile,-64+sign*(1.9+i*.42),25,8.37,.37,2.84,.23)
@@ -1237,5 +1194,5 @@ export function architecture(ground){
       geometry.setDrawRange(distant?0:start,distant?end:count)
     }
   }
-  return {model,floors,walls,supports,updateDetail,updateBasins}
+  return {model,floors,walls,supports,updateDetail,updateBasins,updateFlames:flames(model,sources)}
 }

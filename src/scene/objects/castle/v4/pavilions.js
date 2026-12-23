@@ -157,6 +157,7 @@ export function pavilion(id,add,floors,walls,ground){
     }
     block(wood,-4.6,0,4,3.8,.46,.88,true)
     block(sand,-4.6,.46,4,3.9,.12,.94)
+    for(const u of [-5.8,-3.4])block(deep,u,.58,4,.63,.18,.61)
   }else{
     const depth=(front-back)/2+(tea?2:.99)
     const eave=h+.39
@@ -165,6 +166,9 @@ export function pavilion(id,add,floors,walls,ground){
     block(wood,tea?0:-1.35,h+.44,center,tea?9:4,tea?2.36:3.55,.22)
     if(tea){
       block(wood,-4.55,0,2.38,2.8,.43,.9,true)
+      block(cedar,-2.36,0,2.38,1.08,.45,.72,true)
+      block(gold,-2.36,.45,2.38,1.1,.04,.74)
+      for(const u of [-2.64,-2.08])put(new T.CylinderGeometry(.1,.067,.14,12),ivory,u,.56,2.38)
       block(0xe7a673,-4.55,.43,2.38,2.88,.14,.96)
       for(let i=-13;i<=13;i++){
         block(wood,i*.59,h+.19,center,.135,.2,depth*2-.18)
