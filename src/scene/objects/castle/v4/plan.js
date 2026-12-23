@@ -136,6 +136,13 @@ function itinerary({a,b,width,length,y,Y,start:entry}) {
   if (a==='grove' && b==='spring') return [
     start,[11,3,3,y],[16,3,6.4,y],[20,3,6.4,y],[25,3,3,y],end,
   ]
+  if (a==='home' && b==='grove') return [
+    start,[8,-5,3.8,27],[11,-5,5,27],[21,3.5,4,32],[24,3.5,6,32],[28,0,6.6,Y],end,
+  ]
+  if (a==='grove' && b==='cedar') return [
+    start,[8,6,4.2,38],[11,6,5.4,38],[18,-1,4,43],[20,-1,5,43],[length,0,3.1,Y],
+  ]
+  if (a==='cedar' && b==='sky') return [[0,0,3.55,y],[5,0,5,y],[28,0,5,y],[36,0,5,Y],[length,0,3.5,Y]]
   if (angles[a] || angles[b]) return [start,end]
 }
 
@@ -206,6 +213,9 @@ function curvedSteps(link) {
 
 // Лівий і правий край за напрямком запису. Вихід із бухти лежить у +Z.
 const railings={
+  'home-grove':['garden','timber'],
+  'grove-cedar':['wall','arches'],
+  'cedar-sky':['balusters','arches'],
   'home-court':['arches','garden'],
   'court-east':['wall','timber'],
   'court-pool':['balusters','garden'],

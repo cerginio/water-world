@@ -257,8 +257,9 @@ export function architecture(ground){
   // Підпірна стіна повторює повороти настилу. Відступи лишають
   // видимий звис плити й окремий виступ каменів склепіння.
   function masonry(steps,drain) {
-    const high=steps[0].id==='sky-pearl'
-    const bridge=high || steps[0].id==='wind-dawn'
+    const high=['sky-pearl','cedar-sky'].includes(steps[0].id)
+    const pass=steps[0].id==='grove-cedar'
+    const bridge=high || pass || steps[0].id==='wind-dawn'
     const sections=[steps[0].from,...steps.map(step=>step.to)]
     const start=Math.round(steps.length*.19), end=steps.length-start
     const profile=sections.map((p,i)=>{
@@ -276,7 +277,7 @@ export function architecture(ground){
       }
       const foot=Math.min(...[-1,0,1].map(side=>ground(...edge(side,.12))))-.35
       const t=2*(i-start)/(end-start)-1
-      const vault=(high?30:2.55)+(high?9:5.1)*Math.sqrt(Math.max(0,1-t*t))
+      const vault=(pass?27:high?30:2.55)+(pass?8:high?9:5.1)*Math.sqrt(Math.max(0,1-t*t))
       return {edge,foot,vault,top:p.level-.82}
     })
     let left=0,right=0
@@ -350,6 +351,17 @@ export function architecture(ground){
       run=next
     }
     const id=steps[0].id
+    if(id==='cedar-sky'){
+      for(const sign of [-1,1])for(let i=0;i<4;i++){
+        const x=-48.5+i*7,z=-80+(x+52)*.275+sign*2.52
+        arch(x,46,z,7,5.9,false,.275)
+        arch(x,46,z+sign*.44,7,5.9,false,.275)
+      }
+      add(skew(new T.BoxGeometry(28,.42,6.5),0,.275),stone,-38,52.1,-76.15)
+    }
+    if(id==='grove-cedar'){
+      for(const z of [-69,-68])arch(-61+(z+70)*.65,46-(z+70)*.67,z,4.9,5.9,false)
+    }
     if(id==='home-court'){
       for(const x of [-37,-33,-29])arch(x,24,4,4.8,5,true)
       box(roof,-33,29,4,9.4,.28,5.6)
@@ -632,6 +644,7 @@ export function architecture(ground){
             box(cream,x+i*3.6,y,z+sign*9.84,3.6,5.62,.48,true)
           }else arch(x+i*3.6,y,z+sign*9.84,3.6,5.62,false)
           if(ids[0]==='cedar'&&i===0&&sign===1&&level>0){
+            if(level%2===1)continue
             box(gold,x,y+1.16,z+9.84,3.54,.026,.03)
             for(const a of [-1.4,1.4])box(gold,x+a,y,z+9.84,.05,1.16,.05)
             walls.push([x,y,z+9.84,3.58,1,.14])
@@ -861,7 +874,7 @@ export function architecture(ground){
         box(wood,x+sx*(w/2-.14),y+2.65,z+sz*(d/2-.14),sx?.46:gap+.6,.18,sx?gap+.6:.46)
       }
       if(!h||closed)continue
-      const count=key==='sky' && sx===1 ? 3 : span>=16?5:3
+      const count=key==='sky' && sx!==0 ? 3 : span>=16?5:3
       for(let i=0;i<count;i++){
         const off=(i-(count-1)/2)*span/count
         arch(x+sx*(w/2-.14)+sz*off,y,z+sz*(d/2-.14)+sx*off,span/count,h,!!sx)
@@ -939,35 +952,77 @@ export function architecture(ground){
     box(wood,-64+sign*3.18,24.9,8.54,3.1,2.98,.2)
     for(let i=0;i<7;i++)box(tile,-64+sign*(1.9+i*.42),25,8.37,.37,2.84,.23)
   }
+  for(const sign of [-1,1]){
+    box(wood,-59,24,4+sign*1.17,1.55,2.7,.32,true)
+    box(stone,-61+sign*8.46,46,-70,1.42,48,1.7,true)
+  }
+  box(wood,-59,26.67,4,1.57,.28,2.9)
+  detailed=true
+  for(const y of [52,64,76,88]){
+    floor(-61,y,-68.8,6,2.4)
+    box(wood,-61,y+.99,-67.66,6,.14,.22)
+    walls.push([-61,y,-67.66,6,1,.22])
+    for(let i=-9;i<=9;i++)box(0x623936,-61+i*.31,y,-67.66,.09,1,.12)
+    for(const side of [-1,1]){
+      box(wood,-61+side*2,y-.68,-69,.4,.32,3.2)
+      add(new T.BoxGeometry(.32,.33,3).rotateX(-.72),wood,-61+side*2,y-1.6,-69)
+    }
+    for(const sign of [-1,1])box(stone,-61+sign*2.9,y,-68.8,.2,1,2.4,true)
+  }
+  for(let i=0;i<8;i++)for(const side of [-1,1]){
+    const y=46+6*i
+    arch(-61+side*3.6,y,-69.43,3.6,5.62,false)
+    box(0xa77b60,-61+side*8.46,y-.3,-69.8,1.81,.38,2.38)
+  }
+  // Лава під липою поза віссю до сходів, далі — уступи скелі.
+  box(wood,-49,34.4,-40,2.8,.14,.67,true)
+  for(const side of [-1,1])box(stone,-49+side,34,-40,.24,.42,.6,true)
+  for(let j=0;j<4;j++){
+    const x=-53+j*.78,z=-51-j*.94
+    gem(j%2?rock:0x867976,x,31,z,2.85,6+j*.4,2.65)
+    walls.push([x,28,z,4.6,8,4.3])
+  }
+  for(const x of [-66,-62,-58,-54,-50,-46])box(wood,x,27.26,4,.21,.23,9.7)
+  for(const side of [-1,1]){
+    box(wood,-59,26.86,4+side*1.14,1.78,.22,.52)
+    box(gold,-59,24.25,4+side*1.14,1.66,.15,.36)
+  }
+  detailed=false
   // Два напрямки погляду, вільна вісь проходу крізь залу.
   cone(gold,-4.8,44,-62.1,.58,.25,.43)
   cone(tile,-4.8,44.43,-62.1,.72,.72,.22)
   walls.push([-4.8,44,-62.1,1.3,.65,1.3])
   for(let j=0;j<3;j++)add(new T.TorusGeometry(1.45+j*.24,.045,6,56).rotateX(Math.PI/2),gold,-4.8,44.035,-62.1)
-  // Аркада під верхньою галереєю спирається на бічні пілони обабіч зали.
+  // Дві наскрізні ферми на торцях веж. Нижня галерея має власне склепіння.
+  detailed=true
   const bridge=routes.find(({a})=>a==='cedar3')
   const bridgeZ=x=>bridge.v+(x-bridge.u)*bridge.kz
-  const piers=[bridge.u,-19,16,bridge.u+bridge.length]
-  for(let i=1;i<piers.length;i++){
-    const a=piers[i-1], b=piers[i], x=(a+b)/2
-    for(const sign of [-1,1])arch(x,48,bridgeZ(x)+sign*1.46,b-a,15.6,false,bridge.kz)
+  function timber(x,y,X,Y,offset,size){
+    const dx=X-x,dy=Y-y
+    const beam=new T.BoxGeometry(Math.hypot(dx,dy)+.08,size,size).rotateZ(Math.atan2(dy,dx))
+    add(skew(beam,0,bridge.kz),0x623936,(x+X)/2,(y+Y)/2,bridgeZ((x+X)/2)+offset)
   }
-  // Нижні сходи проходять у порталах під аркадою.
-  for(const x of piers.slice(1,-1)){
-    const link=routes.find(({a})=>a===(x<0?'cedar':'sky'))
-    // Усі перерізи в смузі опори, включно з косими краями повороту.
-    const edges=link.steps?.filter(s=>Math.abs(s.x-x)<=s.w/2+.7)
-      .flatMap(s=>s.cells.flat().map(p=>p[1]))
-    const z=edges?.length ? (Math.min(...edges)+Math.max(...edges))/2 : link.v+(x-link.u)*link.kz
-    const radius=(edges?.length ? (Math.max(...edges)-Math.min(...edges))/2 : link.width/2)+1.1
+  const bays=14
+  for(let i=0;i<=bays;i++){
+    const x=bridge.u+i*bridge.length/bays, X=x+bridge.length/bays
+    const crown=j=>64.6+3.1*Math.sin(Math.PI*j/bays)
     for(const side of [-1,1]){
-      const zz=z+side*radius, foot=ground(x,zz)-2
-      box(stone,x,foot,zz,1.4,47.3-foot,1.35,true)
+      const z=side*1.72
+      timber(x,60.9,x,crown(i),z,.32)
+      if(i===bays)continue
+      timber(x,60.9,X,60.9,z,.46)
+      timber(x,crown(i),X,crown(i+1),z,.4)
+      timber(x,i%2?crown(i):61,X,i%2?61:crown(i+1),z,.28)
     }
-    const lo=Math.min(z-radius-.7,bridgeZ(x)-1.9)
-    const hi=Math.max(z+radius+.7,bridgeZ(x)+1.9)
-    box(cream,x,47.3,(lo+hi)/2,1.65,.7,hi-lo)
+    box(wood,x,63.26,bridgeZ(x),.4,.4,4)
+    for(const side of [-1,1])box(gold,x,63.51,bridgeZ(x)+side*1.72,.46,.32,.43)
+    if(i===0||i===bays){
+      for(const side of [-1,1])box(wood,x,64,bridgeZ(x)+side*1.68,.64,4,.34,true)
+      box(wood,x,67.8,bridgeZ(x),.68,.44,4.35)
+      box(tile,x,68.25,bridgeZ(x),1.24,.19,4.74)
+    }
   }
+  detailed=false
   inReef=true
   reef(add,ground)
   inReef=false

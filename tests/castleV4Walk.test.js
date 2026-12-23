@@ -43,14 +43,14 @@ function follow(w,points) {
   }
 }
 
-test('15 переходів в обидва боки по центру й біля обох огорож', () => {
+test('18 переходів в обидва боки по центру й біля обох огорож', () => {
   const castle=buildCastleV4(ground)
   function pose(x,z,y) {
     const [X,Z]=plan.world(x,z)
     return {x:X,z:Z,y}
   }
   for(const id of ['wind-beach','reed-wind','wind-dawn','reed-dunes','east-reed','east-dawn','rain-east','pearl-rain','sky-pearl',
-    'home-court','court-east','court-pool','court-spring','spring-sky','grove-spring']){
+    'home-court','court-east','court-pool','court-spring','spring-sky','grove-spring','home-grove','grove-cedar','cedar-sky']){
     const steps=plan.bends.filter(step=>step.id===id)
     expect(steps.length).toBeGreaterThan(0)
     for(const reverse of [false,true]) for(const side of [-.61,0,.61]){
@@ -105,6 +105,37 @@ test('Серце замку · шість підходів із Майстерн
   castle.dispose()
 },30000)
 
+test('Кедрова · від кімнати до восьмого поверху, міст і нижня галерея',()=>{
+  const castle=buildCastleV4(ground)
+  const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+  const {x,z,yaw}=castle.spawn
+  w.place(x,z,yaw)
+  const home=[-52,4],room=[-64,4],landing=[-68,-80]
+  const ascent=[[-52,-3],[-55.2,-11],[-54.55,-14],[-49,-19],[-43.83,-24],[-43.17,-27],[-45.78,-31],[-45,-34.5],[-45,-40],
+    [-45,-45.5],[-44.22,-53.5],[-46.18,-56.5],[-52,-60],[-57.76,-63.5],[-59.06,-65.5],[-61,-70],[-61,-80],landing]
+  follow(w,[...climb,...garden,...workshop.slice(0,4),[39,10],...drive,[-19,4],[-45,4],home,room,home,...ascent])
+  const stairs=[landing,[-68,-85.5],[-54,-85.5],[-54,-88.5],[-68,-88.5],landing]
+  const crossing=[landing,[-52,-80],[-30.5,-74.75],[-9,-69.5],[12.5,-64.25],[34,-59],[36,-59]]
+  for(let n=1;n<=7;n++){
+    follow(w,stairs)
+    expect(w.state.y).toBeCloseTo(46+6*n)
+    if(n%2===1)follow(w,[[-61,-80],[-61,-68.6],[-61,-80],landing])
+    if(n===3){
+      follow(w,crossing)
+      expect(w.state.y).toBe(64)
+      follow(w,crossing.slice().reverse())
+    }
+  }
+  for(let n=6;n>=0;n--){
+    follow(w,stairs.slice().reverse())
+    expect(w.state.y).toBeCloseTo(46+6*n)
+  }
+  const hall=[landing,[-52,-80],[-32,-74.5],[-12,-69],[0,-69]]
+  follow(w,[...hall,...hall.slice().reverse(),...reverse(ascent,home),room])
+  expect(w.state.y).toBe(24)
+  castle.dispose()
+})
+
 test('Перлинна · від саду до обсерваторії, на міст і назад',()=>{
   const castle=buildCastleV4(ground)
   const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
@@ -144,6 +175,20 @@ test('нижні проходи під морською дугою та з Ке�
   function pose(u,v,y=undefined){
     const [x,z]=plan.world(u,v)
     return {x,z,y:y??ground(x,z).height}
+  }
+  // Обидва одвірки й торці ферм: незмінний рівень навіть збоку від осі.
+  for(const [a,b,z,dz,y,offset] of [[-60,-58,4,0,24,.61],[-53,35,-80-21/86,21/86,64,1.08]]){
+    for(const dir of [-1,1])for(const side of [-1,0,1]){
+      const p=x=>pose(x,z+dz*(x-a)+side*offset,y)
+      for(let i=0;i<(b-a)*10;i++){
+        const x=(dir===1?a:b)+dir*i/10
+        expect(castle.resolveWalk(p(x),p(x+dir*.1),.255)?.y,'поріг '+x).toBe(y)
+      }
+    }
+  }
+  for(const direction of [-1,1])for(let i=-65;i<65;i++){
+    const x=-50+direction*i*.1, z=-58.5
+    expect(castle.resolveWalk(pose(x,z),pose(x+direction*.1,z),.255),'хід '+x).toBeUndefined()
   }
   for(const x of [61,63,65]){
     for(let i=0;i<100;i++){
