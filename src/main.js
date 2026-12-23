@@ -13,7 +13,7 @@ import { bindPanelCopy } from './ui/perfCopy.js';
 import { createTerrain } from './scene/terrain.js';
 import { ISLAND_SIZE } from './scene/islandHeight.js';
 import { TERRAIN_SEGMENTS } from './scene/terrainGeometry.js';
-import { createDecor } from './scene/decor.js';
+import { createDecor, hutWalk } from './scene/decor.js';
 import { pickMap } from './scene/maps.js';
 import { lagoonVaultPlacement } from './scene/objects/lagoon.js';
 import { withVaultFoundation } from './scene/objects/vault/layout.js';
@@ -136,6 +136,8 @@ scene.add(terrain.group);
 // the map's palms and hut (ISLAND-MAPS-SPEC §3), built with the relief: none on 'island'
 const decor = createDecor({ map, patchProp: terrain.patchProp, reflectionLayer: REFLECT_LAYER });
 scene.add(decor.group);
+const lagoonHut = map.decor?.()?.hut;
+const onBoardwalk = lagoonHut && hutWalk(lagoonHut, map.heightAt);
 surface.uniforms.uRock.value.set(heroRock.x, heroRock.z, 8.5, 0);
 
 const sunLight = new THREE.DirectionalLight(0xffffff, Math.PI);
@@ -353,7 +355,12 @@ function walkerSpawn() {
 async function walkerReady() {
   walkerLoading ??= createWalkerHost({ scene, rig, ground: storyGround,
     constrainWalk: (from, to, radius) => vaultPreview?.constrainWalk(from, to, radius) ?? to,
-    resolveWalk: siteV4 ? (from, to, radius) => castleV4?.resolveWalk(from, to, radius) : previewCastle ? (from, to, radius) => castlePreview?.resolveWalk(from, to, radius) : undefined,
+    resolveWalk: (from, to, radius) => {
+      const deck = onBoardwalk?.(from, to, radius);
+      if (deck !== undefined) return deck;
+      if (siteV4) return castleV4?.resolveWalk(from, to, radius);
+      if (previewCastle) return castlePreview?.resolveWalk(from, to, radius);
+    },
     canvas: renderer.domElement, isEditing,
     decks: () => raft?.decks() ?? [],
     pull: { active: () => !!raft?.kite.up, course: (dir) => raft?.course(dir) }, water: () => walkerWater,

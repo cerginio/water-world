@@ -9,7 +9,7 @@ import { TerrainContact } from '../src/scene/TerrainContact.js';
 import { pickMap } from '../src/scene/maps.js';
 import { bayPolar, DECOR } from '../src/scene/lagoonDecor.js';
 import { layoutMiniatures } from '../src/tiles/miniatureLayout.js';
-import { palmGeometry } from '../src/scene/decor.js';
+import { hutWalk, palmGeometry } from '../src/scene/decor.js';
 
 const SET_BEARING = (90 - 205) * (Math.PI / 180);
 const STORIES = [['test-2025/my-day-3-moments', 3], ['public-test/frog-fairy-full', 10], ['story-8-frames-hibrid', 8]];
@@ -110,6 +110,28 @@ describe('lagoon: closed zones, trunks off the way', () => {
       }
     });
   }
+
+  it('Lagoon · пандус від піску, вільний вхід, крісла й прохід під палями', () => {
+    const h = decor.hut, resolve = hutWalk(h, map.heightAt);
+    const c = Math.cos(h.yaw), s = Math.sin(h.yaw);
+    const at = (u, v, y) => ({ x: h.x+c*u+s*v, z: h.z-s*u+c*v, y });
+    for (const lane of [-.54,0,.54]) {
+      let p = at(lane,33.1,0);
+      p.y = ground(p.x,p.z).height;
+      for (let i=0;i<=640;i++) {
+        const v = 32.95 - .1*Math.min(i,640-i);
+        const q = resolve(p,at(lane,v,p.y),.15);
+        expect(q).toBeTruthy();
+        expect(Math.abs(q.y-p.y)).toBeLessThan(i ? .02 : .17);
+        if (v<27) expect(q.y).toBeCloseTo(h.floor);
+        p = q;
+      }
+    }
+    const center = at(0,.95,h.floor);
+    expect(resolve(center,at(0,-.15,h.floor),.15)).toBeNull();
+    expect(resolve(center,at(0,-1.83,h.floor),.15)).toBeNull();
+    expect(resolve(at(0,5,0),at(0,5.1,0),.15)).toBeUndefined();
+  });
 
   it('the zones close what they say: under the palms and on the hut', () => {
     for (const p of decor.palms) expect(map.blocked(p.x, p.z)).toBe(true);
