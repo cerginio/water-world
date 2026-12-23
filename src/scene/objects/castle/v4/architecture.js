@@ -3,7 +3,7 @@ import {reef} from './reef.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import {palette,localUV,exposure,weathered} from './finishes.js'
-import {terrace,borderPlants} from './planting.js'
+import {terrace,borderPlants,urn} from './planting.js'
 import {pavilion,galleryRoof} from './pavilions.js'
 import {places,towers,routes,angles,apron,slabsFor,passageHeight} from './plan.js'
 
@@ -302,7 +302,7 @@ export function architecture(ground){
   }
 
   function curvedPath(steps,rails) {
-    detailed=['wind-beach','reed-wind','wind-dawn'].includes(steps[0].id)||steps===apron
+    detailed=rails[0]!=='plain'
     // Злив на зламі морського краю першої тераси.
     let drain
     if(steps[0].id==='wind-beach'){
@@ -350,7 +350,7 @@ export function architecture(ground){
     }
     railing(steps,-1,rails[0],caps[0])
     railing(steps,1,rails[1],caps[1])
-    if(['wind-beach','reed-wind','wind-dawn'].includes(steps[0].id)) {
+    if(rails[0]!=='plain' && steps!==apron) {
       masonry(steps,drain)
       detailed=false
       return
@@ -368,6 +368,7 @@ export function architecture(ground){
     const dx=sx+sz*kx, dz=sz+sx*kz
     const covered = a==='deep'||b==='deep'
     openings[a+':'+sx+','+sz]=openings[b+':'+(-sx)+','+(-sz)]=width
+    if(link.start)openings[a+':'+sx+','+sz]=link.start.width
     if(length===0)continue // Суміжні кімнати мають спільний поріг.
     if(y===Y&&y<64)continue
     if(link.steps){curvedPath(link.steps,link.rails);continue}
@@ -607,6 +608,52 @@ export function architecture(ground){
     }
   }
 
+  // Майстерня: відкритий двір між навісом гончаря та широкою брамою.
+  function workshop(x,y,z,w,d){
+    const gap=routes.find(r=>r.a==='east' && r.b==='reed').start.width
+    const foot=Math.min(...[-1,1].flatMap(i=>[-1,1].map(j=>ground(x+i*(w/2-.28),z+j*(d/2-.28)))))-.4
+    box(0xc79f7b,x,foot,z,w-.55,y-.82-foot,d-.55,true,{base:ground,drain:u=>u-x-6.2})
+    for(const side of [-1,1]){
+      const jamb=side*(gap/2+.24)
+      for(const u of [4,7.18]){
+        box(wood,x+u,y,z+jamb,.38,4.1,.38,true)
+        box(stone,x+u,y,z+jamb,.58,.54,.58)
+        box(gold,x+u,y+3.68,z+jamb,.42,.12,.42)
+        add(new T.BoxGeometry(.2,.2,1.48).rotateX(side*.69),wood,x+u,y+3.62,z+jamb-side*.57)
+        if(side===1){
+          box(wood,x+u,y+4.1,z,.34,.31,7.6)
+          box(wood,x+u,y+4.41,z,.24,1.93,.24)
+        }
+        add(new T.BoxGeometry(.24,.21,4.4).rotateX(side*.45),wood,x+u,y+5.25,z+side*2.02)
+      }
+      box(wood,x+5.6,y+4.41,z+jamb,5.1,.62,.26)
+      box(wood,x+7.18,y+2.52,z+jamb+side*.44,.2,.13,1.02)
+      box(lantern,x+7.18,y+1.94,z+jamb+side*.8,.32,.55,.32)
+      box(gold,x+7.18,y+1.86,z+jamb+side*.8,.4,.08,.4)
+      // Два схили, крокви й жолоб уздовж нижнього краю.
+      const pitch=side*.45
+      add(new T.BoxGeometry(5.4,.17,4.68).rotateX(pitch),roof,x+5.6,y+5.42,z+side*2.08)
+      for(let i=0;i<13;i++)add(new T.BoxGeometry(.09,.1,4.65).rotateX(pitch),tile,x+3.08+i*.42,y+5.53,z+side*2.08)
+      box(gold,x+5.6,y+4.29,z+side*4.2,5.5,.15,.18)
+      cone(gold,x+6.2,y-.87,z+side*4.2,.085,.085,5.16)
+      box(gold,x+6.2,y-.96,z+side*5.2,.2,.18,2.2)
+      // Лави та вазони обабіч поперечного проходу.
+      box(wood,x-4.8,y,z+side*4.7,2.9,.45,.62,true)
+      box(0xe5b680,x-4.8,y+.45,z+side*4.7,3,.11,.68)
+      urn((g,c,u,h,t)=>add(g,c,u,y+h,t),x-2.85,z+side*4.7)
+      walls.push([x-2.85,y,z+side*4.7,.65,1.25,.65])
+    }
+    box(wood,x+5.6,y+6.4,z,5.6,.19,.28)
+    // Робочий стіл із випаленим посудом під навісом.
+    for(const u of [4.5,6.6])box(wood,x+u,y,z-3.47,.22,.85,.82,true)
+    box(0xe5b680,x+5.55,y+.85,z-3.47,2.7,.12,.91,true)
+    for(let i=0;i<4;i++){
+      const u=x+4.58+i*.64, height=.28+i*.08
+      cone(0xb46a3e,u,y+.97,z-3.47,.15,.26,height)
+      cone(0xb46a3e,u,y+.97+height,z-3.47,.26,.13,.16)
+      cone(0x623936,u,y+1.13+height,z-3.47,.14,.14,.05)
+    }
+  }
   for(const [key,[,x,y,z,w,d]] of Object.entries(places)){
     if(!w||towers.flat().includes(key))continue
     if(angles[key]){
@@ -615,7 +662,8 @@ export function architecture(ground){
       detailed=false
       continue
     }
-    floor(x,y,z,w,d,key==='home'||key==='nest'?0xd39970:0xffe5bc)
+    detailed=key==='east'
+    floor(x,y,z,w,d,detailed?ivory:key==='home'||key==='nest'?0xd39970:0xffe5bc)
     box(stone,x,y-.82,z,w+.24,.44,d+.24)
     if(key==='deep'){
       // З двох боків — портали, з двох інших — суцільне панорамне скло.
@@ -668,8 +716,9 @@ export function architecture(ground){
       }
     }
     const bottom=key==='quay'||key==='tide'?-12:-2
-    box(cream,x,bottom,z,w-.55,y-.82-bottom,d-.55,true)
-    const h=({home:5.4,nest:3.9,west:5,sky:8,east:5,grove:0})[key]
+    if(key==='east')workshop(x,y,z,w,d)
+    else box(cream,x,bottom,z,w-.55,y-.82-bottom,d-.55,true)
+    const h=({home:5.4,nest:3.9,west:5,sky:8,east:0,grove:0})[key]
     for(const [sx,sz] of [[1,0],[-1,0],[0,1],[0,-1]]){
       const span=sx?d:w, gap=key==='sea'&&sz===1?10:openings[key+':'+sx+','+sz]||0
       const section=(offset,base,width,height,c,solid=true)=>{
@@ -709,6 +758,7 @@ export function architecture(ground){
         arch(x+sx*(w/2-.14)+sz*off,y,z+sz*(d/2-.14)+sx*off,span/count,h,!!sx)
       }
     }
+    detailed=false
     if(h){
       box(ivory,x,y+h,z,w+.62,.32,d+.62)
       box(gold,x,y+h+.32,z,w+.8,.14,d+.8)

@@ -22,9 +22,9 @@ const climb=[[104,38],[102,36],[99,32.6],[95,32.4],[93,32.4],[90,33.6],[86,36.8]
 const sea=[[73,38],[70,39.5],[66,42.4],[62,42.6],[59,42.4],[55,39],[52.5,38],[46,38]]
 
 const garden=[[78,31],[77,26],[75.9,23],[75.9,17],[76.7,14],[78,9],[78,4]]
-const workshop=[[70.8,4],[46.5,10],[39,10],[39,16],[46,32.45],[46,38]]
+const workshop=[[70.8,4],[60.5,8.65],[57.5,9.4],[50.5,9],[46.5,10],[39,10],[39,16],[43.4,23],[44.7,26],[46,32.45],[46,38]]
 const pool=[[37.9,38],[34,38],[17,38],[9,38]]
-const dunes=[[85.2,4],[109,4]]
+const dunePath=[[85.2,4],[92.2,6.4],[94.2,6.4],[100.2,3.3],[102.2,3.3],[109,4]]
 const bath=[[46,43.55],[46,65],[46,72]]
 const reverse=(path,start)=>[...path].reverse().concat([start])
 
@@ -39,13 +39,13 @@ function follow(w,points) {
   }
 }
 
-test('три переходи в обидва боки по центру й біля обох огорож', () => {
+test('шість переходів в обидва боки по центру й біля обох огорож', () => {
   const castle=buildCastleV4(ground)
   function pose(x,z,y) {
     const [X,Z]=plan.world(x,z)
     return {x:X,z:Z,y}
   }
-  for(const id of ['wind-beach','reed-wind','wind-dawn']){
+  for(const id of ['wind-beach','reed-wind','wind-dawn','reed-dunes','east-reed','east-dawn']){
     const steps=plan.bends.filter(step=>step.id===id)
     expect(steps.length).toBeGreaterThan(0)
     for(const reverse of [false,true]) for(const side of [-.61,0,.61]){
@@ -87,9 +87,12 @@ test('повернуті портали · дюни, Майстерня, гал�
   const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
   const {x,z,yaw}=castle.spawn
   w.place(x,z,yaw)
-  follow(w,[...climb,...garden,...dunes,...reverse(dunes,[78,4]),...workshop,
+  follow(w,[...climb,...garden,...dunePath,...reverse(dunePath,[78,4]),...workshop,
     ...pool,...reverse(pool,[46,38]),...bath,...reverse(bath,[46,38]),
-    ...reverse(workshop,[78,4]),...reverse(garden,[78,38]),...sea,...reverse(sea,[78,38])])
+    ...reverse(workshop.slice(3),[39,10]),
+    [39,4],[46,-24],[46,-30],[46,-24],[39,4],[39,10],
+    [31.5,10],[7,4],[-6,4],[7,4],[31.5,10],[39,10],
+    ...reverse(workshop.slice(0,4),[78,4]),...reverse(garden,[78,38]),...sea,...reverse(sea,[78,38])])
   expect(w.state.y).toBe(7)
   castle.dispose()
 },30000)
@@ -131,11 +134,11 @@ describe('Castle IV · Lagoon', () => {
     w.place(x,z,yaw)
     const X = () => plan.local(w.state.x,w.state.z)[0]
     if (!dunes) follow(w,climb)
-    else for (let i=0; i<300 && X()>78; i++) w.step(1/30,{forward:1,run:true})
+    else follow(w,reverse(dunePath,[78,4]))
     expect(X()).toBeCloseTo(78,0)
     expect(w.state.y).toBe(dunes ? 14 : 7)
     if (!dunes) follow(w,[...climb.slice().reverse(),[109.1,38]])
-    else for (let i=0; i<400 && X()<109; i++) w.step(1/30,{forward:-1,run:true})
+    else follow(w,[...dunePath,[109.15,4]])
     expect(X()).toBeGreaterThanOrEqual(109)
     expect(w.state.y).toBeCloseTo(ground(w.state.x,w.state.z).height)
     castle.dispose()

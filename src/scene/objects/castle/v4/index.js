@@ -37,6 +37,7 @@ function nearSegment([u,v],[a,b],x,z,r) {
 }
 
 const beach=bends.filter(step=>step.id==='wind-beach').at(-1)
+const dunesEdge=bends.filter(step=>step.id==='reed-dunes').at(-1).to
 function atBeach(x,z) {
   return beach.cells.some(([,a,b])=>nearSegment(a,b,x,z,.32) ||
     (z>=a[1] && z<=b[1] && x>=a[0]+(b[0]-a[0])*(z-a[1])/(b[1]-a[1])))
@@ -82,7 +83,7 @@ export function buildCastleV4(terrain, dunes = false) {
     const [u,v] = local(from.x,from.z)
     const here = floorAt(u,v,from.y)
     const aboard = here !== undefined && Math.abs(here-from.y) < .02
-    const entry = atBeach(x,z) || (x>=107.7 && Math.abs(z-4)<1.4)
+    const entry = atBeach(x,z) || (x>=dunesEdge.x-.3 && Math.abs(z-dunesEdge.z)<dunesEdge.half-.2)
     const next = floorAt(x,z,from.y)
     // Один підкрок walker може охопити кілька вузьких проступів.
     const supported = next !== undefined && Math.abs(next-from.y) <= .72 && (aboard || entry)

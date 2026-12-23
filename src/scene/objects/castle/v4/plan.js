@@ -85,12 +85,13 @@ export function route([a,b,width]){
   const length=sx*(end.x-u)+sz*(end.z-v)
   const kx=sz ? (X-x)/(sz*length) : 0
   const kz=sx && length ? (Z-z)/(sx*length) : 0
+  if(a==='east' && b==='reed') start.width=4.8
   return {a,b,width,sx,sz,u,v,length,y,Y,kx,kz,start,end}
 }
 
 // Відстань уздовж осі порталу, бічний зсув праворуч, ширина, рівень.
 // Рівні сусідні відмітки задають майданчик. Усі стики мають осьову дотичну.
-function itinerary({a,b,width,length,y,Y}) {
+function itinerary({a,b,width,length,y,Y,start:entry}) {
   const start = [0,0,width,y], end = [length,0,width,Y]
   if (a==='wind' && b==='beach') return [
     start, [10,-5.6,4.2,4], [12.5,-5.6,6.6,4], [15,-5.6,4.2,4], [22,0,3.8,1.3], [length,0,7,Y],
@@ -100,6 +101,15 @@ function itinerary({a,b,width,length,y,Y}) {
   ]
   if (a==='wind' && b==='dawn') return [
     start, [8,-4.6,4.2,10], [9.5,-4.6,6,10], [11,-4.6,4.2,10], end,
+  ]
+  if (b==='dunes') return [
+    start,[7,2.4,3.4,10.4],[9,2.4,4.6,10.4],[15,-.7,3.3,7.1],[17,-.7,4,7.1],[length,0,4.8,Y],
+  ]
+  if (a==='east' && b==='reed') return [
+    [0,0,entry.width,y],[4,0,4.2,y],[11,2.1,3.5,16],[14,2.1,4.6,16],end,
+  ]
+  if (a==='east' && b==='dawn') return [
+    start,[7,-1.4,4.2,15.4],[10,-1.4,5,15.4],end,
   ]
   if (angles[a] || angles[b]) return [start,end]
 }
@@ -172,6 +182,9 @@ function curvedSteps(link) {
 // Лівий і правий край за напрямком запису. Вихід із бухти лежить у +Z.
 const railings={
   'wind-beach':['wall','balusters'],
+  'reed-dunes':['garden','timber'],
+  'east-reed':['wall','timber'],
+  'east-dawn':['arches','balusters'],
   'reed-wind':['garden','timber'],
   'wind-dawn':['arches','balusters'],
 }
