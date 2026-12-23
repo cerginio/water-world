@@ -43,7 +43,7 @@ function follow(w,points) {
   }
 }
 
-test('23 переходи в обидва боки по центру й біля обох огорож', () => {
+test('26 переходів в обидва боки по центру й біля обох огорож', () => {
   const castle=buildCastleV4(ground)
   function pose(x,z,y) {
     const [X,Z]=plan.world(x,z)
@@ -51,7 +51,7 @@ test('23 переходи в обидва боки по центру й біля
   }
   for(const id of ['wind-beach','reed-wind','wind-dawn','reed-dunes','east-reed','east-dawn','rain-east','pearl-rain','sky-pearl',
     'home-court','court-east','court-pool','court-spring','spring-sky','grove-spring','home-grove','grove-cedar','cedar-sky',
-    'west-home','orchard-west','sea-orchard','pool-sea','tide-sea']){
+    'west-home','orchard-west','sea-orchard','pool-sea','tide-sea','dawn-tide','light-quay','quay-tide']){
     const steps=plan.bends.filter(step=>step.id===id)
     expect(steps.length).toBeGreaterThan(0)
     for(const reverse of [false,true]) for(const side of [-.61,0,.61]){
@@ -295,6 +295,58 @@ describe('Castle IV · Lagoon', () => {
   })
 })
 
+test('Морське кільце · пороги, краї, сухі об’єми та чотири рівні Маяка',()=>{
+  const castle=buildCastleV4(ground)
+  const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+  const {x,z,yaw}=castle.spawn
+  w.place(x,z,yaw)
+  follow(w,[...climb,...sea])
+  for(const side of [0,-.61,.61]){
+    const path=[]
+    let walked=0
+    for(const id of ['dawn-tide','tide-deep','deep-light','light-quay','quay-tide']){
+      const link=plan.routes.find(r=>r.a+'-'+r.b===id)
+      const {sx,sz,width}=link
+      if(link.steps){
+        path.push(link.steps[0].from.point(side),...link.steps.map(p=>p.to.point(side)))
+      }else{
+        const slabs=plan.slabsFor(link)
+        for(const order of [slabs,[...slabs].reverse()]){
+          let prev
+          for(const slab of order){
+            const [X,Z]=plan.world(slab.x-sz*side*width/2,slab.z+sx*side*width/2)
+            const q={x:X,z:Z,y:slab.y}
+            const pose=castle.resolveWalk(prev??q,q,.255)
+            expect(pose?.y,id).toBeCloseTo(slab.y)
+            expect(castle.dryAt({...pose,y:pose.y+1.62})).toBe(true)
+            if(prev)expect(Math.abs(prev.y-pose.y)).toBeLessThanOrEqual(.170001)
+            prev=pose
+          }
+        }
+        path.push(...slabs.map(p=>[p.x-sz*side*width/2,p.z+sx*side*width/2]))
+      }
+      if(id==='deep-light'){
+        path.push([81,170])
+        follow(w,path)
+        walked=path.length
+        const up=[]
+        for(let i=0;i<3;i++){
+          const flight=[[81,164.5],[95,164.5],[95,161.5],[81,161.5]]
+          follow(w,flight)
+          up.push(...flight)
+          expect(w.state.y).toBeCloseTo(10+6*i)
+        }
+        follow(w,[...up.reverse(),[81,170]])
+        expect(w.state.y).toBeCloseTo(4)
+      }else path.push(id==='tide-deep'?[46,170]:id==='light-quay'?[81,72]:[46,72])
+    }
+    follow(w,path.slice(walked))
+    follow(w,reverse(path,[46,38]))
+    expect(w.state.y).toBeCloseTo(13)
+  }
+  castle.dispose()
+},30000)
+
 test('морське кільце в обох напрямках із сухими сходами', () => {
   const castle = buildCastleV4(ground)
   const walker = createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
@@ -316,7 +368,8 @@ test('морське кільце в обох напрямках із сухим
   walkTo(78,38,7)
   follow(walker,sea)
   walkTo(46,38,13)
-  const loop = [[46,72,3],[46,170,-5],[81,170,4],[81,72,5],[46,72,3]]
+  const deck=plan.bends.filter(p=>p.id==='light-quay').map(({to:p})=>[p.x,p.z,p.level])
+  const loop = [[46,72,3],[46,170,-5],[81,170,4],[81,160,4],...deck,[81,72,5],[46,72,3]]
   for (const point of loop) walkTo(...point)
   for (const point of loop.reverse()) walkTo(...point)
   for (const [u,v] of [[46,170],[46,145],[59,170]]) {

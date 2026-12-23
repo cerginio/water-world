@@ -362,7 +362,8 @@ export function architecture(ground){
     let run=0
     const caps=rails.map(kind=>kind==='garden' ? .53 : kind==='wall' ? .9 : .92)
     for(const [i,{from,to,y,cells}] of steps.entries()){
-      const color=id==='west-home' ? 0xe5b680 : id==='orchard-west' ?
+      const boards=id==='west-home'||id==='light-quay'||(id==='quay-tide'&&from.x>65)
+      const color=boards ? 0xe5b680 : id==='orchard-west' ?
         (from.level===to.level ? 0xe5a46f : i%2 ? 0xb56849 : 0xc97450) :
         from.level===to.level || i%2===0 ? cream : 0xf6d8af
       // Проступ закінчується біля внутрішньої грані парапету.
@@ -381,7 +382,7 @@ export function architecture(ground){
         const a=2*j/cells.length-1,b=2*(j+1)/cells.length-1
         prism(color,slab,y,y,y-from.level+base,y-to.level+base,slab,
           {along:[run,next,next,run],across:[a*from.half+near,a*to.half+near,
-            b*to.half-far,b*from.half-far],kind:id==='west-home'?'boards':'paving',width:[from.half-rail,to.half-rail]})
+            b*to.half-far,b*from.half-far],kind:boards?'boards':'paving',width:[from.half-rail,to.half-rail]})
       }
       for(const side of [-1,1]){
         function band(inset,width) {
@@ -483,6 +484,23 @@ export function architecture(ground){
     }
     railing(steps,-1,rails[0],caps[0])
     railing(steps,1,rails[1],caps[1])
+    if(id==='light-quay'||id==='quay-tide'){
+      // Парні палі під прогонами; між ними вода лишається відкритою.
+      let last=-Infinity
+      for(const p of steps.map(step=>step.from)){
+        const distance=id==='light-quay'?160-p.z:75-p.x
+        if(distance<2||distance-last<5)continue
+        last=distance
+        for(const side of [-1,1]){
+          const [x,z]=p.point(side*(1-.46/p.half))
+          const foot=Math.min(ground(x,z)-.45,p.level-1.6)
+          cone(wood,x,foot,z,.32,.24,p.level-.71-foot)
+          walls.push([x,foot,z,.52,p.level-.71-foot,.52])
+        }
+      }
+      detailed=false
+      return
+    }
     if(rails[0]!=='plain' && steps!==apron) {
       masonry(steps,drain)
       detailed=false
@@ -538,6 +556,19 @@ export function architecture(ground){
       span(ivory,offset,.78,.26,.1)
     }
     if(covered){
+      // Ребра в межах сухого об’єму, без зміни зовнішнього контуру.
+      for(let t=2;t<length;t+=sx?4:7){
+        const X=u+dx*t,Z=v+dz*t,H=y+rise*t/length
+        const rib=new T.Shape()
+        rib.moveTo(1.82,0)
+        rib.absellipse(0,0,1.82,.85,0,Math.PI,false,0)
+        rib.lineTo(-1.68,0)
+        rib.absellipse(0,0,1.68,.64,Math.PI,0,true,0)
+        rib.closePath()
+        const g=new T.ExtrudeGeometry(rib,{depth:.34,bevelEnabled:false,curveSegments:10}).translate(0,0,-.17)
+        for(const sign of [-1,1])box(sx?stone:gold,X+sign*sz*1.75,H+.88,Z+sign*sx*1.75,sx?.34:.14,1.54,sx?.14:.34)
+        add(g,sx?stone:gold,X,H+2.42,Z,sx?Math.PI/2:0)
+      }
       span(roof,0,passageHeight,width+.24,.26)
       for(const sign of [-1,1]){
         const edge=sign*(width/2-.1)
@@ -736,6 +767,19 @@ export function architecture(ground){
     box(ivory,x,top+5.62,z,19.4,.5,21.4)
     box(gold,x,top+6.12,z,19.65,.21,21.65)
     if(beacon){
+      detailed=true
+      for(const sign of [-1,1]){
+        const X=x+sign*8.52
+        for(const side of [-1,1]){
+          const Z=z+side*9.5
+          box(0xc79f7b,X,-14,Z,1.38,17.35,1.44,false,{base:ground})
+          cone(roof,X,base-.68,Z,.14,.14,24.3)
+          for(let j=0;j<4;j++)cone(gold,X,base+j*6,Z,.21,.21,.23)
+          box(roof,X,top+5.33,Z+side*.72,.28,.24,1.5)
+        }
+        for(let j=0;j<4;j++)box(gold,x,base+j*6-.17,z+sign*10.24,18.48,.13,.16)
+      }
+      detailed=false
       bookSign(x-8.52,base+3.68,z,Math.PI/2)
       cone(roof,x,top+6.33,z,14,5,3.2,8)
       cone(gold,x,top+9.53,z,5,5,.36)
@@ -743,6 +787,8 @@ export function architecture(ground){
         const a=j*Math.PI/6
         cone(roof,x+4.4*Math.cos(a),top+9.89,z+4.4*Math.sin(a),.16,.16,6)
       }
+      cone(lantern,x,top+10,z,2.1,2.1,5.5,24)
+      for(let i=0;i<5;i++)cone(gold,x,top+10.45+i,z,2.26,2.26,.1,24)
       spire(x,top+15.89,z,5.4,6)
     }else spire(x,top+6.33,z,cedar?13.6:13,cedar?23:14)
     for(const sign of [-1,1]){
@@ -846,15 +892,38 @@ export function architecture(ground){
           box(color,X,y+base,Z,west?depth:w,height,west?d:depth,solid)
         pane(stone,0,.5,.32,true)
         pane(glass,.5,2.6,.1,true)
-        pane(wood,3.1,.3,.32,true)
+        pane(gold,3.1,.3,.32,true)
         for(let i=-2;i<=2;i++){
           const offset=i*(west?d:w)/4
-          box(wood,X+(west?0:offset),y+.5,Z+(west?offset:0),.19,2.6,.19)
+          box(gold,X+(west?0:offset),y+.5,Z+(west?offset:0),.19,2.6,.19)
         }
       }
       continue
     }
     if(key==='tide'){
+      for(const a of [-1,1])for(const c of [-1,1]){
+        cone(cream,x+a*5,y,z+c*4,.51,.42,4,20)
+      }
+      // Керамічний фриз і розетка на осі входу з лоджії.
+      for(let i=0;i<32;i++){
+        const a=i*Math.PI/16
+        add(new T.BoxGeometry(1.4,.28,.14),i%2?gold:tile,x+7.34*Math.sin(a),y+4.15,z+7.34*Math.cos(a),a)
+      }
+      for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){
+        const r=Math.hypot(i,j)
+        if(r>6.4)continue
+        box(r>5.45?tile:i===j||i===-j?gold:(i+j)%2?ivory:0x73c4bd,x+i*.29,y+.003,z-4.6+j*.29,.275,.012,.275)
+      }
+      for(const sign of [-1,1]){
+        box(gold,x+sign*1.95,y,z+6.32,.19,3.36,.24)
+        for(let i=0;i<10;i++)box(i%2?tile:gold,x+sign*1.95,y+.48+i*.195,z+6.18,.17,.17,.05)
+        cone(roof,x+sign*5,y,z-4,.54,.54,1.94)
+        for(let j=0;j<4;j++)cone(j%2?gold:tile,x+sign*5,y+1.15+j*.2,z-4,.56,.56,.16)
+      }
+      box(gold,x,y+3.36,z+6.32,4.1,.14,.24)
+      cone(ivory,x,y+4,z,7.36,7.36,.3,48)
+      cone(tile,x,y+4.3,z,7.3,4.7,1.8,48)
+      cone(tile,x,y+6.1,z,4.7,1.8,.74,48)
       arch(x,y,z+d/2-.36,4.5,4.2,false)
       bookSign(x,y+3.72,z+d/2-.68,Math.PI)
       for(const sign of [-1,1]){
@@ -873,6 +942,17 @@ export function architecture(ground){
           const a=i*2.4
           gem(0xff9f28,u+1.64*Math.cos(a),y+2.56+i*.095,v+1.64*Math.sin(a),.16,.19,.16)
         }
+      }
+    }
+    if(key==='quay'){
+      for(const side of [-1,1]){
+        const X=x+side*4.4
+        cone(wood,X,y,z+4.5,.23,.23,1)
+        cone(gold,X,y+.9,z+4.5,.32,.32,.18)
+        box(wood,X,y,z-3.5,.62,.48,3,true)
+        box(0xe5b680,X,y+.48,z-3.5,.7,.08,3.1)
+        cone(tile,X,y,z-1.3,.34,.49,.7)
+        for(let j=0;j<9;j++)gem(0x578763,X+.27*Math.cos(2.4*j),y+.77,z-1.3+.27*Math.sin(2.4*j),.18,.39,.2)
       }
     }
     if(key==='west'){

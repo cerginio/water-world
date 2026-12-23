@@ -76,7 +76,7 @@ function portal(id,sx,sz,width) {
 export function route([a,b,width]){
   const [,x,y,z,,d]=places[a], [,X,Y,Z,,D]=places[b]
   // Вхід з пірса потрапляє на бічний майданчик сходів маяка.
-  if(a==='light'&&b==='quay')return {a,b,width,sx:0,sz:-1,u:X,v:z-d/2,length:z-d/2-Z-D/2,y,Y,kx:0,kz:0}
+  if(a==='light'&&b==='quay')return {a,b,width,sx:0,sz:-1,start:{angle:0,width},end:{angle:0},u:X,v:z-d/2,length:z-d/2-Z-D/2,y,Y,kx:0,kz:0}
   // Торці прилягають до фасадів, а марш іде навскіс між центрами дверей.
   const across=Math.abs(X-x)>Math.abs(Z-z)
   const sx=across?Math.sign(X-x):0, sz=across?0:Math.sign(Z-z)
@@ -93,6 +93,17 @@ export function route([a,b,width]){
 // Рівні сусідні відмітки задають майданчик. Усі стики мають осьову дотичну.
 function itinerary({a,b,width,length,y,Y,start:entry}) {
   const start = [0,0,width,y], end = [length,0,width,Y]
+  if(a==='dawn' && b==='tide') return [
+    start,[8,1.36,5,8.5],[10,1.36,5,8.5],[19,0,6,3],end,
+  ]
+  if(a==='light' && b==='quay') return [
+    start,[12,0,3,4],[15,0,5,4],[18,0,3,4],[35,3.8,3,4],
+    [38,3.8,6,4],[44,3.8,6,4],[47,3.8,3,4],[49,3.8,3,5],
+    [68,0,3,5],[71,0,5,5],[74,0,3,5],end,
+  ]
+  if(a==='quay' && b==='tide') return [
+    start,[5,0,3,5],[10,0,3,3],[15,0,7,3],[18,0,7,3],end,
+  ]
   if (a==='wind' && b==='beach') return [
     start, [10,-5.6,4.2,4], [12.5,-5.6,6.6,4], [15,-5.6,4.2,4], [22,0,3.8,1.3], [length,0,7,Y],
   ]
@@ -229,6 +240,9 @@ function curvedSteps(link) {
 
 // Лівий і правий край за напрямком запису. Вихід із бухти лежить у +Z.
 const railings={
+  'dawn-tide':['wall','balusters'],
+  'light-quay':['timber','timber'],
+  'quay-tide':['timber','balusters'],
   'west-home':['timber','wall'],
   'orchard-west':['garden','garden'],
   'sea-orchard':['balusters','garden'],
