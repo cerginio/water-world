@@ -570,6 +570,24 @@ export function architecture(ground){
         add(g,sx?stone:gold,X,H+2.42,Z,sx?Math.PI/2:0)
       }
       span(roof,0,passageHeight,width+.24,.26)
+      // З моря дах спуску читався як одна довга рампа. Низ склепінь
+      // повторює ухил герметичної плити, гребені сходять до води уступами.
+      if(a==='tide' && b==='deep'){
+        let start=0
+        for(const [run,h] of [[9,1.9],[12,1.3],[14,1.65],[11,1.1],[12,.9],[8,.55]]){
+          const base=y+rise*start/length+passageHeight+.22
+          const cap=new T.Shape()
+          cap.moveTo(-width/2,0)
+          cap.absellipse(0,0,width/2,h,Math.PI,0,true,0)
+          cap.closePath()
+          const g=new T.ExtrudeGeometry(cap,{depth:run-.16,bevelEnabled:false,curveSegments:8})
+          const p=g.attributes.position
+          for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)+rise*p.getZ(i)/length*(1-p.getY(i)/h))
+          g.computeVertexNormals()
+          add(g,tile,u,base,v+start+.08)
+          start+=run
+        }
+      }
       for(const sign of [-1,1]){
         const edge=sign*(width/2-.1)
         span(cream,edge,.88,.2,passageHeight-.88)
