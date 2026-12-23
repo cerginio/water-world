@@ -1,3 +1,4 @@
+import { weatherButtons } from './scene/objects/castle/v4/storm.js';
 import { prepareSite } from './scene/objects/castle/v4/profile.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -341,6 +342,7 @@ function setLocale(locale) {
   desktopHints?.setLocale(locale);
   stations.setLocale(locale);
   moodPad.setText(moodTextOf(locale));
+  weather?.translate(locale);
   return sceneLocale;
 }
 const OVERVIEW_HOLD = 1200;   // ms on the island overview before the descent
@@ -1048,6 +1050,8 @@ const moodApi = {
   /** smoothly, like the widget (spec §4.4) */
   to(v, a, t = moodState.t) { return moodApi.go(v, a, t, true); },
   go(v, a, t, smooth, quiet = false) {
+    if (smooth) { if (weather?.release(quiet)) moodMove = null; }
+    else weather?.stop();
     moodState.v = clampTo(v, -1, 1, 'v');
     moodState.a = clampTo(a, -1, 1, 'a');
     moodState.t = clampTo(t, 0, 1, 't');
@@ -1059,6 +1063,7 @@ const moodApi = {
   quiet() { return moodApi.go(QUIET.v, QUIET.a, moodState.t, true, true); },
   /** the day's flow on or off (spec §4.3); on, it starts from where the sun is */
   flow(on) {
+    weather?.release();
     moodState.flow = Boolean(on) && moodState.t < 1;
     if (moodState.flow && moodState.custom) applyMood({ smooth: true });
     moodPad.sync();
@@ -1080,6 +1085,7 @@ const moodPad = createMoodPad({
   get: () => moodState,
   // the widget is smooth while the finger moves and on release alike; `final` re-syncs the pad
   input: ({ t, v, a }, final) => {
+    if (weather?.release()) moodMove = null;
     if (final) { moodApi.to(v, a, t); return; }
     const wasCustom = moodState.custom;
     Object.assign(moodState, { t, v, a });
@@ -1090,6 +1096,8 @@ const moodPad = createMoodPad({
   flow: (on) => moodApi.flow(on),
   text: moodTextOf(sceneLocale),
 });
+const weather = siteV4 ? weatherButtons({ root:moodPad.element, locale:sceneLocale,
+  quiet:()=>moodApi.quiet(), timing:quiet=>moodTau({quiet,reduced:reducedMotion.matches}), scene, decor:decor.group, castle:()=>castleV4, ocean, spray, env, post, surface, camera, reduced:reducedMotion }) : null;
 // the folders the mood writes, and the dev shots (they set the sun): a hand change there is «custom»
 const moodFolders = new Set([fSun, fWave, fShore, fWater, fPost]);
 gui.onChange(({ controller }) => {
@@ -1124,8 +1132,11 @@ function renderFrame(dt) {
   timer.beginFrame();
   // the mood's move first: its day lands in the sky update below (spec §4.4); the flowing day
   // moves the target before it (spec §4.3)
-  if (moodState.flow && !moodState.custom) stepFlow(dt);
-  if (moodMove) stepMood(dt);
+  if (!weather?.holdsMood) {
+    if (moodState.flow && !moodState.custom) stepFlow(dt);
+    if (moodMove) stepMood(dt);
+  }
+  if (weather?.active) weather.update(dt);
   moodPad.progress(moodProgress());
   // inside the timer's frame, so a sky change shows as its own `sky` line (E0); while the sky
   // moves (env.setState with τ) one cube face a frame, the IBL and a full shadow at rest (E2);
@@ -1172,6 +1183,10 @@ function renderFrame(dt) {
   post.params.exposure = ui.exposure * uwComp;
   // water on the lens for a few seconds after surfacing
   post.params.droplets = dry ? 0 : wasSubmerged && !submerged ? 1 : submerged ? 0 : Math.max(0, post.params.droplets - dt / 5);
+  if (weather?.active) {
+    post.params.droplets = 0;
+    weather.lens(dt, dry || camY < camWater);
+  }
   wasSubmerged = submerged;
 
   timer.begin('reflection');
@@ -1496,6 +1511,7 @@ window.app.lifecycle = {
     if (!disposed) {
       active = false;
       disposed = true;
+      weather?.dispose();
       stopRendering();
       document.removeEventListener('visibilitychange', onVisibility);
       chan.port1.close(); chan.port2.close();

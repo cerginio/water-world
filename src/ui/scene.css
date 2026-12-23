@@ -248,3 +248,16 @@ body.embed :is(#moodPad, #moodPanel, #stationRail, #stationFade) { display: none
   text-decoration: none; white-space: nowrap; cursor: pointer;
 }
 .castle-link:hover, .castle-link:focus-visible { background: #16545d; border-color: #fff3d3; }
+
+/* Lagoon: keep the weather shortcuts outside the collapsible panel. */
+.land-weather { position: fixed; z-index: 10; display: flex; gap: 5px;
+  left: calc(50% + 228px); bottom: calc(22px + env(safe-area-inset-bottom)); }
+.land-weather button { cursor: pointer; min-height: 44px; padding: 0 13px; border-radius: 22px;
+  border: 1px solid #bce5ff69; font: 600 14px system-ui; color: white; background: #0c202edb; }
+.land-weather button:hover, .land-weather button:focus-visible { border-color: white; }
+.land-weather [aria-pressed=true] { background: #ace6ff; color: #082340; }
+.mobile .land-weather { left: auto; right: calc(80px + env(safe-area-inset-right)); }
+@media (max-width: 820px) {
+  body:not(.mobile) .land-weather { left: auto; right: 8px; bottom: calc(80px + env(safe-area-inset-bottom)); }
+  body:not(.mobile) #moodPad.open .land-weather { display: none; }
+}

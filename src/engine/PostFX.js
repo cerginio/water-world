@@ -119,6 +119,8 @@ uniform vec3 uExpo;       // keyValue, minExposure, maxExposure
 uniform float uBloom;
 uniform vec2 uLook;       // AgX look: power (contrast), saturation
 uniform float uFrame;     // 0..255, dither seed
+uniform vec2 uStorm;
+uniform sampler2D tRain;
 uniform float uDroplets;  // 0..1
 uniform float uTime;      // seconds, wraps at 4096
 uniform float uAspect;    // width / height
@@ -226,6 +228,13 @@ void main() {
 
   vec2 uv = vUv;
   float dark = 0.0;
+  if (uStorm.x > 0.) {
+    vec2 d=1./vec2(textureSize(tRain,0));
+    vec2 grad=vec2(texture(tRain,uv+d.xy*vec2(1,0)).r-texture(tRain,uv-d.xy*vec2(1,0)).r,
+                   texture(tRain,uv+d.xy*vec2(0,1)).r-texture(tRain,uv-d.xy*vec2(0,1)).r);
+    uv+=uStorm.x*grad*vec2(.068/uAspect,.068);
+    dark=uStorm.x*clamp(.65*grad.y,-.35,.4);
+  }
   if (uDroplets > 0.001) {
     vec3 dr = droplets();
     uv += dr.xy;
@@ -237,6 +246,12 @@ void main() {
   c = agx(c) * (1.0 - 0.08 * dot(d, d));
   vec3 o = mix(pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308))));
 
+  if(uStorm.x>0.) {
+    float grey=dot(o,vec3(.21,.72,.07));
+    o=mix(o,mix(o,vec3(grey),.43)*vec3(.57,.68,.77)+vec3(.04,.062,.088),uStorm.x);
+    o+=uStorm.y*vec3(.66,.75,1.);
+    o+=vec3(.68,.82,1.)*max(-dark,0.);
+  }
   // TPDF dither, +-1/255, after sRGB encoding and before the 8-bit store
   vec3 n = hash33(vec3(gl_FragCoord.xy, uFrame)) + hash33(vec3(gl_FragCoord.xy, uFrame + 17.0));
   fragColor = vec4(o + (n - 1.0) * (1.0 / 255.0), 1.0);
@@ -287,6 +302,7 @@ export class PostFX {
     this.matComp = mk(COMP, {
       tHdr: { value: null }, tBloom: { value: null }, tExp: { value: null }, uExposure: { value: 1 }, uAuto: { value: 1 },
       uExpo: { value: new THREE.Vector3(0.18, 0.05, 20) }, uBloom: { value: 0 }, uLook: { value: new THREE.Vector2(1, 1) },
+      uStorm: { value: new THREE.Vector2() }, tRain: { value: null },
       uFrame: { value: 0 }, uDroplets: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 }, uResY: { value: 1 },
     });
 

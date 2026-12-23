@@ -12,6 +12,7 @@ uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform samplerCube uSkyCube;
 uniform float uSkyMaxLod;
+uniform vec2 uGale;
 uniform vec3 uSpray;        // amount, size, max distance
 uniform vec2 uResolution;
 out vec2 vUv;
@@ -72,6 +73,7 @@ void main() {
   float c = w / k;
   vec2 side = vec2(-s.dir.y, s.dir.x) * (fract(r1 * 31.7) - 0.5) * 1.6;
   vec2 xz = e + side + s.dir * c * (0.25 + 0.45 * fract(r2 * 17.3)) * ex;
+  xz += uGale * age;
   float vy = (1.2 + 3.2 * fract(r1 * 7.9)) * sqrt(a);
   float y = 1.1 * a + (vy + G / KD) * ex - G * age / KD;
   if (y < -0.3) return;
@@ -231,7 +233,7 @@ export class Spray {
     const geo = quads(em.count);
     geo.setAttribute('aEmit', new THREE.InstancedBufferAttribute(em.data, 4));
     this.params = { amount: 1, size: 1, distance: 350 };
-    this.uniforms = { ...surface.uniforms, uSpray: { value: new THREE.Vector3() } };
+    this.uniforms = { ...surface.uniforms, uGale: {value:new THREE.Vector2()}, uSpray: { value: new THREE.Vector3() } };
     const material = (vertexShader) => new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader, fragmentShader: FRAG, uniforms: this.uniforms,
       transparent: true, depthWrite: false,

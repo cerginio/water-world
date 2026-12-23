@@ -189,7 +189,7 @@ void main() {
   vec2 slope = b.xy / max(vec2(1.0 + dxx, 1.0 + dzz), vec2(0.2));
   float prev = texelFetch(uPrev, id, 0).w;
   // foam follows the jacobian down instantly and recovers at a dt-based rate
-  float turb = min(jac, prev + uDt * uFoamRecovery / max(jac, 0.5));
+  float turb = uDt < 0.0 ? jac : min(jac, prev + uDt * uFoamRecovery / max(jac, 0.5));
   outDisp = vec4(uLambda * a.x, a.z, uLambda * a.y, turb);
   outSlope = vec4(slope, slope * slope);
 }`;
@@ -230,6 +230,7 @@ export class OceanSim {
     this.renderer = renderer;
     this.params = params;
     this.time = 0;
+    this.resetFoam = false;
     this.dirty = true;
     this.parity = 0;
 
@@ -333,8 +334,10 @@ export class OceanSim {
     au.uIn0.value = src.textures[0];
     au.uIn1.value = src.textures[1];
     au.uLambda.value = p.choppiness;
-    au.uDt.value = dt;
-    au.uFoamRecovery.value = p.foamRecovery;
+    // A storm's breaking crests must not seed the restored calm spectrum.
+    au.uFoamRecovery.value = this.resetFoam ? 0 : p.foamRecovery;
+    au.uDt.value = this.resetFoam ? -1 : dt;
+    this.resetFoam = false;
     q.material = this.assembleMat;
     const next = this.parity ^ 1;
     for (let c = 0; c < this.out.length; c++) {

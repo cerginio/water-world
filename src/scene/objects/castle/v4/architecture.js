@@ -29,9 +29,10 @@ export function architecture(ground){
     if(c===cream)return 'plaster'
     if([stone,ivory,0xf6d8af].includes(c))return 'paving'
   }
+  let treeRoot
   function add(g,c,x,y,z,angle=0,kind=detailed?finish(c):undefined,wrapped=false,site){
     const tinted=!kind && c!==glass && c!==lantern
-    const key=tinted?(inReef?'reef':'opaque'):kind+'-'+c
+    const key=treeRoot?'canopy-'+(kind??'tint')+'-'+(tinted?'':c):tinted?(inReef?'reef':'opaque'):kind+'-'+c
     if(!batches.has(key)) batches.set(key,{color:tinted?0xffffff:c,kind,tinted,common:[],near:[],far:[]})
     const flat=g.index?g.toNonIndexed():g
     if(tinted){
@@ -44,6 +45,14 @@ export function architecture(ground){
     else if(!wrapped)localUV(flat,kind,x,y,z)
     flat.rotateY(angle).translate(x,y,z)
     if(weathered(kind))exposure(flat,site)
+    if(treeRoot){
+      const p=flat.attributes.position, flex=new Float32Array(p.count*2)
+      for(let i=0;i<p.count;i++){
+        flex[2*i]=Math.max(0,p.getY(i)-treeRoot.y)
+        flex[2*i+1]=treeRoot.branch
+      }
+      flat.setAttribute('flex',new T.BufferAttribute(flex,2))
+    }
     batches.get(key)[level].push(flat)
   }
   function box(c,x,y,z,w,h,d,solid=false,site){
@@ -60,12 +69,15 @@ export function architecture(ground){
   let seed=139453747
   const rand=()=> (seed=seed*16807%2147483647)/2147483647
   function tree(x,y,z,s){
-    cone(wood,x,y-.08,z,.22*s,.1*s,2.7*s+.08)
+    treeRoot={y,branch:0}
+    add(new T.CylinderGeometry(.1*s,.22*s,2.7*s+.08,12,5),wood,x,y+1.35*s-.04,z,Math.PI/12)
     walls.push([x,y,z,.42*s,2.5*s,.42*s])
     for(let i=0;i<8;i++){
+      treeRoot.branch=i+1
       const a=i*2.4
       gem([0x427b60,0x679457,0x93af5c,0xadc56c][i>>1],x+Math.cos(a)*s,y+(2.5+i*.23)*s,z+Math.sin(a)*s,1.35*s,1.45*s,1.24*s)
     }
+    treeRoot=undefined
   }
   function spire(x,y,z,r,h){
     cone(gold,x,y,z,r,.98*r,.17)
