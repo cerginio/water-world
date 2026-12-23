@@ -143,6 +143,22 @@ function itinerary({a,b,width,length,y,Y,start:entry}) {
     start,[8,6,4.2,38],[11,6,5.4,38],[18,-1,4,43],[20,-1,5,43],[length,0,3.1,Y],
   ]
   if (a==='cedar' && b==='sky') return [[0,0,3.55,y],[5,0,5,y],[28,0,5,y],[36,0,5,Y],[length,0,3.5,Y]]
+  if (a==='west' && b==='home') return [
+    start,[1,-.6875,3.8,y],[5,-1.7,4.6,18.5],[7,-1.7,5,18.5],[12,1.3,4.8,22],end,
+  ]
+  if (a==='orchard' && b==='west') return [
+    start,[4,2,5.6,y],[10,2,5.6,12],[14,.2,5.6,12],
+    [20,.2,5.6,14],[22,.2,5.6,14],end,
+  ]
+  if (a==='sea' && b==='orchard') return [
+    start,[5,0,8,y],[11,-1,7,8],[17,-1,6,8],[23,0,4.6,Y],end,
+  ]
+  if (a==='pool' && b==='sea') return [
+    start,[7,-4,5.4,y],[14,-3,4.6,9.5],[16,-3,5.6,9.5],end,
+  ]
+  if (a==='tide' && b==='sea') return [
+    start,[7,0,4.6,Y],[11,0,7,Y],[20,0,7,Y],end,
+  ]
   if (angles[a] || angles[b]) return [start,end]
 }
 
@@ -213,6 +229,11 @@ function curvedSteps(link) {
 
 // Лівий і правий край за напрямком запису. Вихід із бухти лежить у +Z.
 const railings={
+  'west-home':['timber','wall'],
+  'orchard-west':['garden','garden'],
+  'sea-orchard':['balusters','garden'],
+  'pool-sea':['wall','arches'],
+  'tide-sea':['timber','wall'],
   'home-grove':['garden','timber'],
   'grove-cedar':['wall','arches'],
   'cedar-sky':['balusters','arches'],

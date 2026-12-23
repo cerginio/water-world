@@ -43,14 +43,15 @@ function follow(w,points) {
   }
 }
 
-test('18 переходів в обидва боки по центру й біля обох огорож', () => {
+test('23 переходи в обидва боки по центру й біля обох огорож', () => {
   const castle=buildCastleV4(ground)
   function pose(x,z,y) {
     const [X,Z]=plan.world(x,z)
     return {x:X,z:Z,y}
   }
   for(const id of ['wind-beach','reed-wind','wind-dawn','reed-dunes','east-reed','east-dawn','rain-east','pearl-rain','sky-pearl',
-    'home-court','court-east','court-pool','court-spring','spring-sky','grove-spring','home-grove','grove-cedar','cedar-sky']){
+    'home-court','court-east','court-pool','court-spring','spring-sky','grove-spring','home-grove','grove-cedar','cedar-sky',
+    'west-home','orchard-west','sea-orchard','pool-sea','tide-sea']){
     const steps=plan.bends.filter(step=>step.id===id)
     expect(steps.length).toBeGreaterThan(0)
     for(const reverse of [false,true]) for(const side of [-.61,0,.61]){
@@ -86,6 +87,68 @@ test('18 переходів в обидва боки по центру й біл
   }
   castle.dispose()
 })
+
+test('Сади · від Дому до обох виходів із балкона й назад',()=>{
+  const castle=buildCastleV4(ground)
+  const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+  const {x,z,yaw}=castle.spawn
+  w.place(x,z,yaw)
+  const home=[-52,4], balcony=[0,72]
+  const lane=[[-52,11],[-53.45,15],[-59.9,20],[-61.26,22],[-63,27],[-63,33],[-63,39],
+    [-59.37,45],[-58.23,47],[-54.8,53],[-50.71,57],[-47.29,63],[-47,67],[-47,76],
+    [-39,76],[-35,75.4],[-29,75.52],[-23,74.63],[-17,72.74],[-12,72],balcony]
+  const poolPath=[[0,65],[4.9,60],[5.67,58],[9.33,51],[8,44],[8,38]]
+  const shelf=[[12,72],[26,72],[31,72],[38,72],[41,72]]
+  follow(w,[...climb,...garden,...workshop.slice(0,4),[39,10],...drive,[-19,4],[-45,4],home,...lane])
+  for(const [path,height] of [[poolPath,13],[shelf,3]]){
+    follow(w,path)
+    expect(w.state.y).toBeCloseTo(height)
+    follow(w,reverse(path,balcony))
+  }
+  for(const id of ['west-home','orchard-west','sea-orchard','pool-sea','tide-sea']){
+    const steps=plan.bends.filter(step=>step.id===id)
+    let clearance=Infinity
+    for(const {from,to,y} of steps)for(const p of [from,to])for(const side of [-1,-.5,0,.5,1]){
+      clearance=Math.min(clearance,y-ground(...plan.world(...p.point(side))).height)
+    }
+    expect(clearance).toBeGreaterThan(.38)
+  }
+  // Поперечний прохід під замком арки не перетинає її п’ят.
+  for(let x=-1;x<=17;x+=.25){
+    const [X,Z]=plan.world(x,54)
+    const p={x:X,z:Z,y:ground(X,Z).height}
+    expect(castle.resolveWalk(p,p,.255),'arch '+x).toBeUndefined()
+  }
+  follow(w,reverse(lane,home))
+  expect(w.state.y).toBeCloseTo(24)
+  // Повторюємо прохід Walker біля кожної огорожі з фактичних перерізів.
+  for(const side of [-.61,.61]){
+    function traverse(id,back=false){
+      const steps=plan.bends.filter(step=>step.id===id)
+      const points=[steps[0].from,...steps.map(s=>s.to)].map(p=>p.point(side))
+      follow(w,back?points.reverse():points)
+    }
+    traverse('west-home',true)
+    follow(w,[[-63,33]])
+    traverse('orchard-west',true)
+    follow(w,[[-47,76]])
+    traverse('sea-orchard',true)
+    follow(w,[balcony])
+    for(const id of ['pool-sea','tide-sea']){
+      traverse(id,true)
+      traverse(id)
+      follow(w,[balcony])
+    }
+    traverse('sea-orchard')
+    follow(w,[[-47,76]])
+    traverse('orchard-west')
+    follow(w,[[-63,33]])
+    traverse('west-home')
+    follow(w,[home])
+    expect(w.state.y).toBeCloseTo(24)
+  }
+  castle.dispose()
+},30000)
 
 test('Серце замку · шість підходів із Майстерні й назад',()=>{
   const castle=buildCastleV4(ground)

@@ -259,7 +259,8 @@ export function architecture(ground){
   function masonry(steps,drain) {
     const high=['sky-pearl','cedar-sky'].includes(steps[0].id)
     const pass=steps[0].id==='grove-cedar'
-    const bridge=high || pass || steps[0].id==='wind-dawn'
+    const poolArch=steps[0].id==='pool-sea'
+    const bridge=poolArch || high || pass || steps[0].id==='wind-dawn'
     const sections=[steps[0].from,...steps.map(step=>step.to)]
     const start=Math.round(steps.length*.19), end=steps.length-start
     const profile=sections.map((p,i)=>{
@@ -275,9 +276,11 @@ export function architecture(ground){
         }
         return [x,z]
       }
-      const foot=Math.min(...[-1,0,1].map(side=>ground(...edge(side,.12))))-.35
+      const groundFoot=Math.min(...[-1,0,1].map(side=>ground(...edge(side,.12))))-.35
+      // На врізаних садових сходах продовжуємо мур за зануреним ребром.
+      const foot=['west-home','orchard-west'].includes(steps[0].id) ? Math.min(p.level-.9,groundFoot) : groundFoot
       const t=2*(i-start)/(end-start)-1
-      const vault=(pass?27:high?30:2.55)+(pass?8:high?9:5.1)*Math.sqrt(Math.max(0,1-t*t))
+      const vault=(pass?27:high?30:2.55)+(pass?8:high?9:poolArch?3.5:5.1)*Math.sqrt(Math.max(0,1-t*t))
       return {edge,foot,vault,top:p.level-.82}
     })
     let left=0,right=0
@@ -303,10 +306,51 @@ export function architecture(ground){
     }
   }
 
+  // Дві поздовжні балки тримають решітку, центральна смуга відкрита.
+  function pergola(x,y,z,width,depth){
+    for(const sign of [-1,1]){
+      const u=x+sign*width/2
+      for(const end of [-1,1]){
+        const v=z+end*depth/2
+        box(cream,u,y,v,.44,.55,.44,true)
+        box(wood,u,y+.55,v,.24,2.52,.24,true)
+        box(gold,u,y+2.94,v,.32,.13,.32)
+      }
+      box(wood,u,y+3.07,z,.29,.26,depth+.86)
+    }
+    const n=Math.ceil((depth+.6)/.49)
+    for(let i=0;i<=n;i++){
+      const v=z+(depth+.6)*(i/n-.5)
+      box(0xb46a3e,x,y+3.33,v,width+1,.18,.16)
+      for(const sign of [-1,1]){
+        const u=x+sign*(width*.44+.21*Math.sin(i))
+        gem(i%2?0x688544:0x91a654,u,y+3.56,v,.84,.29,.47)
+        gem(0xef9732,u,y+3.23,v,.12,.15,.12)
+      }
+    }
+  }
   function curvedPath(steps,rails) {
     detailed=rails[0]!=='plain'
-    // Злив на зламі морського краю першої тераси.
     let drain
+    const id=steps[0].id
+    if(id==='tide-sea'){
+      // Лави в заглибленнях по сухому краю горизонтальної полиці.
+      for(const x of [20.4,24.6]){
+        for(const side of [-1,1])box(0xc79f7b,x+side*1.52,6,69.17,.32,1.56,.84,true)
+        box(cream,x,6.94,68.9,2.72,.62,.22,true)
+        box(stone,x,7.56,69.17,3.36,.15,.87)
+        box(ivory,x,6,69.24,2.72,.36,.63,true)
+        box(wood,x,6.36,69.24,2.72,.11,.73,true)
+      }
+    }
+    if(id==='pool-sea'){
+      const lip=steps.find(s=>s.to.level<s.from.level).from
+      const [x,z]=lip.point(1)
+      box(stone,x-.28,lip.level-.29,z,.96,.2,.4)
+      for(const side of [-1,1])box(ivory,x-.28,lip.level-.09,z+side*.16,.96,.12,.08)
+      drain=(u,h,v,n,i)=>n.getX(i)<-.3 ? v-z : 99
+    }
+    // Злив на зламі морського краю першої тераси.
     if(steps[0].id==='wind-beach'){
       terrace(steps,add,walls)
       const lip=steps.find(s=>s.from.level===s.to.level && s.from.half>s.to.half).from
@@ -318,7 +362,9 @@ export function architecture(ground){
     let run=0
     const caps=rails.map(kind=>kind==='garden' ? .53 : kind==='wall' ? .9 : .92)
     for(const [i,{from,to,y,cells}] of steps.entries()){
-      const color=from.level===to.level || i%2===0 ? cream : 0xf6d8af
+      const color=id==='west-home' ? 0xe5b680 : id==='orchard-west' ?
+        (from.level===to.level ? 0xe5a46f : i%2 ? 0xb56849 : 0xc97450) :
+        from.level===to.level || i%2===0 ? cream : 0xf6d8af
       // Проступ закінчується біля внутрішньої грані парапету.
       // До спільного низу зовнішню боковину утворює тільки парапет.
       function border(side,inset) {
@@ -335,7 +381,7 @@ export function architecture(ground){
         const a=2*j/cells.length-1,b=2*(j+1)/cells.length-1
         prism(color,slab,y,y,y-from.level+base,y-to.level+base,slab,
           {along:[run,next,next,run],across:[a*from.half+near,a*to.half+near,
-            b*to.half-far,b*from.half-far],kind:'paving',width:[from.half-rail,to.half-rail]})
+            b*to.half-far,b*from.half-far],kind:id==='west-home'?'boards':'paving',width:[from.half-rail,to.half-rail]})
       }
       for(const side of [-1,1]){
         function band(inset,width) {
@@ -350,7 +396,6 @@ export function architecture(ground){
       }
       run=next
     }
-    const id=steps[0].id
     if(id==='cedar-sky'){
       for(const sign of [-1,1])for(let i=0;i<4;i++){
         const x=-48.5+i*7,z=-80+(x+52)*.275+sign*2.52
@@ -764,7 +809,7 @@ export function architecture(ground){
       detailed=false
       continue
     }
-    detailed=['east','court','spring','sky'].includes(key)
+    detailed=['east','court','spring','sky','west','orchard','sea'].includes(key)
     floor(x,y,z,w,d,detailed?ivory:key==='home'||key==='nest'?0xd39970:0xffe5bc)
     box(stone,x,y-.82,z,w+.24,.44,d+.24)
     if(key==='deep'){
@@ -817,7 +862,25 @@ export function architecture(ground){
         box(lantern,x+sign*2.15,y+2,z+d/2-.76,.47,.5,.48)
       }
     }
-    const bottom=key==='quay'||key==='tide'?-12:-2
+    const garden=['west','orchard','sea'].includes(key)
+    const bottom=garden ? Math.min(...[-1,0,1].flatMap(a=>[-1,0,1].map(b=>
+      ground(x+a*(w-.55)/2,z+b*(d-.55)/2))))-.4 : key==='quay'||key==='tide'?-12:-2
+    if(key==='orchard'){
+      pergola(x,y,z-4.8,4.4,6)
+      pergola(x+4.6,y,z,5.6,4.6)
+      for(const [u,v] of [[-52,80],[-44,72],[-44,80],[-51,72]]){
+        for(let i=0;i<18;i++){
+          const a=i*2.4
+          gem(0xff9f28,u+1.64*Math.cos(a),y+2.56+i*.095,v+1.64*Math.sin(a),.16,.19,.16)
+        }
+      }
+    }
+    if(key==='west'){
+      for(const sign of [-1,1]){
+        box(wood,x,y+4.62,z+sign*5.36,w+.8,.38,.32)
+        for(let i=-8;i<=8;i++)box(0xb46a3e,x+i,y+4.42,z+sign*5.36,.14,.2,2.26)
+      }
+    }
     if(key==='court'){
       // Критий кут грушевого двору; чотири осі до брам вільні.
       for(const x of [-17,-13,-9]){
@@ -839,7 +902,7 @@ export function architecture(ground){
       for(let j=0;j<9;j++)box(wood,7.9+j*.5,y+3.97,-43.1,.16,.16,2.6)
     }
     if(key==='east')workshop(x,y,z,w,d)
-    else box(cream,x,bottom,z,w-.55,y-.82-bottom,d-.55,true)
+    else box(garden?0xc79f7b:cream,x,bottom,z,w-.55,y-.82-bottom,d-.55,true)
     const h=({home:5.4,nest:3.9,west:5,sky:8,east:0,grove:0})[key]
     for(const [sx,sz] of [[1,0],[-1,0],[0,1],[0,-1]]){
       const span=sx?d:w, gap=key==='sea'&&sz===1?10:openings[key+':'+sx+','+sz]||0
@@ -874,7 +937,7 @@ export function architecture(ground){
         box(wood,x+sx*(w/2-.14),y+2.65,z+sz*(d/2-.14),sx?.46:gap+.6,.18,sx?gap+.6:.46)
       }
       if(!h||closed)continue
-      const count=key==='sky' && sx!==0 ? 3 : span>=16?5:3
+      const count=(key==='sky' && sx!==0) || key==='west' ? 3 : span>=16?5:3
       for(let i=0;i<count;i++){
         const off=(i-(count-1)/2)*span/count
         arch(x+sx*(w/2-.14)+sz*off,y,z+sz*(d/2-.14)+sx*off,span/count,h,!!sx)
@@ -891,7 +954,8 @@ export function architecture(ground){
   }
   // Півколо має спільну хорду з балконом.
   add(new T.CylinderGeometry(5,5,.62,40,1,false,-Math.PI/2,Math.PI),ivory,0,5.69,79)
-  cone(stone,0,-2,80,1.3,1.5,6)
+  const toe=Math.min(...[-1,0,1].flatMap(a=>[-1,0,1].map(b=>ground(a*1.3,80+b*1.3))))-.4
+  cone(stone,0,toe,80,1.3,1.5,4-toe)
   cone(cream,0,4,80,1.5,3.8,1.37)
   for(let i=0;i<=24;i++){
     const a=(i/24-.5)*Math.PI
