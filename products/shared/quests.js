@@ -8,8 +8,8 @@
 import bindingEs from './i18n/es/questBinding.js';
 import markdownEs from './i18n/es/questMarkdown.js';
 
-export const QUEST_LOG_VERSION = 1;
-export const TASK_IDS = Object.freeze(['find', 'water', 'sea', 'fate', 'note']);
+import { QUEST_LOG_VERSION, TASK_IDS, logKey } from '../../shared/questStore.js';
+export { QUEST_LOG_VERSION, TASK_IDS, logKey };
 export const FATE_KINDS = Object.freeze(['release', 'sink', 'break']);
 export const BINDINGS = Object.freeze(['none', 'place', 'frame', 'task']);
 
@@ -27,7 +27,7 @@ const uniq = (list, id) => (list.includes(id) ? list : [...list, id]);
  */
 
 /** The store's key: the story's slug + the model's fingerprint (spec §3.3). */
-export const logKey = (story, fingerprint) => `${story}#${fingerprint ?? 'none'}`;
+
 
 /**
  * @param {{ story: string, fingerprint?: string | null, frames?: { id: any, index: number }[] }} scene

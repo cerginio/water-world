@@ -19,15 +19,15 @@ const el = (tag, props = {}, ...children) => {
 };
 
 /**
- * @param {{ key: string, title: string, onLocale: (locale: string) => void }} options
+ * @param {{ key: string, initialLocale?: string | null, title: string, onLocale: (locale: string) => void }} options
  *   key — the product's localStorage prefix (layout and language survive a reload)
  */
-export function mountShell({ key, title, onLocale }) {
+export function mountShell({ key, title, initialLocale, onLocale }) {
   const store = {
     get: (k) => { try { return localStorage.getItem(`${key}.${k}`); } catch { return null; } },
     set: (k, v) => { try { localStorage.setItem(`${key}.${k}`, v); } catch { /* private mode */ } },
   };
-  let locale = pickLocale([...navigator.languages, navigator.language], store.get('locale'));
+  let locale = pickLocale([...navigator.languages, navigator.language], initialLocale ?? store.get('locale'));
 
   const iframe = el('iframe', { id: 'scene', title });
   iframe.dataset.testid = 'product-scene';

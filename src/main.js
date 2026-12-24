@@ -77,7 +77,7 @@ const wantsV4 = baseMap.id === 'lagoon' && args.has('castle-v4');
 const siteV4 = wantsV4 && !vaultPlacement && !args.has('castle-preview') ? prepareSite(baseMap) : null;
 if (wantsV4 && !siteV4) console.warn('[castle-v4] Skipping conflicting preview');
 /** @type {ReturnType<typeof import('./scene/objects/castle/v4/index.js').buildCastleV4> | undefined} */
-let castleV4;
+let castleV4, storyGallery;
 const map = siteV4 ? siteV4.map : vaultPlacement
   ? { ...baseMap, heightAt: withVaultFoundation(baseMap.heightAt, vaultPlacement, ISLAND_SIZE / TERRAIN_SEGMENTS) }
   : baseMap;
@@ -1465,7 +1465,8 @@ function tick(now) {
   last = now;
   fatesUpdate(dt);
   raftUpdate(dt);
-  if (!castleTours?.playing) walkerHost?.update(dt, now);
+  storyGallery?.update(walkerHost?.mode === 'eyes' ? walkerHost.state : null);
+  if (!castleTours?.playing && !storyGallery?.active()) walkerHost?.update(dt, now);
   raft?.pose(dt, walkerHost && walkerHost.mode !== 'off' ? walkerHost.state : null);
   minis?.update(dt, walkerHost?.mode === 'off' ? null : walkerHost?.state);
   walkerStick?.update();
@@ -1555,6 +1556,8 @@ window.app.lifecycle = {
       castleTours = undefined;
       castlePreview?.dispose();
       castlePreview = undefined;
+      storyGallery?.dispose();
+      storyGallery = undefined;
       castleV4?.dispose();
       castleV4 = undefined;
       castleSpawn = undefined;
@@ -1613,7 +1616,11 @@ const castleOpening = siteV4 ? import('./scene/objects/castle/v4/index.js').then
   if (!['story','tiles','embed','quest'].some(key => args.has(key))) {
     const {garden,stops,land} = await import('./scene/objects/castle/v4/stations.js');
     if (disposed || !castleV4) return;
+    const { mountGallery } = await import('./scene/objects/castle/v4/storyGallery.js');
+    if (disposed || !castleV4) return;
     if (!args.has('entry')) castleSpawn = garden;
+    if (args.get('entry') === 'stories') castleSpawn = stops.find(p => p.id === 'stories');
+    storyGallery = mountGallery(castleV4.group, () => sceneLocale, args.get('selected'));
     stations.setWalkStations(stops, () => castleV4 && !tiles.loaded && walkerHost?.mode === 'eyes' ? walkerHost.state : null,
       point => land(walkerHost.walker,point));
     if (mobile) moodPad.close();

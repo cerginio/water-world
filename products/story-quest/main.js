@@ -70,7 +70,8 @@ const desktop = !params.has('mobile') && (params.has('desktop') || !matchMedia('
 const flags = () => [...(story ? ROUTE : []), ...passed];
 let catalogState = story ? { state: 'pending', story, error: null } : { state: 'idle', story: null, error: null };
 
-const shell = mountShell({ key: 'story-quest', title: 'Story Quest', onLocale: (locale) => {
+const shell = mountShell({ key: 'story-quest', title: 'Story Quest',
+  initialLocale: params.has('gallery') ? params.get('lang') : null, onLocale: (locale) => {
   draw(); words(); calmWords();
   host.call('scene.locale', { locale }, { timeout: 5000 });
 } });
@@ -205,4 +206,21 @@ document.body.dataset.product = 'story-quest';
 host.load({ story, flags: flags(), lang: shell.locale, map: map() });
 draw();
 words();
+
+// Only the cave entry gets a route back; never accept an arbitrary return URL.
+if (params.has('gallery') && !params.has('embed')) {
+  const back = document.createElement('button');
+  back.id = 'galleryReturn';
+  back.textContent = { uk: '‹ У печеру', en: '‹ Cave', es: '‹ Cueva' }[shell.locale];
+  back.onclick = () => {
+    const query = new URLSearchParams({ map: 'lagoon', 'castle-v4': '', walk: '', stick: '1',
+      lang: shell.locale, entry: 'stories', selected: story ?? '' });
+    location.assign(`/?${query}`);
+  };
+  calm.prepend(back);
+  if (params.get('gallery') === 'quests') {
+    for (const zone of shell.zones.querySelectorAll('details')) zone.open = zone.dataset.zone === 'quests';
+    shell.setOpen(true);
+  } else shell.setOpen(false);
+}
 if (params.has('embed')) mountProductEmbed({ host, iframe: shell.iframe, quests, shell, devOrigin: import.meta.env.DEV ? 'http://127.0.0.1:8184' : null });
