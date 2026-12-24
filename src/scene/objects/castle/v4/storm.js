@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { downpour } from './rain.js';
+import { wallSpray } from './wallSpray.js';
 import { lens } from './lens.js';
 
 export function gust(t) {
@@ -7,13 +8,14 @@ export function gust(t) {
 }
 
 const stormSky={cloudCoverage:.98,cloudSpeed:4,turbidity:8,sunIntensity:1.4};
-const spectrum={windDirection:20,swellDirection:20,swellWindSpeed:13,fetchKm:65,foamRecovery:.23};
+const spectrum={windDirection:20,swellDirection:20,swellWindSpeed:17,fetchKm:125,foamRecovery:.23};
 const mix=(a,b,k)=>a+(b-a)*k;
 // One reversible envelope. A new command starts at the displayed value, not at an endpoint.
 export function override({ocean,spray,env,scene}) {
   const sea={...ocean.params}, mist={...spray.params}, sky={...env.params}, target={...env.target}, fog=scene.fog;
   const haze=new THREE.FogExp2(0x526372,0);
-  let on=false, delegated=false, k=0, waves=0, tau=1;
+  let on=false, delegated=false, k=0, waves=0, tau=1, initialGap=0;
+  const gap=()=>Math.max(Math.abs(Number(on)-k),delegated?0:Math.abs(Number(on)-waves));
   function aim(next,times,toMood=false){
     on=next; tau=times.sea;
     if(next && delegated){
@@ -23,6 +25,7 @@ export function override({ocean,spray,env,scene}) {
       Object.assign(sky,env.params); Object.assign(target,env.target);
     }
     delegated=toMood;
+    initialGap=gap();
     if(!delegated) env.setState(on?stormSky:sky,{tau:times.sky});
   }
   function step(dt,g){
@@ -39,8 +42,8 @@ export function override({ocean,spray,env,scene}) {
     }
     if(!delegated){
       if(waves!==Number(on)) ocean.dirty=true;
-      p.windSpeed=mix(sea.windSpeed,26.5,waves); p.waveScale=mix(sea.waveScale,.65,waves);
-      p.choppiness=mix(sea.choppiness,.78+.19*g,waves);
+      p.windSpeed=mix(sea.windSpeed,26.5,waves); p.waveScale=mix(sea.waveScale,1.55,waves);
+      p.choppiness=mix(sea.choppiness,.56+.12*g,waves);
       spray.params.amount=mix(mist.amount,2.5,waves);
     }
     haze.density=.0065*k; scene.fog=haze;
@@ -55,7 +58,7 @@ export function override({ocean,spray,env,scene}) {
     }
     ocean.dirty=true; scene.fog=fog;
   }
-  return {aim,step,finish,get on(){return on;},get delegated(){return delegated;},get level(){return k;}};
+  return {aim,step,finish,get progress(){return initialGap ? 1-gap()/initialGap : 1;},get on(){return on;},get delegated(){return delegated;},get level(){return k;}};
 }
 
 function bendPalms(decor,castle) {
@@ -125,9 +128,10 @@ export function weatherButtons({root,locale,quiet,scene,decor,castle,ocean,spray
   }
   translate(locale);
   const u=post.matComp.uniforms;
-  let restore,rain,water,wind,bolt,foam,t=0;
+  let impacts,restore,rain,water,wind,bolt,foam,t=0;
   function stop() {
     if(!restore) return;
+    impacts.reset();
     restore.finish(); restore=null;
     surface.uniforms.uFoam.value.copy(foam);
     ocean.resetFoam=true;
@@ -151,6 +155,7 @@ export function weatherButtons({root,locale,quiet,scene,decor,castle,ocean,spray
     }
     if(!castle()) return;
     if(!rain) {
+      impacts=wallSpray(scene);
       rain=downpour([castle().group,decor.getObjectByName('hut')].filter(Boolean));
       wind=bendPalms(decor,castle().group); water=lens(); bolt=lightning(); scene.add(rain.mesh,bolt);
     }
@@ -159,7 +164,7 @@ export function weatherButtons({root,locale,quiet,scene,decor,castle,ocean,spray
     restore.aim(true,timing(false));
     u.tRain.value=water.tex; storm.setAttribute('aria-pressed','true');
   };
-  return {stop,release,translate,get holdsMood(){return restore && !restore.delegated;},get active(){return !!restore;},
+  return {stop,release,translate,get progress(){return restore?.progress ?? 1;},get holdsMood(){return restore && !restore.delegated;},get active(){return !!restore;},
     update(dt){
       t+=dt;
       const g=gust(t);
@@ -175,10 +180,13 @@ export function weatherButtons({root,locale,quiet,scene,decor,castle,ocean,spray
       bolt.visible=flash>.09; bolt.position.set(camera.position.x,0,camera.position.z);
       u.uStorm.value.set(k,flash);
     },
+    wallSamples(dt,query,base,tag,points){
+      return impacts.update(dt,restore.level,gust(t),query,base,tag,points);
+    },
     lens(dt,clear){
       rain.mesh.visible=!clear;
       water.step(dt,camera.aspect,!clear&&!rain.covered(camera.position),clear,restore.level);
     },
-    dispose(){stop();box.remove();rain?.dispose();water?.tex.dispose();bolt?.removeFromParent();bolt?.geometry.dispose();bolt?.material.dispose();},
+    dispose(){stop();impacts?.dispose();box.remove();rain?.dispose();water?.tex.dispose();bolt?.removeFromParent();bolt?.geometry.dispose();bolt?.material.dispose();},
   };
 }

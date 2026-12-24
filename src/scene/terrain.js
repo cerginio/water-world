@@ -385,5 +385,5 @@ export function createTerrain({ map, env, caustics, floatShadow, water, absorpti
   const group = new THREE.Group();
   group.add(ground, rocks);
   for (const o of [ground, rocks]) o.layers.enable(reflectionLayer);
-  return { group, uniforms, shoreRocks, geometry, patchProp: (material) => patch(material, uniforms, 'prop') };
+  return { group, uniforms, shoreRocks, geometry, groundMat, patchProp: (material) => patch(material, uniforms, 'prop') };
 }

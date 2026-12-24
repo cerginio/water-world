@@ -9,8 +9,19 @@ import { TerrainContact } from '../src/scene/TerrainContact.js'
 import { describe, expect, it } from 'vitest'
 
 const base = MAPS.lagoon
-const { map, plan, occupies } = prepareSite(base)
+const { map, plan, occupies, waveBed } = prepareSite(base)
 const { world, local, slabs, routes, places } = plan
+
+it('хвилі над кораблем ідуть по шельфу без відбитка провалу й бічних гребенів', () => {
+  const wreck = world(47,189)
+  expect(waveBed(...wreck)-map.heightAt(...wreck)).toBeGreaterThan(14)
+  for(let x=28;x<=65;x++) {
+    const point=world(x,189)
+    expect(waveBed(...point)).toBeCloseTo(base.heightAt(...point),6)
+  }
+  for(const point of [world(108,38),world(0,0),world(88,170)])
+    expect(waveBed(...point)).toBe(map.heightAt(...point))
+})
 
 // Незалежна перевірка екстремумів на сітці Three. Усередині плити
 // це вузли сітки, на її межі — кути та перетини з трьома сім’ями ребер.

@@ -143,15 +143,19 @@ export function prepareSite(baseMap) {
   if (baseMap.id !== 'lagoon') throw new Error('Castle IV requires Lagoon')
   const height = (x, z) => ground(...local(x, z), baseMap.heightAt(x, z), lagoonLand(x, z))
   const correction = fitGrid(height)
-  function heightAt(X, Z) {
+  function siteHeight(X, Z, withReef) {
     const [x, z] = local(X, Z)
     const original = baseMap.heightAt(X, Z)
     const land = lagoonLand(X, Z)
-    if (land <= 4) return reefHeight(x,z,original)
+    if (land <= 4) return withReef ? reefHeight(x,z,original) : original
     const h = ground(x, z, original, land)
     if (x < -112 || x > 115 || z < -113 || z > 115) return h
     return h + correction(X, Z) * smooth((land - 4) / 2) * smooth((115 - x) / 2)
   }
+  // Long waves follow the lagoon shelf, not the narrow trenches cut for the wreck.
+  // Keep the full relief for terrain, ground contact and underwater scenery.
+  const heightAt = (X,Z) => siteHeight(X,Z,true)
+  const waveBed = (X,Z) => siteHeight(X,Z,false)
   let decor, blocked
   function getDecor() {
     if (!decor) {
@@ -169,5 +173,5 @@ export function prepareSite(baseMap) {
     ...baseMap, rockySlopes: true, reefCenter: world(38,180), heightAt, decor: getDecor,
     blocked: (x, z) => occupies(x, z) || (blocked ??= decorBlocked(getDecor()))(x, z),
   })
-  return { map, plan, occupies }
+  return { map, plan, occupies, waveBed }
 }

@@ -114,7 +114,7 @@ const env = createEnvironment(renderer, { cubeSize: 1024 });
 // the surf rock as a dome in the bake: the fronts wrap round it, break on its face and
 // leave a sheltered lee
 const SHORE_EXTENT = 1800;   // m: the shore map's square; past its edge the sea is open (STORY-QUEST §4.3)
-const shore = bakeShoreMap(heightAt, SHORE_EXTENT, 512, (x, z) => {
+const shore = bakeShoreMap(siteV4?.waveBed ?? heightAt, SHORE_EXTENT, 512, (x, z) => {
   const q = ((x - heroRock.x) ** 2 + (z - heroRock.z) ** 2) / (8.5 * 8.5);
   return q < 1 ? 4 * (1 - q) : -Infinity;
 });
@@ -1019,6 +1019,12 @@ function moodGap() {
 }
 let moodGap0 = null;
 function moodProgress() {
+  // The storm pauses the ordinary mood move; on release both may run together.
+  const stormProgress = weather?.progress ?? 1;
+  if (weather?.holdsMood) return stormProgress;
+  return Math.min(stormProgress, baseMoodProgress());
+}
+function baseMoodProgress() {
   if (!moodGap0 || moodState.custom || !(moodMove || env.dirty)) { moodGap0 = null; return 1; }
   const gap = moodGap();
   let left = 0;
@@ -1098,7 +1104,7 @@ const moodApi = {
     // moving: the world is still on its way (the sea, the grade, the day or the sky)
     // reduced: prefers-reduced-motion — the world's arousal stops at 0.3 (`worldA`)
     return { ...moodState, map: MOOD_MAP_V1.version, anchor: m.anchor, words: m.words,
-      moving: moodMove !== null || env.dirty, day: dayShown, progress: moodProgress(),
+      moving: moodMove !== null || env.dirty || (weather?.progress ?? 1) < 1, day: dayShown, progress: moodProgress(),
       reduced, worldA: worldArousal(moodState.a, reduced) };
   },
 };
@@ -1190,7 +1196,8 @@ function renderFrame(dt) {
   spray.update();
   timer.begin('query');
   const pts = floaters.collectPoints([camera.position, walkerHost && walkerHost.mode !== 'off' ? walkerHost.state : camera.position]);
-  query.submit(pts, floaters.count, floaters.layout, elapsed);
+  const samples = weather?.active ? weather.wallSamples(dt, query, floaters.count, floaters.layout, pts) : floaters.count;
+  query.submit(pts, samples, floaters.layout, elapsed);
 
   const camY = camera.position.y;
   castleV4?.updateDetail(camera.position);
@@ -1595,6 +1602,7 @@ const castleOpening = siteV4 ? import('./scene/objects/castle/v4/index.js').then
   if (disposed) return;
   castleV4 = buildCastleV4(walkGround, args.get('entry') === 'dunes');
   castleV4.clipWater(surface.material);
+  castleV4.clipGround(terrain.groundMat);
   castleSpawn = castleV4.spawn;
   scene.add(castleV4.group);
   if (!args.has('story') && !args.has('tiles')) showCastleV4();

@@ -510,3 +510,28 @@ test('L24a: real tower walks, window, closed pane and dry library',()=>{
     }
   }
 })
+
+test('L25: walk from orchard to treasury and back, drop under the mountain',()=>{
+  const castle=buildCastleV4(ground)
+  const motion=castle.traversal()
+  const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+  w.setTraversal(motion)
+  const pos=(z,y)=>{const [X,Z]=plan.world(-42,z);return {x:X,y,z:Z}}
+  const a=pos(70,11.5),b=pos(32,3.5)
+  try {
+    expect(w.dropAt(a,{x:b.x-a.x,z:b.z-a.z,y:0},0)).toBe(true)
+    for(const sign of [1,-1]){
+      for(let i=0;i<850;i++){
+        w.ride(1/60);w.step(1/60,{forward:sign,run:true})
+        const z=plan.local(w.state.x,w.state.z)[1]
+        if(sign===1?z<=32:z>=69)break
+      }
+      const z=plan.local(w.state.x,w.state.z)[1]
+      expect(sign===1?z:-z).toBeLessThanOrEqual(sign===1?32:-69)
+      expect(w.state.y).toBeCloseTo(sign===1?2:10)
+    }
+    expect(w.dropAt(b,{x:1,y:0,z:0},4)).toBe(true)
+    expect(w.state.y).toBeCloseTo(2)
+    expect(castle.dryAt(b)).toBe(true)
+  } finally {castle.dispose()}
+})

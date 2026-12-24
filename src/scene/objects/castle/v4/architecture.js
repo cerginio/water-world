@@ -10,7 +10,9 @@ import {places,towers,routes,angles,apron,slabsFor,passageHeight} from './plan.j
 import {basins} from './basins.js'
 import {furnish} from './interiors.js'
 import {flames} from './flames.js'
-export function architecture(ground){
+import { treasury } from './underground.js'
+
+export function architecture(ground, underground=true){
   const model=new T.Group(), batches=new Map(), floors=[], walls=[], supports=[]
   const cream=0xffe6bc, ivory=0xfff6df, stone=0xc49274, gold=0xe6a24e,
     roof=0x26606a, tile=0x397d82, wood=0x94543c, rock=0x69647a
@@ -988,6 +990,14 @@ export function architecture(ground){
         if(width<=0)return
         box(c,x+sx*(w/2-.14)+sz*offset,y+base,z+sz*(d/2-.14)+sx*offset,sx?.28:width,height,sx?width:.28,solid)
       }
+      if(underground && key==='orchard' && sz===-1){
+        // Split only the east parapet segment; preserve the centred west path.
+        for(const [a,b] of [[-8,-6.6],[-3.4,-gap/2],[gap/2,8]]){
+          section((a+b)/2,0,b-a,.85,ivory)
+          section((a+b)/2,.85,b-a,.1,stone,false)
+        }
+        continue
+      }
       const quiet=key==='nest'||key==='home'
       const closed=(quiet && (gap || (key==='nest' && sz!==1)))
       for(const sign of [-1,1]) {
@@ -1044,6 +1054,11 @@ export function architecture(ground){
     add(new T.BoxGeometry(.67,.14,.21),stone,4.87*Math.sin(mid),6.89,79+4.87*Math.cos(mid),mid)
   }
   for(const [x,y,z,s] of [[-11,24,9,1.8],[1,24,0,1.5],[50,30,-32,1.2],[-52,10,80,1.45],[-44,10,72,1.4],[-44,10,80,1.15],[-51,10,72,1.1],[81,7,43.55,.86]])tree(x,y,z,s)
+  if(underground){
+    detailed=true
+    treasury({floor,box,arch,candle,cone,gem})
+    detailed=false
+  }
   const updateBasins=basins(model,add,stone)
   for(const key of ['nest','home','deep','tide','sky','east','west'])furnish(key,furniture)
   for(const [x,y,z,w] of [[4,6,76,4],[-11,24,11,3]]){

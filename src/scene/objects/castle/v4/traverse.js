@@ -41,7 +41,12 @@ export function traversal(intervals,dryAt){
   }
   function eyes(s){
     const t=stair(s)
-    if(!t){correction=0;return}
+    if(!t){
+      const [x,z]=local(s.x,s.z)
+      const delta=2+.4*(z-46)-s.y
+      correction=Math.abs(x+42)<1.6 && z>=46 && z<=66 && Math.abs(delta)<.1 ? delta : 0
+      return
+    }
     const dir=t.v>-7?1:-1
     const ramp=Math.max(0,Math.min(3,1.5+.3*dir*t.u))
     const phase=t.Y+(dir<0?3:0)+ramp
@@ -66,9 +71,9 @@ export function traversal(intervals,dryAt){
   }
   function drop(x,y,z,height,radius,bed){
     const spans=intervals(x,z,radius)
-    let floor=bed
+    let floor=dryAt({x,y,z}) ? -Infinity : bed
     for(const [,hi] of spans)if(hi<=y && hi>floor)floor=hi
-    if(floor>y || spans.some(([lo,hi])=>lo<floor+height && hi>floor+1e-6))return null
+    if(!Number.isFinite(floor) || floor>y || spans.some(([lo,hi])=>lo<floor+height && hi>floor+1e-6))return null
     return {floor,dry:dryAt({x,y:floor+.1,z})}
   }
   const api={assist:true,swim,drop,clear,reset,guide,eyes,get offset(){return correction},get airborne(){return !!air},
@@ -100,10 +105,10 @@ export function traversal(intervals,dryAt){
         const x=s.x+air.vx*h,z=s.z+air.vz*h
         const spans=intervals(x,z,radius)
         const g=ground(x,z)
-        const free=g && g.height<=s.y+.001 && !spans.some(([lo,hi])=>lo<s.y+height-.00001 && hi>s.y+1e-9)
+        const free=g && (g.height<=s.y+.001 || dryAt({x,y:s.y+.1,z})) && !spans.some(([lo,hi])=>lo<s.y+height-.00001 && hi>s.y+1e-9)
         if(free){s.x=x;s.z=z}
         const bed=free?g:ground(s.x,s.z)
-        let floor=bed?.height??-Infinity, roof=Infinity
+        let floor=dryAt({x:s.x,y:s.y+.1,z:s.z}) ? -Infinity : bed?.height??-Infinity, roof=Infinity
         for(const [lo,hi] of free?spans:intervals(s.x,s.z,radius)){
           if(hi<=s.y+1e-9)floor=Math.max(floor,hi)
           if(lo>=s.y+height-.00001)roof=Math.min(roof,lo-height)

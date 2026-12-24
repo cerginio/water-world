@@ -1,0 +1,52 @@
+<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Розріз гори · Lagoon</title>
+<style>body{margin:4vh auto;width:min(94%,1050px);background:#10222b;color:#dae9e2;font:16px/1.5 system-ui}h1{font:36px Georgia;margin:8px 0}small,b{color:#fac886}svg{width:100%;background:#162e38;border-radius:12px}text{fill:#fff;font-size:15px}p{margin:10px 0}output{color:#86e2cf}</style>
+<small>LAGOON　/　L25　·　ПРОЄКТ</small><h1>Від саду до печери</h1>
+<p>Вхід із Цитрусового саду ліворуч. Назад — уздовж тієї самої осі. Червоним — парапет до будівництва входу.</p>
+<svg viewBox="0 0 1000 570" aria-label="План та поздовжній профіль гори"></svg>
+<output>Знімаю профіль…</output><p>Висоти в метрах від середнього рівня моря. Запас скелі виміряно над позначкою +11 м по всій площі кожного залу. Рівень +2 м не гарантує сухості в шторм.</p>
+<script type="module">
+import { MAPS } from '/src/scene/maps.js'
+import { prepareSite } from '/src/scene/objects/castle/v4/profile.js'
+import { buildCastleV4 } from '/src/scene/objects/castle/v4/index.js'
+import { buildTerrain } from '/src/scene/terrainGeometry.js'
+import { TerrainContact } from '/src/scene/TerrainContact.js'
+
+const { map, plan } = prepareSite(MAPS.lagoon)
+const { geometry } = buildTerrain(map.heightAt)
+const mesh = new TerrainContact(geometry,geometry.parameters.width)
+const ground = (x,z) => mesh.at(x,z)
+
+const {world}=plan;const H=(x,z)=>ground(...world(x,z)).height;
+import {survey} from '/src/scene/objects/castle/v4/underground.js'
+const castle=buildCastleV4(ground,false,false)
+const {section,rooms}=survey(castle,ground)
+castle.dispose();geometry.dispose()
+const X=z=>60+8.6*(70-z), Y=x=>140+5*(x+40), level=y=>517-7*y
+const svg=document.querySelector('svg')
+function draw(tag,attrs,text=''){
+  const el=document.createElementNS(svg.namespaceURI,tag)
+  for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v)
+  el.textContent=text;svg.append(el)
+}
+const label=(x,y,text)=>draw('text',{x,y},text)
+const box=(x,y,width,height,fill)=>draw('rect',{x,y,width,height,fill,rx:3})
+const line=(points,stroke,width)=>draw('polyline',{points,stroke,'stroke-width':width,fill:'none'})
+label(30,30,'01   ПЛАН   /   шлях туди й назад')
+label(30,287,'02   РОЗРІЗ   /   поверхня гори та проєктна підлога')
+box(38,517,920,25,'#255773');label(48,535,'0 м   ·   море')
+for(const r of rooms){
+  const left=X(r.z+r.d/2)
+  box(left,Y(r.x-r.w/2),8.6*r.d,5*r.w,'#34605b')
+  label(left,66,r.name);label(left,88,`${r.w} × ${r.d} м`)
+  box(left,level(11),8.6*r.d,63,'#34605b')
+  label(left+6,level(7),`≥ ${r.cover.toFixed(2)} м`)
+}
+const path=fn=>section.map(p=>`${X(p.z)},${fn(p)}`).join(' ')
+line(path(p=>Y(p.x)),'#fac886',5);line(path(p=>level(p.surface)),'#86e2cf',3)
+line(path(p=>level(p.y)),'#fac886',4)
+for(const p of section)if(p.blocked)box(X(p.z),Y(p.x)-11,3,22,'#ff746f')
+label(42,105,'Сад');label(54,level(12),'+10 м');label(250,level(4),'+2 м')
+const hits=section.filter(p=>p.blocked)
+document.querySelector('output').textContent=`Перешкоди на осі: ${hits.length?hits.map(p=>p.z).join(' · '):'немає'} (Z). Перетини з конструкціями в залах: ${rooms.reduce((n,r)=>n+r.hits,0)}.`
+</script></html>

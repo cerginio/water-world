@@ -2,17 +2,17 @@ import { Matrix4, Vector3 } from 'three'
 import { places, seaPassages, passageHeight } from './plan.js'
 
 // World point → unit box. The Y shear follows the pitch of each stairway.
-export function dryInterior(model) {
+export function dryInterior(model,underground=true) {
   model.updateMatrix()
   const inverse = model.matrix.clone().invert()
-  function volume(x, y, z, width, depth, slopeX = 0, slopeZ = 0) {
-    return new Matrix4().makeScale(2 / width, 2 / passageHeight, 2 / depth)
+  function volume(x, y, z, width, depth, slopeX = 0, slopeZ = 0, height = passageHeight) {
+    return new Matrix4().makeScale(2 / width, 2 / height, 2 / depth)
       .multiply(new Matrix4().set(
         1, 0, 0, 0,
         -slopeX, 1, -slopeZ, 0,
         0, 0, 1, 0,
         0, 0, 0, 1))
-      .multiply(new Matrix4().makeTranslation(-x, -y - passageHeight / 2, -z))
+      .multiply(new Matrix4().makeTranslation(-x, -y - height / 2, -z))
       .multiply(inverse)
   }
   const [, x, y, z, w, d] = places.deep
@@ -21,6 +21,24 @@ export function dryInterior(model) {
     const slope = (Y - y) / length
     boxes.push(volume(u + sx * length / 2, (y + Y) / 2, v + sz * length / 2,
       sx ? length : width, sz ? length : width, sx * slope, sz * slope))
+  }
+  const cuts=underground ? [volume(-42,5.75,56,3.38,20,.0,.4,4.35),
+    volume(-42,1.8,43,3.38,6.1,0,0,4.25),volume(-40,1.8,32,18,16,0,0,8)] : []
+  boxes.push(...cuts)
+  function clipGround(material){
+    const compile=material.onBeforeCompile
+    material.onBeforeCompile=(shader,renderer)=>{
+      compile.call(material,shader,renderer)
+      shader.uniforms.uGallery={value:cuts}
+      shader.fragmentShader='uniform mat4 uGallery[3];\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        for(int i=0;i<3;i++) {
+          vec3 q=(uGallery[i]*vec4(vWPos,1.)).xyz;
+          if(all(lessThanEqual(abs(q),vec3(1.)))) discard;
+        }
+        #include <map_fragment>`)
+    }
+    material.customProgramCacheKey=()=> 'lagoon-gallery'
+    material.needsUpdate=true
   }
   const point = new Vector3()
   function dryAt(position) {
@@ -42,5 +60,5 @@ void main() {
   }`)
     material.needsUpdate = true
   }
-  return { dryAt, clipWater }
+  return { dryAt, clipWater, clipGround }
 }

@@ -45,8 +45,8 @@ function atBeach(x,z) {
     (z>=a[1] && z<=b[1] && x>=a[0]+(b[0]-a[0])*(z-a[1])/(b[1]-a[1])))
 }
 
-export function buildCastleV4(terrain, dunes = false) {
-  const { model, floors, walls, supports, updateDetail, updateBasins, updateFlames } = architecture((x,z) => terrain(...world(x,z)).height)
+export function buildCastleV4(terrain, dunes = false, underground = true) {
+  const { model, floors, walls, supports, updateDetail, updateBasins, updateFlames } = architecture((x,z) => terrain(...world(x,z)).height, underground)
   const [windX,windZ]=world(78,38)
   const [ox, oz] = world(0,0)
   model.position.set(ox,0,oz)
@@ -108,7 +108,7 @@ export function buildCastleV4(terrain, dunes = false) {
     if (supported) return { x:to.x, y, z:to.z, normal:up }
   }
 
-  const dry=dryInterior(model)
+  const dry=dryInterior(model,underground)
   // All overlapping vertical spans, not just the floor nearest the old feet.
   function intervals(X,Z,r){
     const [x,z]=local(X,Z), result=[]
