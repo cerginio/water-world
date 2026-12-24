@@ -377,11 +377,17 @@ async function walkerReady() {
   if (walkerHost.mode === 'off') {
     const spawn = walkerSpawn();
     walkerHost.place(spawn.x, spawn.z, spawn.yaw);
+    if (stairMotion && 'y' in spawn && typeof spawn.y === 'number') {
+      if (!walkerHost.walker.dropAt({...spawn,y:spawn.y+1.5},
+        {x:Math.sin(spawn.yaw),y:0,z:Math.cos(spawn.yaw)},0)) throw new Error('No landing at garden');
+    }
   }
   // touch controls on phones (?stick forces them, ?stick=0 drops them)
   const stickArg = args.get('stick');
   if (!walkerStick && (args.has('stick') ? stickArg !== '0' : mobile)) {
-    walkerStick = createWalkerStick({ host: walkerHost, onToggle: () => walk().catch((e) => console.error('[walker]', e)),
+    walkerStick = createWalkerStick({ host: walkerHost,
+      drop: siteV4 ? { available:canDrop, run:dropHere, locale:()=>sceneLocale } : undefined,
+      onToggle: () => walk().catch((e) => console.error('[walker]', e)),
       // in the water the kite comes first: «Onto the board» out of the sea (Q8, Q9), G still puts a miniature down
       action: { hint: () => (walkerHost?.state.swim ? kiteHint() ?? miniHint() : miniHint() ?? kiteHint()),
         run: () => (walkerHost?.state.swim ? kiteAction() ?? miniAction() : miniAction() ?? kiteAction()) },
@@ -1598,12 +1604,20 @@ function showCastleV4() {
   setShot(target.x + (eye.x-target.x)*scale, target.y + (eye.y-target.y)*scale,
     target.z + (eye.z-target.z)*scale, target.x, target.y, target.z);
 }
-const castleOpening = siteV4 ? import('./scene/objects/castle/v4/index.js').then(({ buildCastleV4 }) => {
+const castleOpening = siteV4 ? import('./scene/objects/castle/v4/index.js').then(async ({ buildCastleV4 }) => {
   if (disposed) return;
   castleV4 = buildCastleV4(walkGround, args.get('entry') === 'dunes');
   castleV4.clipWater(surface.material);
   castleV4.clipGround(terrain.groundMat);
   castleSpawn = castleV4.spawn;
+  if (!['story','tiles','embed','quest'].some(key => args.has(key))) {
+    const {garden,stops,land} = await import('./scene/objects/castle/v4/stations.js');
+    if (disposed || !castleV4) return;
+    if (!args.has('entry')) castleSpawn = garden;
+    stations.setWalkStations(stops, () => castleV4 && !tiles.loaded && walkerHost?.mode === 'eyes' ? walkerHost.state : null,
+      point => land(walkerHost.walker,point));
+    if (mobile) moodPad.close();
+  }
   scene.add(castleV4.group);
   if (!args.has('story') && !args.has('tiles')) showCastleV4();
 }) : previewCastle ? Promise.all([

@@ -49,12 +49,12 @@ export function stickVector(dx, dy, radius = STICK.radius, dead = STICK.dead) {
 
 /**
  * @param {{ parent?: HTMLElement, host: { mode: string, setStick: (v: {x: number, y: number}) => void },
- *   onToggle: () => void, labels?: Record<string, string>,
+ *   onToggle: () => void, drop?: {available:()=>boolean, run:()=>boolean, locale:()=>string}, labels?: Record<string, string>,
  *   action?: { hint: () => 'take' | 'put' | 'store' | 'kite' | 'unkite' | 'fly' | null, run: () => unknown },
  *   flight?: { hint: () => 'fly' | 'land' | 'water' | 'dive' | 'rise' | null, run: () => unknown },
  *   menu?: Menu }} options
  */
-export function createWalkerStick({ parent = document.body, host, onToggle, labels: words = labelsByLocale.en, action, flight, menu }) {
+export function createWalkerStick({ parent = document.body, host, onToggle, drop, labels: words = labelsByLocale.en, action, flight, menu }) {
   let labels = words;
   const root = document.createElement('div');
   root.id = 'walkerControls';
@@ -82,6 +82,16 @@ export function createWalkerStick({ parent = document.body, host, onToggle, labe
   const note = Object.assign(document.createElement('p'), { className: 'walker-note', hidden: true });
   panel.append(slotRow, deeds, column);
   root.append(zone, toggle, act, fly, menuButton, panel);
+  const land = document.createElement('button');
+  if (drop) {
+    land.type = 'button';
+    land.hidden = true;
+    land.className = 'walker-drop';
+    land.onclick = () => {
+      if (!drop.run()) land.textContent = drop.locale()==='uk' ? 'Немає опори' : drop.locale()==='es' ? 'Sin apoyo' : 'No footing';
+    };
+    root.append(land);
+  }
   parent.append(root);
   let open = false;
   const setOpen = (next) => {
@@ -163,6 +173,15 @@ export function createWalkerStick({ parent = document.body, host, onToggle, labe
     const turn = mode === 'standing' ? 'enter' : 'leave';
     say(toggle, turn, labels[turn]);
     zone.dataset.mode = mode;
+    if (drop) {
+      const show = !!drop.available();
+      const lang = drop.locale();
+      if (show && (land.hidden || land.lang!==lang)) {
+        land.lang = lang;
+        land.textContent = lang==='uk' ? '↓ Стати тут' : lang==='es' ? '↓ Aparecer aquí' : '↓ Land here';
+      }
+      if (land.hidden===show) land.hidden = !show;
+    }
     const hint = action?.hint() ?? null;
     act.hidden = !hint;
     say(act, hint, hint ? labels[hint] : '');

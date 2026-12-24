@@ -108,7 +108,54 @@ export function createStationRail({ rig, poseOf, frames, isActive,
   document.body.append(fade);
 
   const shown = {};   // last DOM state per node, so update() writes only on change
+  // Walker stations use the same rail; keep story nodes and swipe state intact.
+  let walking = null;
+  function setWalkStations(points, body, visit) {
+    const here = document.createElement('span');
+    const pick = document.createElement('select');
+    const jump = document.createElement('button');
+    jump.type = 'button';
+    jump.className = 'station';
+    jump.onclick = () => {
+      if (!visit(points[pick.selectedIndex])) here.textContent = messages()[2];
+    };
+    const messages = () => rail.lang === 'uk' ? ['Точки фортеці','Перейти','Немає опори'] :
+      rail.lang === 'es' ? ['Fortaleza','Ir','Sin apoyo'] : ['Fortress','Go','No footing'];
+    let lang = '', active = false;
+    walking = () => {
+      const p = body();
+      if (!!p !== active) {
+        active = !!p;
+        rail.classList.toggle('walking',active);
+        rail.replaceChildren(...(active ? [here,pick,jump] : [track,...Object.values(nodes)]));
+        rail.setAttribute('aria-label',active ? messages()[0] : text.rail);
+      }
+      if (!p) return false;
+      if (lang !== rail.lang) {
+        lang = rail.lang;
+        const [title,action] = messages();
+        rail.setAttribute('aria-label',title);
+        pick.setAttribute('aria-label',title);
+        jump.textContent = action;
+        const prev = pick.value;
+        pick.replaceChildren(...points.map(t => new Option(`${t[lang]} · +${t.y}`,t.id)));
+        pick.value = prev || points[1].id;
+      }
+      const dest = points[pick.selectedIndex];
+      let near, best = 9;
+      for (const t of points) {
+        const d = Math.hypot(t.x-p.x,t.z-p.z);
+        if (Math.abs(t.y-p.y)<1.2 && d<best) { near=t; best=d; }
+      }
+      const angle = p.yaw - Math.atan2(dest.x-p.x,dest.z-p.z);
+      const arrow = near===dest && best<1 ? '✓' : '↑↗→↘↓↙←↖'[Math.round(angle*4/Math.PI)&7];
+      const label = `${near?.[lang] ?? '◇'} · ${p.y>=0?'+':''}${Math.round(p.y)} m   ${arrow} ${Math.round(Math.hypot(dest.x-p.x,dest.z-p.z))} m`;
+      if (here.textContent !== label) here.textContent = label;
+      return true;
+    };
+  }
   function render() {
+    if (walking?.()) return;
     const current = currentStation();
     for (const id of STATIONS) {
       const active = isActive(id);
@@ -222,7 +269,7 @@ export function createStationRail({ rig, poseOf, frames, isActive,
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isEditing(e.target)) return;
+    if (rail.classList.contains('walking') || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isEditing(e.target)) return;
     const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code)?.[1];
     const arrow = { ArrowLeft: -1, ArrowRight: 1 }[e.code];
     if (n) go(STATIONS[Number(n) - 1]);
@@ -250,6 +297,7 @@ export function createStationRail({ rig, poseOf, frames, isActive,
     get current() { return currentStation(); },
     get last() { return state.arrived?.id ?? null; },
     get flying() { return state.flying; },
+    setWalkStations,
     update: render,
     element: rail,
   };

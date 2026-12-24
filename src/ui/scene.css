@@ -261,3 +261,30 @@ body.embed :is(#moodPad, #moodPanel, #stationRail, #stationFade) { display: none
   body:not(.mobile) .land-weather { left: auto; right: 8px; bottom: calc(80px + env(safe-area-inset-bottom)); }
   body:not(.mobile) #moodPad.open .land-weather { display: none; }
 }
+.mobile #moodPad .mood-panel[hidden] { display:none; }
+/* Castle: preserve the entire bottom rail and the weather dial's own slot. */
+#stationRail.walking {
+  grid-template-columns: minmax(0,1fr) auto; grid-template-rows:20px 44px;
+  width:304px; background:#0b2532eb; border-radius:16px; padding:2px 6px;
+}
+#stationRail.walking span { grid-column:1/-1; text-align:center; line-height:20px; color:#bfe7ed; }
+#stationRail.walking select { min-width:0; border:0; border-radius:12px; background:#183f4e; color:white; font:600 14px system-ui; }
+#stationRail.walking .station { justify-content:center; padding:0 10px; color:#ffe0a2; font-weight:700; }
+.mobile #stationRail.walking { width:auto; right:calc(84px + env(safe-area-inset-right)); bottom:calc(10px + env(safe-area-inset-bottom)); }
+#walkerControls .walker-drop[hidden] { display:none; }
+#walkerControls .walker-drop {
+  position:fixed; right:calc(16px + env(safe-area-inset-right)); bottom:calc(var(--rail-top) + 64px);
+  min-height:44px; z-index:6; border:1px solid #ffc977; background:#18313e; color:#ffdfaa;
+  border-radius:22px; font:600 14px system-ui; padding:0 14px; touch-action:manipulation;
+}
+#walkerControls:has(.walker-drop:not([hidden])) :is(.walker-action,.walker-fly) { display:none; }
+.mobile #walkerControls .walker-toggle { min-height:44px; }
+.mobile .land-weather { bottom:auto; top:calc(10px + env(safe-area-inset-top)); right:calc(10px + env(safe-area-inset-right)); }
+.mobile:has(.land-weather) .castle-link { left:calc(10px + env(safe-area-inset-left)); top:calc(10px + env(safe-area-inset-top)); transform:none; padding:0 10px; }
+.mobile .land-weather button { padding:0 9px; }
+.mobile:has(.land-weather) #moodPad.open ~ #walkerControls { visibility:hidden; }
+.mobile:has(#moodPad.open):has(.land-weather) :is(#walkerControls,.lagoon-vault-action) { visibility:hidden; }
+.mobile .lagoon-vault-action { bottom:calc(var(--rail-top) + 158px) !important; }
+@media (orientation:landscape) {
+  .mobile .lagoon-vault-action { bottom:calc(var(--rail-top) + 16px) !important; }
+}
