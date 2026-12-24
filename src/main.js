@@ -535,7 +535,11 @@ function raftUpdate(dt) {
   raft?.update(dt, walkerHost && walkerHost.mode !== 'off' ? walkerHost.state : null);
 }
 /** K and the touch button: the kite up or let go, on a deck in the eyes; in the air, K lands. */
+function insideCastle() {
+  return walkerHost?.mode === 'eyes' && !walkerHost.state.flight && castleV4?.dryAt(walkerHost.state);
+}
 function kiteAction() {
+  if (insideCastle()) return null;
   if (walkerHost?.state.flight) return flyAction() && 'unkite';
   if (walkerHost?.state.swim) return kiteFromWater();
   if (!raft?.boarded || walkerHost?.mode !== 'eyes') return null;
@@ -543,6 +547,7 @@ function kiteAction() {
 }
 /** What the button would do now for the kite: 'kite' (up), 'unkite' (let go) or null. */
 function kiteHint() {
+  if (insideCastle()) return null;
   if (walkerHost?.state.flight) return null;   // the flight button lands
   if (walkerHost?.state.swim) return raft && walkerHost.mode === 'eyes' && !walkerHost.walker.under ? 'fly' : null;
   if (!raft?.boarded || walkerHost?.mode !== 'eyes') return null;
@@ -568,6 +573,7 @@ function kiteFromWater() {
 function flyAction() {
   if (!walkerHost || walkerHost.mode !== 'eyes') return null;
   const w = walkerHost.walker;
+  if (insideCastle()) return stairMotion && w.leap() ? 'jump' : null;
   if (w.state.swim) return w.under ? (w.rise() && 'rise') : (w.dive() && 'dive');
   if (stairMotion && !w.state.flight && !w.state.deck && w.leap()) return 'jump';
   if (!raft) return null;
@@ -580,6 +586,7 @@ function flyAction() {
 function flyHint() {
   if (!walkerHost || walkerHost.mode !== 'eyes') return null;
   const w = walkerHost.walker;
+  if (insideCastle()) return null;
   if (w.state.swim) return w.under ? 'rise' : 'dive';
   if (!raft) return null;
   if (w.state.flight) return w.landing() === 'water' ? 'water' : 'land';

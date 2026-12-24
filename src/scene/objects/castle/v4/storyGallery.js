@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { local } from './plan.js';
+import { storyActions } from './storyActions.js';
 import { createStoryCatalog } from '../../../../catalog/index.js';
 import { storyRelief } from './storyRelief.js';
 import { storySession } from './storySession.js';
@@ -104,11 +105,14 @@ export function mountGallery(group, locale, selected) {
     const {item,root,index} = current;
     const [,change,end] = actions();
     show(item.title || item.slug, `${index+1} / ${root.children.length}`,
-      [change, home], [words()[2], tasks], [end, () => { session.end(); panel.close(); }]);
+      [change, home], [words()[2], () => tasks()], [end, () => { session.end(); panel.close(); }]);
   }
-  function tasks() {
+  function tasks(portable = false) {
     const current = session.current;
-    show(words()[2], current.item.title, [6,controls]);
+    const context = storyActions(position,current);
+    const back = portable ? [actions()[5], () => panel.close()] : [6,controls];
+    const extra = context.inspect ? [[searchLabel(),inspect]] : [];
+    show(words()[2], `${current.item.title} · ${context.progress}`, ...extra, back);
     for (const id of TASK_IDS) {
       const task = current.log.tasks[id];
       if (task.status !== 'open') continue;
@@ -126,6 +130,7 @@ export function mountGallery(group, locale, selected) {
         try {
           await (await store).put(current.key,next);
           current.log = next;
+          if (panel.open) tasks(portable);
         } catch { box.checked = task.manual; panel.querySelector('p').textContent = words()[12]; }
         finally { panel.inert = false; }
       };
@@ -216,17 +221,63 @@ export function mountGallery(group, locale, selected) {
   advance.id = 'galleryFrame';
   advance.hidden = true;
   document.body.append(advance);
-  advance.onclick = () => {
+  const journal = document.createElement('button');
+  journal.id = 'storyJournal';
+  journal.hidden = true;
+  document.body.append(journal);
+  let position = null;
+  const available = () => storyActions(position, session.current, panel.open || panel.inert);
+  const searchLabel = () => ({uk:'Оглянути кадри', en:'Inspect frames', es:'Examinar cuadros'}[locale()]);
+  function select(index) {
     const story = session.current;
-    if (!story) return;
     const frames = story.root.children;
     frames[story.index].visible = false;
-    story.index = (story.index+1)%frames.length;
+    story.index = index % frames.length;
     frames[story.index].visible = true;
-  };
-  launch.onclick = () => { controls(); panel.showModal(); };
-  panel.oncancel = () => request?.abort();
-  panel.onclose = () => { if (!panel.open) request?.abort(); };  panel.onclick = e => {
+  }
+  function inspect() {
+    const story = session.current;
+    if (!storyActions(position,story).inspect) return;
+    show(searchLabel(), story.item.title, [6, () => tasks(true)]);
+    const grid = document.createElement('div');
+    grid.className = 'story-grid';
+    story.root.children.forEach((_, i) => {
+      const button = document.createElement('button');
+      button.textContent = String(i+1);
+      button.setAttribute('aria-pressed', String(i === story.index));
+      button.onclick = () => { select(i); panel.close(); };
+      grid.append(button);
+    });
+    panel.insertBefore(grid,panel.lastChild);
+  }
+  /** @type {Array<[HTMLButtonElement, string, string, () => void]>} */
+  const bindings = [
+    [launch, 'monitor', 'M', controls],
+    [advance, 'frame', 'N', () => select(session.current.index+1)],
+    [journal, 'journal', 'J', () => tasks(true)],
+  ];
+  function invoke(name, action) {
+    if (!available()[name] || document.querySelector('dialog[open]')) return false;
+    action();
+    if (name !== 'frame') panel.showModal();
+    return true;
+  }
+  for (const [button,name,key,action] of bindings) {
+    button.setAttribute('aria-keyshortcuts',key);
+    button.onclick = () => invoke(name,action);
+  }
+  function keydown(e) {
+    if (e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing ||
+      e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable]')) return;
+    for (const [,name,key,action] of bindings) {
+      if (e.code === 'Key'+key && invoke(name,action)) e.preventDefault();
+    }
+  }
+  window.addEventListener('keydown',keydown);
+  panel.oncancel = e => panel.inert ? e.preventDefault() : request?.abort();
+  panel.onclose = () => { if (!panel.open) request?.abort(); };
+  panel.onclick = e => {
+    if (panel.inert) return;
     const b = panel.getBoundingClientRect();
     if (e.target === panel && (e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom)) { request?.abort(); panel.close(); }
   };
@@ -234,19 +285,27 @@ export function mountGallery(group, locale, selected) {
   return {
     active: () => panel.open,
     update(state) {
-      const [x,z] = state ? local(state.x,state.z) : [0,0];
-      const near = state && state.y < 6 && Math.abs(x+39)<5 && z>=-29.3 && z < -16;
-      if (launch.hidden !== !near) launch.hidden = !near;
-      const story = session.current;
-      const caption = story ? story.item.title || story.item.slug : words()[0];
-      if (near && launch.textContent !== caption) launch.textContent = caption;
-      const visible = near && story && story.root.children.length > 1;
-      if (advance.hidden !== !visible) advance.hidden = !visible;
-      if (visible) {
-        const label = `${actions()[0]} · ${story.index+1}/${story.root.children.length}`;
-        if (advance.textContent !== label) advance.textContent = label;
+      if (state) {
+        const [x,z] = local(state.x,state.z);
+        position = {x,z,y:state.y};
+      } else position = null;
+      const a = available(), story = session.current;
+      const stick = document.getElementById('walkerControls');
+      if (stick && journal.parentElement !== stick) stick.append(journal);
+      for (const [button,name,key] of bindings) {
+        if (button.hidden !== !a[name]) button.hidden = !a[name];
+        if (!a[name]) continue;
+        let text;
+        if (name === 'monitor') text = story ? story.item.title || story.item.slug : words()[0];
+        else if (name === 'frame') text = `${actions()[0]} · ${story.index+1}/${story.root.children.length}`;
+        else text = `${a.progress} · ${a.step ? taskNames[a.step][locale()] : words()[3] + ' ✓'}`;
+        if (!stick) text = `${key} · ${text}`;
+        if (button.textContent !== text) button.textContent = text;
       }
     },
-    dispose() { request?.abort(); session.end(); advance.remove(); panel.remove(); launch.remove(); },
+    dispose() {
+      window.removeEventListener('keydown',keydown);
+      request?.abort(); session.end(); journal.remove(); advance.remove(); panel.remove(); launch.remove();
+    },
   };
 }

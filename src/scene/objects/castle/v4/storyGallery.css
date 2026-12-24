@@ -12,3 +12,19 @@
 #storyGallery p { font: 16px system-ui; color: #fff; }
 #storyGallery button { width: 100%; margin-top: 6px; }
 #storyGallery button:focus-visible { outline: 2px solid white; }
+
+#storyJournal {
+  position:fixed; z-index:45; left:50%; transform:translateX(-50%); top:calc(env(safe-area-inset-top) + 60px);
+  min-height:44px; max-width:76vw; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+  background:#092d38ed; color:#ffe2aa; border:1px solid #efc687; border-radius:24px;
+  padding:8px 16px; font:600 15px system-ui; cursor:pointer;
+}
+#walkerControls #storyJournal[hidden], #storyJournal[hidden] { display:none; }
+#storyGallery .story-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(52px,1fr)); gap:6px; }
+#storyGallery .story-grid button { margin:0; padding:6px; }
+#storyGallery .story-grid button[aria-pressed=true] { background:#ffe2aa; color:#092d38; }
+@media (max-height:500px) {
+  #storyJournal { top:calc(env(safe-area-inset-top) + 6px); }
+  #galleryOpen { top:38%; }
+  #galleryFrame { top:calc(38% + 52px); }
+}
