@@ -1,3 +1,4 @@
+import { links, halls } from './underground.js'
 import { Matrix4, Vector3 } from 'three'
 import { places, seaPassages, passageHeight } from './plan.js'
 
@@ -5,10 +6,10 @@ import { places, seaPassages, passageHeight } from './plan.js'
 export function dryInterior(model,underground=true) {
   model.updateMatrix()
   const inverse = model.matrix.clone().invert()
-  function volume(x, y, z, width, depth, slopeX = 0, slopeZ = 0, height = passageHeight) {
+  function volume(x, y, z, width, depth, slopeX = 0, slopeZ = 0, height = passageHeight, shear = 0) {
     return new Matrix4().makeScale(2 / width, 2 / height, 2 / depth)
       .multiply(new Matrix4().set(
-        1, 0, 0, 0,
+        1, 0, -shear, 0,
         -slopeX, 1, -slopeZ, 0,
         0, 0, 1, 0,
         0, 0, 0, 1))
@@ -25,6 +26,11 @@ export function dryInterior(model,underground=true) {
   const cuts=underground ? [volume(-42,5.75,56,3.38,20,.0,.4,4.35),
     volume(-42,1.8,43,3.38,6.1,0,0,4.25),volume(-40,1.8,32,18,16,0,0,8)] : []
   boxes.push(...cuts)
+  // Below the surveyed rock cover: clip water, not the mountain surface.
+  if(underground){
+    for(const {x,z,d,k} of links)boxes.push(volume(x,1.8,z,4,d+.02,0,0,4.4,k))
+    for(const {x,z,w,d,id} of halls.slice(1))boxes.push(volume(x,1.8,z,w,d,0,0,id==='cave'?9.2:8.2))
+  }
   function clipGround(material){
     const compile=material.onBeforeCompile
     material.onBeforeCompile=(shader,renderer)=>{

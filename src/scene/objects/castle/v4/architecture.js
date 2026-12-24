@@ -10,7 +10,7 @@ import {places,towers,routes,angles,apron,slabsFor,passageHeight} from './plan.j
 import {basins} from './basins.js'
 import {furnish} from './interiors.js'
 import {flames} from './flames.js'
-import { treasury } from './underground.js'
+import { treasury, galleries } from './underground.js'
 
 export function architecture(ground, underground=true){
   const model=new T.Group(), batches=new Map(), floors=[], walls=[], supports=[]
@@ -1057,6 +1057,26 @@ export function architecture(ground, underground=true){
   if(underground){
     detailed=true
     treasury({floor,box,arch,candle,cone,gem})
+    function block(c,x,y,z,w,h,d,k,floor=false,solid=true){
+      add(skew(new T.BoxGeometry(w,h,d),k,0),c,x,y+h/2,z)
+      if(floor)floors.push([x,y+h,z,w,d,k,0])
+      else if(solid)walls.push([x,y,z,w,h,d,k,0])
+    }
+    function crag(x,z,width,angle,seed){
+      // Continuous edges at each seam, irregular facets within the wall slab.
+      const g=new T.PlaneGeometry(width,9,7,8).toNonIndexed()
+      const p=g.attributes.position
+      for(let i=0;i<p.count;i++){
+        const u=p.getX(i),v=p.getY(i)
+        const wave=Math.sin(u*13.73+v*27.13+seed+u*v*4.83)
+        const edge=Math.abs(Math.abs(u)-width/2)<.001
+        p.setZ(i,edge?.36:.49+.41*wave)
+      }
+      g.computeVertexNormals()
+      add(g,seed%2?0x514951:0x514e59,x,6.5,z,angle)
+      walls.push([x,2,z,angle?1.8:width,9,angle?width:1.8])
+    }
+    galleries({box,arch,cone,gem,block,crag})
     detailed=false
   }
   const updateBasins=basins(model,add,stone)

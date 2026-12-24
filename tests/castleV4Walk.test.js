@@ -535,3 +535,30 @@ test('L25: walk from orchard to treasury and back, drop under the mountain',()=>
     expect(castle.dryAt(b)).toBe(true)
   } finally {castle.dispose()}
 })
+
+test('L25b: walk the dogleg, both rock chambers and back without a second drop',()=>{
+  const castle=buildCastleV4(ground)
+  const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+  const motion=castle.traversal()
+  w.setTraversal(motion)
+  const [x,z]=plan.world(-42,70)
+  try {
+    expect(w.dropAt({x,y:11.5,z},{x:1,y:0,z:0},0)).toBe(true)
+    for(const [u,v] of [[-42,22],[-34,15],[-34,2],[-34,-20],[-52,-20],[-25,-20],[-34,-20],[-34,15],[-42,22],[-42,69]]){
+      const [X,Z]=plan.world(u,v)
+      for(let i=0;i<1300;i++){
+        const dx=X-w.state.x,dz=Z-w.state.z
+        if(Math.hypot(dx,dz)<.1)break
+        w.ride(1/60)
+        w.step(1/60,{forward:1,run:true,look:{yaw:Math.atan2(dx,dz)-w.state.yaw,pitch:0}})
+      }
+      expect(Math.hypot(X-w.state.x,Z-w.state.z),`target ${u},${v} at ${plan.local(w.state.x,w.state.z)}`).toBeLessThan(.1)
+      expect(w.state.y).toBeCloseTo(v===69?10:2)
+      if(v<24)expect(castle.dryAt({x:X,y:4.13,z:Z})).toBe(true)
+    }
+    for(const [u,v] of [[-46,-15],[-30,-25],[-40,-30.8],[-36.2,18.5]]){
+      const [X,Z]=plan.world(u,v)
+      expect(motion.clear(X,2,Z,1.7,.255)).toBe(false)
+    }
+  } finally {castle.dispose()}
+})
