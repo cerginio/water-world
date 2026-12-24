@@ -37,7 +37,7 @@ export function shelter(roots) {
   }};
 }
 
-export function downpour(roots) {
+export function downpour(roots, interior) {
   const roof=shelter(roots), geo=new THREE.BufferGeometry();
   const points=[];
   for(let i=0;i<24000;i++) {
@@ -48,20 +48,22 @@ export function downpour(roots) {
   const motion=new THREE.Vector3();
   const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
     uniforms:{strength:{value:0},motion:{value:motion}, roofs:{value:roof.texture}, extent:{value:roof.extent}},
-    vertexShader:`uniform vec3 motion; varying vec3 world;
-      void main(){
+    vertexShader:`uniform vec3 motion; varying vec3 vWorld;
+      void main() {
         vec3 span=vec3(44.,26.,44.);
         vec3 end=vec3(.39,-.52,.13)*float(gl_VertexID%2);
-        world=mod(position*span+motion-cameraPosition+.5*span,span)-.5*span+cameraPosition+end;
-        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+        vWorld=mod(position*span+motion-cameraPosition+.5*span,span)-.5*span+cameraPosition+end;
+        gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
       }`,
-    fragmentShader:`uniform float strength; uniform sampler2D roofs; uniform float extent; varying vec3 world;
-      void main(){
-        if(world.y<max(0.,texture2D(roofs,world.xz/extent+.5).r)) discard;
-        float d=distance(world,cameraPosition);
+    fragmentShader:`uniform float strength; uniform sampler2D roofs; uniform float extent; varying vec3 vWorld;
+      void main() {
+        if(vWorld.y<max(0.,texture2D(roofs,vWorld.xz/extent+.5).r)) discard;
+        float d=distance(vWorld,cameraPosition);
         gl_FragColor=vec4(.54,.71,.86,strength*.27*smoothstep(.35,2.,d)*(1.-smoothstep(8.,22.,d)));
       }`});
+  // Vault models load separately and are absent from the static roof atlas.
+  interior.clipWater(mat);
   const mesh=new THREE.LineSegments(geo,mat);
   mesh.name='Lagoon rain'; mesh.frustumCulled=false;
-  return {mesh,motion,covered:roof.covered,dispose(){mesh.removeFromParent();roof.texture.dispose();geo.dispose();mat.dispose();}};
+  return {mesh,motion,covered:p=>interior.dryAt(p)||roof.covered(p),dispose(){mesh.removeFromParent();roof.texture.dispose();geo.dispose();mat.dispose();}};
 }

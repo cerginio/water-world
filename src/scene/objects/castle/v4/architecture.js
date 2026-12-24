@@ -1064,13 +1064,19 @@ export function architecture(ground, underground=true){
     }
     function crag(x,z,width,angle,seed){
       // Continuous edges at each seam, irregular facets within the wall slab.
-      const g=new T.PlaneGeometry(width,9,7,8).toNonIndexed()
+      const g=new T.PlaneGeometry(width,9,Math.ceil(width/1.35),10).toNonIndexed()
       const p=g.attributes.position
       for(let i=0;i<p.count;i++){
         const u=p.getX(i),v=p.getY(i)
         const wave=Math.sin(u*13.73+v*27.13+seed+u*v*4.83)
         const edge=Math.abs(Math.abs(u)-width/2)<.001
-        p.setZ(i,edge?.36:.49+.41*wave)
+        const rim=Math.abs(v)>4.49
+        const ridge=Math.sin(u*.87+seed+v*.45)
+        if(!edge && !rim){
+          p.setX(i,u+.21*wave)
+          p.setY(i,v+.19*Math.sin(u*7.9+v*3.1))
+        }
+        p.setZ(i,edge ? .36 : .48+.24*wave+.17*ridge)
       }
       g.computeVertexNormals()
       add(g,seed%2?0x514951:0x514e59,x,6.5,z,angle)

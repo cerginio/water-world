@@ -1,3 +1,4 @@
+import { bays } from './underground.js'
 import { traversal } from './traverse.js'
 import { reefWater } from './reefWater.js'
 import { marine } from './marine.js'
@@ -83,8 +84,15 @@ export function buildCastleV4(terrain, dunes = false, underground = true) {
   function resolveWalk(from,to,radius) {
     const [x,z] = local(to.x,to.z)
     if (x > 110 || x < -85 || z < -95 || z > 185) return
+    if(from.y>=1.7 && from.y<6){
+      const surface=vaultGround(x,z,to,radius,from)
+      if(surface===null)return null
+      if(surface)return {x:to.x,z:to.z,y:surface.height,normal:surface.normal}
+    }
     const [u,v] = local(from.x,from.z)
-    const here = floorAt(u,v,from.y)
+    // A substep can start on the final sloping centimetres of a vault ramp.
+    const ramp = from.y>=1.7 && from.y<6 ? vaultGround(u,v,from,radius) : undefined
+    const here = ramp?.height ?? floorAt(u,v,from.y)
     const aboard = here !== undefined && Math.abs(here-from.y) < .02
     const entry = atBeach(x,z) || (x>=dunesEdge.x-.3 && Math.abs(z-dunesEdge.z)<dunesEdge.half-.2)
     const next = floorAt(x,z,from.y)
@@ -110,6 +118,18 @@ export function buildCastleV4(terrain, dunes = false, underground = true) {
 
   const dry=dryInterior(model,underground)
   // All overlapping vertical spans, not just the floor nearest the old feet.
+  const vaults=[]
+  function vaultGround(x,z,to,radius,from=to){
+    if(underground && !vaults.length && bays.some(b=>Math.abs(x-b.x)<.3+radius && Math.abs(z-b.z)<3.5))return null
+    for(const {bay,vault} of vaults){
+      const depth=(x-bay.x)*bay.front, side=Math.abs(z-bay.z)
+      if(depth>3.7 || depth< -9.7 || side>5.6)continue
+      if(vault.moving && depth>-.8 && depth<3.35 && side<2.2)return null
+      if(!vault.pathClear(from,to,radius))return null
+      const surface=vault.floorAt(to.x,to.z)
+      if(surface)return surface
+    }
+  }
   function intervals(X,Z,r){
     const [x,z]=local(X,Z), result=[]
     const touches=cell=>contains(cell,x,z)||cell.some((p,j)=>nearSegment(p,cell[(j+1)%4],x,z,r))
@@ -129,12 +149,15 @@ export function buildCastleV4(terrain, dunes = false, underground = true) {
       if(across<=width/2-.25+r)result.push([base-.82-margin,base-.24+margin])
       if(across>=width/2-.1-r)result.push([base-.82-margin,base+passageHeight+margin])
     }
+    const surface=vaultGround(x,z,{x:X,z:Z},r)
+    if(surface===null)result.push([1.8,9.25])
+    else if(surface)result.push([1.8,surface.height])
     return result
   }
   const [x,z] = world(109,dunes ? 4 : 38)
   const [cx,cz] = world(92,184), [tx,tz] = world(0,-9)
   return {
-    group:model, resolveWalk, updateBasins, ...dry, traversal:()=>traversal(intervals,dry.dryAt),
+    vaults, group:model, resolveWalk, updateBasins, ...dry, traversal:()=>traversal(intervals,dry.dryAt),
     updateMarine({x,y,z},time,frame=null) {
       updateFlames(time)
       const distance=Math.hypot(x-reefX,y,z-reefZ)

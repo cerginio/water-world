@@ -1,6 +1,13 @@
 import { world } from './plan.js'
 
 // Palace coordinates. The two cave wings share the central return aisle.
+// Local X points into the room when multiplied by front.
+export const bays = [
+  {id:'royal',x:-34.8,z:32,front:-1,mode:'niches'},
+  {id:'west',x:-57.4,z:-20,front:1,mode:'hanging'},
+  {id:'east',x:-22.6,z:-20,front:-1,mode:'mixed'},
+]
+
 export const halls = [
   { id:'royal', name:'Скарбниця', x:-40,z:32,w:18,d:16 },
   { id:'gallery', name:'Галерея', x:-34,z:2,w:14,d:20 },
@@ -66,7 +73,7 @@ export function galleries({box,arch,cone,gem,block,crag}){
     const cave=id==='cave', top=cave?11:10
     block(cave?0x67594c:0x968670,x,1.62,z,w,.38,d,0,true)
     box(slate,x,top,z,w,.5,d,true)
-    for(const sign of [-1,1])box(slate,x+sign*(w/2-.2),2,z,.4,top-2,d,true)
+    if(!cave)for(const sign of [-1,1])box(slate,x+sign*(w/2-.2),2,z,.4,top-2,d,true)
   }
   box(brass,-34,2,2,.09,.014,20)
   for(let i=0;i<5;i++){
@@ -81,8 +88,19 @@ export function galleries({box,arch,cone,gem,block,crag}){
   }
   box(slate,-40,2,-30.8,38,9,.4,true)
   for(const sign of [-1,1]){
-    const x=-40+sign*18.6
-    crag(x,-20,21.2,-sign*Math.PI/2,sign+3)
+    // Align the rock face with the room-side edge of the vault surround.
+    const x=-40+sign*17
+    for(const side of [-1,1])crag(x,-20+side*8.3,4.6,-sign*Math.PI/2,sign+3)
+  }
+  for(const {x,z,front,id} of bays){
+    const royal=id==='royal', half=royal?8:11, top=royal?9.8:11
+    const stone=royal?ochre:front>0?0x39716f:0x914f37
+    for(const side of [-1,1]){
+      box(stone,x+front*.21,2,z+side*(half+3.4)/2,.4,top-2,half-3.4,true)
+      box(brass,x+front*.45,2,z+side*3.48,.08,5.6,.18)
+    }
+    box(stone,x+front*.21,7.6,z,.4,top-7.6,6.8,true)
+    box(brass,x+front*.45,7.6,z,.08,.18,7.14)
   }
   crag(-40,-30.6,37.2,0,3)
   box(brass,-34,2,-14.5,.09,.014,11)
@@ -130,13 +148,13 @@ export function treasury({floor,box,arch,candle,cone,gem}) {
   floor(x,2,z,w,d,ash)
   box(rock,x,9.8,z,w,.6,d,true)
   box(brass,-42,2,28,.09,.014,8)
-  for(const X of [-48.8,-31.2])box(rock,X,2,z,.4,7.8,d,true)
+  box(rock,-48.8,2,z,.4,7.8,d,true)
   for(const [X,W] of [[-46.3,5.4],[-35.7,9.4]])box(rock,X,2,39.8,W,7.8,.4,true)
   box(rock,-42,5.9,39.8,3.2,3.9,.4,true)
   arch(-42,2,39.8,3.2,3.95,false)
-  for(const Z of [26,32,38]){
-    arch(x,2,Z,12,7.8,false)
-    for(const X of [-46,-34]){
+  for(const Z of [26,28,38]){
+    arch(-41.25,2,Z,9.5,7.8,false)
+    for(const X of [-46,-36.5]){
       box(rock,X,2,Z,.84,3,.84,true)
       cone(brass,X,5,Z,.68,.65,.18)
       for(const dz of [-.48,.48])candle(X,5.18,Z+dz)

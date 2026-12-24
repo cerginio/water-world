@@ -2,7 +2,23 @@ import {expect,test} from 'vitest';
 import {Mesh,BoxGeometry,Vector3} from 'three';
 import {override,gust} from '../src/scene/objects/castle/v4/storm.js';
 import {advance} from '../src/scene/objects/castle/v4/lens.js';
-import {shelter} from '../src/scene/objects/castle/v4/rain.js';
+import {shelter,downpour} from '../src/scene/objects/castle/v4/rain.js';
+import {dryInterior} from '../src/scene/objects/castle/v4/dryInterior.js';
+
+test('L25c: rain and lens respect vaults even without any roof meshes',()=>{
+  const interior=dryInterior(new Scene());
+  const rain=downpour([],interior);
+  try {
+    const mat=rain.mesh.material;
+    expect(mat.fragmentShader).toContain('uCastleDry[i] * vec4(vWorld');
+    for(const [x,z] of [[-32,32],[-34,2],[-38,18.5],[-60,-20],[-20,-20]]){
+      const p=new Vector3(x,3.6,z);
+      expect(rain.covered(p)).toBe(true);
+      expect(mat.uniforms.uCastleDry.value.some(m=>p.clone().applyMatrix4(m).toArray().every(n=>Math.abs(n)<=1))).toBe(true);
+      expect(rain.covered(new Vector3(x,25,z))).toBe(false);
+    }
+  } finally {rain.dispose()}
+});
 
 for(const speed of [3,20]) test(`storm restores ${speed} m/s and moving sky`,()=>{
   const ocean={params:{windSpeed:speed,windDirection:-45,waveScale:.18,swellDirection:0,swellWindSpeed:8,fetchKm:120,foamRecovery:.7,choppiness:.8}},spray={params:{amount:.6,size:.3}};

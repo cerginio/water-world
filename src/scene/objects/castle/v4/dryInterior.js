@@ -1,4 +1,4 @@
-import { links, halls } from './underground.js'
+import { links, halls, bays } from './underground.js'
 import { Matrix4, Vector3 } from 'three'
 import { places, seaPassages, passageHeight } from './plan.js'
 
@@ -28,6 +28,7 @@ export function dryInterior(model,underground=true) {
   boxes.push(...cuts)
   // Below the surveyed rock cover: clip water, not the mountain surface.
   if(underground){
+    for(const {x,z,front} of bays)boxes.push(volume(x-front*4.7,1.8,z,9.6,10.8,0,0,7.5))
     for(const {x,z,d,k} of links)boxes.push(volume(x,1.8,z,4,d+.02,0,0,4.4,k))
     for(const {x,z,w,d,id} of halls.slice(1))boxes.push(volume(x,1.8,z,w,d,0,0,id==='cave'?9.2:8.2))
   }
@@ -56,7 +57,7 @@ export function dryInterior(model,underground=true) {
   function clipWater(material) {
     material.uniforms.uCastleDry = { value: boxes }
     const entry = 'void main() {'
-    if (!material.fragmentShader.includes(entry)) throw new Error('Missing ocean fragment entry')
+    if (!material.fragmentShader.includes(entry)) throw new Error('Missing dry-volume fragment entry')
     material.fragmentShader = material.fragmentShader.replace(entry, `
 uniform mat4 uCastleDry[${boxes.length}];
 void main() {

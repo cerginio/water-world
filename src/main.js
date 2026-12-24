@@ -78,6 +78,8 @@ const siteV4 = wantsV4 && !vaultPlacement && !args.has('castle-preview') ? prepa
 if (wantsV4 && !siteV4) console.warn('[castle-v4] Skipping conflicting preview');
 /** @type {ReturnType<typeof import('./scene/objects/castle/v4/index.js').buildCastleV4> | undefined} */
 let castleV4, storyGallery, atlas;
+/** @type {Awaited<ReturnType<typeof import('./scene/objects/castle/v4/vaults.js').installVaults>> | undefined} */
+let castleVaults;
 const map = siteV4 ? siteV4.map : vaultPlacement
   ? { ...baseMap, heightAt: withVaultFoundation(baseMap.heightAt, vaultPlacement, ISLAND_SIZE / TERRAIN_SEGMENTS) }
   : baseMap;
@@ -458,7 +460,7 @@ function miniAction() {
   return minis.carried ? minis.put(s) : null;
 }
 function pictureSlot(holder) {
-  const vaultMount = vaultPreview?.storageTarget(holder, walkerHost.walker.eyes().position.y);
+  const vaultMount = (vaultPreview ?? castleVaults)?.storageTarget(holder, walkerHost.walker.eyes().position.y);
   const mount = vaultMount ?? castlePreview?.studioTarget(holder);
   const stored = mount && minis.items.find((item) => item.mount?.id === mount.id);
   return { mount, stored, inVault: !!vaultMount };
@@ -1482,6 +1484,7 @@ function tick(now) {
   rig.update(dt);
   stations.update();
   vaultPreview?.update(dt);
+  castleVaults?.update(dt);
   renderFrame(dt);
   castleTours?.afterRender();
   frames++;
@@ -1564,6 +1567,7 @@ window.app.lifecycle = {
       castleTours = undefined;
       castlePreview?.dispose();
       castlePreview = undefined;
+      castleVaults?.dispose();
       atlas?.dispose();
       atlas = undefined;
       storyGallery?.dispose();
@@ -1639,6 +1643,14 @@ const castleOpening = siteV4 ? import('./scene/objects/castle/v4/index.js').then
   }
   scene.add(castleV4.group);
   if (!args.has('story') && !args.has('tiles')) showCastleV4();
+  void import('./scene/objects/castle/v4/vaults.js').then(async ({installVaults}) => {
+    if (disposed) return;
+    const network = await installVaults(scene,camera,renderer.domElement,terrain.patchProp,env.sun.direction,
+      () => walkerHost?.mode === 'eyes' ? walkerHost.state : null, () => sceneLocale);
+    if (disposed || !castleV4) { network.dispose(); return; }
+    castleVaults = network;
+    castleV4.vaults.push(...network.items);
+  }).catch(error => console.error('[Lagoon vaults]',error));
 }) : previewCastle ? Promise.all([
   import('./scene/objects/castle/index.js'), import('./scene/objects/castle/tour.js'), import('./scene/objects/castle/tourRoutes.js'),
 ]).then(([{ buildCastle, previewSpawn, previewShot }, { createCastleTours }, { exteriorTour, mainGateTour }]) => {

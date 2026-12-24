@@ -213,3 +213,31 @@ test('full-width hanging rails offer twelve distinct upright mounts selected by 
     storage.dispose();
   }
 });
+
+test('mixed vault: only the shelf wall blocks walking, both visible walls accept mounts', () => {
+  const room = new Group();
+  room.scale.setScalar(vaultScale);
+  const storage = addVaultStorage(room);
+  try {
+    storage.setMode('mixed');
+    const visible = [];
+    room.traverseVisible(o => visible.push(o.name));
+    expect(visible.filter(n => n === 'vault_picture_back')).toHaveLength(6);
+    expect(visible.filter(n => n === 'vault_niche_back')).toHaveLength(1);
+    expect(storage.walkObstacles()).toHaveLength(1);
+    expect(storage.walkObstacles()[0][2]).toBeCloseTo(vaultRoom.minZ);
+    const ids = new Set();
+    for (const sign of [1,-1]) {
+      const wall = sign > 0 ? vaultRoom.minZ : vaultRoom.maxZ;
+      const eye = room.localToWorld(new Vector3((vaultRoom.minX + vaultRoom.maxX)/2,
+        vaultRoom.floorY + 2.45, wall + sign * 3.8));
+      const target = storage.target({ x:eye.x, z:eye.z, yaw:sign > 0 ? Math.PI : 0, pitch:0 }, eye.y);
+      expect(target?.onShelf).toBe(sign > 0);
+      ids.add(target.id);
+    }
+    expect(ids.size).toBe(2);
+    storage.setMode('hanging');
+    expect(storage.walkObstacles()).toHaveLength(0);
+    expect(room.getObjectByName('vault_hanging_rail').children.every(o => o.visible)).toBe(true);
+  } finally { storage.dispose(); }
+});

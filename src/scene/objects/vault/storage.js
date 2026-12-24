@@ -85,16 +85,20 @@ export function addVaultStorage(room) {
   }
 
   let mode = 'niches';
+  const middleZ = (vaultRoom.minZ + vaultRoom.maxZ) / 2;
+  const mixedObstacles = nicheObstacles.slice(0, 1); // minZ wall only
   function setMode(value) {
-    mode = value === 'hanging' ? 'hanging' : 'niches';
-    niches.visible = mode === 'niches';
-    hanging.visible = mode === 'hanging';
+    mode = value === 'hanging' || value === 'mixed' ? value : 'niches';
+    niches.visible = mode !== 'hanging';
+    hanging.visible = mode !== 'niches';
+    for (const mesh of niches.children) mesh.visible = mode !== 'mixed' || mesh.position.z < middleZ;
+    for (const mesh of hanging.children) mesh.visible = mode !== 'mixed' || mesh.position.z > middleZ;
   }
   setMode(mode);
 
   return {
     setMode,
-    walkObstacles: () => mode === 'niches' ? nicheObstacles : [],
+    walkObstacles: () => mode === 'mixed' ? mixedObstacles : mode === 'niches' ? nicheObstacles : [],
     /** @param {{x: number, z: number, yaw: number, pitch: number, flight?: boolean}} holder @param {number} eyeY */
     target(holder, eyeY) {
       if (holder.flight) return null;
@@ -103,7 +107,7 @@ export function addVaultStorage(room) {
           origin.z < vaultRoom.minZ || origin.z > vaultRoom.maxZ) return null;
       const forward = new Vector3(Math.sin(holder.yaw), 0, Math.cos(holder.yaw))
         .transformDirection(room.matrixWorld.clone().invert());
-      const onShelf = mode === 'niches';
+      const onShelf = mode === 'niches' || (mode === 'mixed' && forward.z < 0);
       const reach = 2.25 / vaultScale;
       const slope = Math.tan(holder.pitch);
       const halfWidth = (onShelf ? nicheWidth : pictureWidth) / 2;

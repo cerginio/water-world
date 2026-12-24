@@ -562,3 +562,43 @@ test('L25b: walk the dogleg, both rock chambers and back without a second drop',
     }
   } finally {castle.dispose()}
 })
+
+test('L25c: vault ramps hand feet back to the hall, not the mountain',async()=>{
+  const {Group}=await import('three')
+  const {bays}=await import('../src/scene/objects/castle/v4/underground.js')
+  const {placement,sector}=await import('../src/scene/objects/castle/v4/vaults.js')
+  const {createVaultSurfaces}=await import('../src/scene/objects/vault/surfaces.js')
+  const {vaultScale,vaultOpening,vaultMountOffset,vaultShell,vaultOriginX}=await import('../src/scene/objects/vault/layout.js')
+  const castle=buildCastleV4(ground)
+  try {
+    for(const bay of bays){
+      const p=placement(bay),root=new Group(),model=new Group(),hinge=new Group()
+      root.position.set(p.x,p.y+vaultMountOffset,p.z)
+      root.rotation.y=Math.atan2(-p.frontZ,p.frontX)
+      model.position.set(-vaultOriginX*vaultScale,-vaultShell.bottomY*vaultScale,-vaultOpening.z*vaultScale)
+      model.scale.setScalar(vaultScale)
+      root.add(model);model.add(hinge);root.updateMatrixWorld(true)
+      const vault=createVaultSurfaces(model,hinge)
+      castle.vaults.push({bay,vault})
+      const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+      w.setTraversal(castle.traversal())
+      const [x,z]=plan.world(bay.x+bay.front*4.2,bay.z),[X,Z]=plan.world(bay.x,bay.z)
+      expect(w.dropAt({x,y:3.55,z},{x:X-x,y:0,z:Z-z},0)).toBe(true)
+      expect(sector(bay,w.state)).toEqual({near:true,unsafe:false})
+      expect(sector(bay,{x:X,y:2,z:Z}).unsafe).toBe(true)
+      expect(vault.pathClear(w.state,{x:p.x,z:p.z},.255)).toBe(false)
+      // Isolate walking surfaces from the animated leaf (exercised in Chrome).
+      hinge.position.z+=12;root.updateMatrixWorld(true);vault.update()
+      for(const sign of [1,-1]){
+        for(let i=0;i<60;i++){
+          w.ride(1/60);w.step(1/60,{forward:sign,run:true})
+          expect(w.state.y).toBeLessThan(3)
+          expect(castle.dryAt(w.eyes().position)).toBe(true)
+        }
+        if(sign===1)expect(vault.occupies(w.state.x,w.state.z)).toBe(true)
+      }
+      expect(Math.hypot(w.state.x-x,w.state.z-z)).toBeLessThan(.01)
+      expect(w.state.y).toBeCloseTo(2)
+    }
+  } finally {castle.dispose()}
+})

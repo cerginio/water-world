@@ -64,12 +64,13 @@ function bindHandleTap(canvas, camera, model, handle, onHandleTap) {
  * @param {ReturnType<typeof import('../lagoon.js').lagoonVaultPlacement>} placement
  * @param {(material: import('three').Material) => void} patchProp
  * @param {Vector3} sunDirection
- * @param {{ groundAt: (x: number, z: number) => { height: number } | null, storageMode: string }} options
+ * @param {{ groundAt: (x: number, z: number) => { height: number } | null, storageMode: string, shared?: Awaited<ReturnType<typeof import('./mechanism.js').vaultSource>> }} options
  */
-export async function loadVault(placement, patchProp, sunDirection, { groundAt, storageMode }) {
-  const { model, mechanism, storage, disposeRoomDetails } = await loadVaultModel();
+export async function loadVault(placement, patchProp, sunDirection, { groundAt, storageMode, shared }) {
+  const { model, mechanism, storage, disposeRoomDetails } = await loadVaultModel(shared);
   storage.setMode(storageMode);
   const lighting = createVaultLighting(model, sunDirection);
+  if (shared) lighting.setCameraLight(true);
   const group = new Group();
   group.name = 'lagoon-vault';
   group.position.set(placement.x, placement.y + vaultMountOffset, placement.z);
@@ -81,7 +82,7 @@ export async function loadVault(placement, patchProp, sunDirection, { groundAt, 
   mount.add(model);
   group.add(mount);
   model.updateWorldMatrix(true, true);
-  const disposeApproach = addVaultApproach(model, groundAt);
+  const disposeApproach = shared ? () => {} : addVaultApproach(model, groundAt);
 
   const materials = new Set();
   model.traverse((object) => {
@@ -127,6 +128,13 @@ export async function loadVault(placement, patchProp, sunDirection, { groundAt, 
     group,
     ...surfaces,
     storageTarget: storage.target,
+    toggle: toggleVaultDoor,
+    get moving() { return mechanism.time !== targetTime; },
+    get opened() { return mechanism.time === vaultCycle.open && targetTime === vaultCycle.open; },
+    bindHandle(canvas, camera, toggle) {
+      unbind();
+      unbind = bindHandleTap(canvas, camera, model, mechanism.handle, toggle);
+    },
     /** @param {HTMLCanvasElement} canvas @param {import('three').Camera} camera */
     bind(canvas, camera) {
       unbind();

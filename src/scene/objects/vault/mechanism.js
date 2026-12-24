@@ -17,8 +17,23 @@ export const vaultCycle = {
   get locked() { return this.closed + unlockDuration; },
 };
 
-export async function loadVaultModel() {
-  const { scene: model, animations } = await new GLTFLoader().loadAsync(modelUrl);
+export const vaultSource = () => new GLTFLoader().loadAsync(modelUrl);
+
+/** @param {Awaited<ReturnType<typeof vaultSource>>} [shared] */
+export async function loadVaultModel(shared) {
+  const { scene, animations } = shared ?? await vaultSource();
+  const model = shared ? scene.clone() : scene;
+  // Geometry and clips are immutable. Each lighting patch owns its uniforms.
+  if (shared) {
+    const materials = new Map();
+    const copy = m => {
+      if (!materials.has(m)) materials.set(m, m.clone());
+      return materials.get(m);
+    };
+    model.traverse(o => {
+      if (o instanceof Mesh) o.material = Array.isArray(o.material) ? o.material.map(copy) : copy(o.material);
+    });
+  }
   const mechanism = createVaultMechanism(model, animations);
   model.updateMatrixWorld(true);
   const bolts = model.getObjectByName('locking_bolts');
@@ -31,7 +46,7 @@ export async function loadVaultModel() {
   const retracted = worldToModel.multiply(bolts.matrixWorld);
   mechanism.seek(0);
   originalRoom.removeFromParent();
-  originalRoom.geometry.dispose();
+  if (!shared) originalRoom.geometry.dispose();
   const { room, storage, dispose } = buildVaultArchitecture(model);
   model.updateMatrixWorld(true);
   const disposeReceivers = addVaultBoltReceivers(model, room, bolts, extended, retracted);

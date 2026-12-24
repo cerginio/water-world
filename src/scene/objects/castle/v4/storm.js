@@ -156,7 +156,8 @@ export function weatherButtons({root,locale,quiet,scene,decor,castle,ocean,spray
     if(!castle()) return;
     if(!rain) {
       impacts=wallSpray(scene);
-      rain=downpour([castle().group,decor.getObjectByName('hut')].filter(Boolean));
+      const site=castle();
+      rain=downpour([site.group,decor.getObjectByName('hut')].filter(Boolean),site);
       wind=bendPalms(decor,castle().group); water=lens(); bolt=lightning(); scene.add(rain.mesh,bolt);
     }
     foam=surface.uniforms.uFoam.value.clone();
