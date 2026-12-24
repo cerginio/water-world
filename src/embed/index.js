@@ -43,10 +43,29 @@ export function startEmbed({ app, spawn, target = window }) {
     if (controller.signal.aborted) return;
     const failed = world.failed();
     if (failed) { server.emit('scene.failed', { reason: failed }); return; }
+    connectRoute(world,server,options);
+  }).catch((err) => server.emit('scene.failed', { reason: err.reason ?? 'failed', message: String(err.message) }));
+  return { server, commands };
+}
+
+function connectRoute(world,server,options) {
     for (const type of RAFT_EVENTS) world.raft.addEventListener(type, (e) => server.emit(`raft.${type}`, plain(e.detail)), options);
     for (const type of MINI_EVENTS) world.minis?.addEventListener(type, (e) => server.emit(`minis.${type}`, plain(e.detail)), options);
     world.fates.addEventListener('change', (e) => server.emit('fate.change', plain(e.detail)), options);
     server.emit('scene.ready', { story: world.story(), fingerprint: world.fingerprint(), map: world.map?.() ?? 'island' });
-  }).catch((err) => server.emit('scene.failed', { reason: err.reason ?? 'failed', message: String(err.message) }));
-  return { server, commands };
+}
+
+// Same commands and route events in-process, without a postMessage listener.
+export function galleryHost(app,spawn) {
+  const world=worldFromApp({app,spawn}), commands=createCommands(world);
+  const listeners=new Set(), controller=new AbortController();
+  return {
+    on(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
+    async call(name,args={}){
+      try { return {ok:true,value:await commands[name](args)}; }
+      catch(error){return {ok:false,reason:error.reason ?? 'failed'};}
+    },
+    start(){connectRoute(world,{emit(name,data){for(const fn of listeners)fn(name,data);}},{signal:controller.signal});},
+    dispose(){controller.abort();listeners.clear();},
+  };
 }

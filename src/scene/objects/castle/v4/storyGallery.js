@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { reflect } from './storyReflection.js';
 import { local } from './plan.js';
 import { storyActions } from './storyActions.js';
 import { createStoryCatalog } from '../../../../catalog/index.js';
 import { storyRelief } from './storyRelief.js';
 import { storySession } from './storySession.js';
-import { restoreLog, tick } from '../../../../../shared/questLog.js';
-import { openQuestStore, storyProgress, logKey, TASK_IDS } from '../../../../../shared/questStore.js';
+import { restoreLog } from '../../../../../shared/questLog.js';
+import { openQuestStore, storyProgress, logKey } from '../../../../../shared/questStore.js';
 
 
 function monitor(group, title) {
@@ -41,41 +40,13 @@ function monitor(group, title) {
   return face;
 }
 
-const taskNames = {
-  "find": {
-    "uk": "Знайти частини",
-    "en": "Find the parts",
-    "es": "Encontrar las partes"
-  },
-  "water": {
-    "uk": "Повернути воді",
-    "en": "Return them to the water",
-    "es": "Devolverlas al agua"
-  },
-  "sea": {
-    "uk": "Вийти в море",
-    "en": "Go out to sea",
-    "es": "Salir al mar"
-  },
-  "fate": {
-    "uk": "Вирішити долю кадру",
-    "en": "Decide a frame's fate",
-    "es": "Decidir el destino de un cuadro"
-  },
-  "note": {
-    "uk": "Записати думку",
-    "en": "Write a thought down",
-    "es": "Anotar un pensamiento"
-  }
-};
-
 const labels = {
   uk: ['Галерея історій','Історії','Квести','Прогрес','Далі','Вибрати','Назад','Почати','Продовжити','Ще немає збереження','Відкрити','Каталог порожній','Не вдалося завантажити','Картки'],
   en: ['Story gallery','Stories','Quests','Progress','Next','Select','Back','Start','Continue','No save yet','Open','Empty catalog','Could not load','Cards'],
   es: ['Galería de historias','Historias','Misiones','Progreso','Siguiente','Elegir','Atrás','Empezar','Continuar','Sin partida','Abrir','Catálogo vacío','Error al cargar','Tarjetas'],
 };
 
-export function mountGallery(group, locale, selected, renderer) {
+export function mountGallery(group, locale, selected, renderer, route, endRoute) {
   const words = () => labels[locale()] ?? labels.en;
   const face = monitor(group, words()[0]);
 
@@ -93,8 +64,19 @@ export function mountGallery(group, locale, selected, renderer) {
     const relief = await storyRelief(payload, signal);
     const frames = relief.source.model.frames.map(({id},index) => ({id, index}));
     const log = restoreLog(saved, {story:item.id, fingerprint:payload.fingerprint, frames});
-    return {...relief, item, key, log};
+    let host,product;
+    try {
+      let module;
+      document.dispatchEvent(new CustomEvent('lagoon:quest-panel',{detail:{mount(value){module=value;}}}));
+      const ui=await module;
+      host=await route(item.id,signal);
+      signal.throwIfAborted();
+      const entry={...relief,item,key,log,product:null,dispose(){product.dispose();host.dispose();relief.dispose();}};
+      product=ui.mount({host,locale,changed:next=>{entry.log=next;}});
+      entry.product=product;host.start();return entry;
+    } catch(error){host?.dispose();product?.dispose();relief.dispose();throw error;}
   }, next => {
+    if (!next && session.current) endRoute();
     face.material = next ? paper : original;
     if (next) { next.root.position.z = -2; draw(next); }
   });
@@ -122,80 +104,17 @@ export function mountGallery(group, locale, selected, renderer) {
       renderer.setClearColor(color,alpha);
     }
   }
-  const reflection = () => ({
-    uk:['Що відгукнулося в цій історії?', 'Зберегти думку', 'Мої думки'],
-    en:['What stayed with you from this story?', 'Save thought', 'My thoughts'],
-    es:['¿Qué te dejó esta historia?', 'Guardar reflexión', 'Mis reflexiones'],
-  }[locale()]);
   function controls() {
     const current = session.current;
     if (!current) return home();
     const {item,root,index} = current;
     const [,change,end] = actions();
     show(item.title || item.slug, `${index+1} / ${root.children.length}`,
-      [change, home, "switch"], [2, () => tasks()], [end, () => { session.end(); panel.close(); }, "end"]);
+      [searchLabel(),inspect], [change, home, "switch"], [2, () => tasks()], [end, () => { session.end(); panel.close(); }, "end"]);
   }
-  function tasks(portable = false) {
-    const current = session.current;
-    const context = storyActions(position,current);
-    const back = portable ? [actions()[5], () => panel.close()] : [6,controls];
-    const extra = context.inspect ? [[searchLabel(),inspect]] : [];
-    const heading = () => `${words()[2]} · ${storyActions(position,current).progress}`;
-    show(heading(),current.item.title,[reflection()[2], () => notes(portable),'notes'],...extra,back);
-    const first = panel.querySelector('button');
-    for (const id of TASK_IDS) {
-      const task = current.log.tasks[id];
-      if (task.status !== 'open') continue;
-      const row = document.createElement('label');
-      row.className = 'quest-row';
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.checked = task.auto || task.manual;
-      box.disabled = task.auto;
-      row.append(box, taskNames[id][locale()] ?? taskNames[id].en);
-      first.before(row);
-      box.onchange = async () => {
-        panel.inert = true;
-        try {
-          const next = tick(current.log,id,box.checked);
-          await (await store).put(current.key,next);
-          current.log = next;
-          panel.querySelector('h2').textContent = heading();
-        } catch { box.checked = task.manual; panel.querySelector('p').textContent = words()[12]; }
-        finally { panel.inert = false; }
-      };
-    }
+  function tasks() {
+    panel.close(); session.current.product.open();
   }
-  function notes(portable) {
-    const current = session.current;
-    const [prompt,save,label] = reflection();
-    const input = document.createElement('textarea');
-    input.rows = 3;
-    input.setAttribute('aria-label',prompt);
-    async function record() {
-      if (panel.inert || current !== session.current || !input.value.trim()) return;
-      panel.inert = true;
-      try {
-        const next = reflect(current.log,input.value);
-        await (await store).put(current.key,next);
-        current.log = next;
-        notes(portable);
-      } catch { panel.querySelector('p').textContent = words()[12]; }
-      finally { panel.inert = false; }
-    }
-    show(`${label} · ${current.item.title}`,prompt,[save,record,'primary'],[6,()=>tasks(portable)]);
-    const button = panel.querySelector('button');
-    button.className = 'primary';
-    button.disabled = true;
-    input.oninput = () => { button.disabled = !input.value.trim(); };
-    button.before(input);
-    for (const card of [...current.log.cards].reverse()) {
-      const note = document.createElement('blockquote');
-      note.textContent = card.text;
-      panel.append(note);
-    }
-  }
-
   const catalog = createStoryCatalog({}); // never replace the scene’s active story
   const launch = document.createElement('button');
   launch.id = 'galleryOpen';
@@ -266,7 +185,7 @@ export function mountGallery(group, locale, selected, renderer) {
         if (!signal.aborted) show(title,w[12],[6, () => session.current ? controls() : card(mode)]);
       }
     }
-    if (mode === 1) return show(title, w[1], [10, () => enter('story')], [2, () => choose(2,item)], back);
+    if (mode === 1) return show(title, w[1], [7, () => enter('quests')], [10, () => enter('story')], [2, () => choose(2,item)], back);
     show(title, '…', back);
     const {signal} = request = new AbortController();
     try {
@@ -296,7 +215,7 @@ export function mountGallery(group, locale, selected, renderer) {
   journal.hidden = true;
   document.body.append(journal);
   let position = null;
-  const available = () => storyActions(position, session.current, panel.open || panel.inert);
+  const available = () => storyActions(position, session.current, panel.open || panel.inert || session.current?.product.active());
   const searchLabel = () => ({uk:'Оглянути кадри', en:'Inspect frames', es:'Examinar cuadros'}[locale()]);
   function select(index) {
     const story = session.current;
@@ -309,7 +228,7 @@ export function mountGallery(group, locale, selected, renderer) {
   function inspect() {
     const story = session.current;
     if (!storyActions(position,story).inspect) return;
-    show(searchLabel(), story.item.title, [6, () => tasks(true)]);
+    show(searchLabel(), story.item.title, [6, () => tasks()]);
     const grid = document.createElement('div');
     grid.className = 'story-grid';
     story.root.children.forEach((_, i) => {
@@ -325,12 +244,12 @@ export function mountGallery(group, locale, selected, renderer) {
   const bindings = [
     [launch, 'monitor', 'M', controls],
     [advance, 'frame', 'N', () => select(session.current.index+1)],
-    [journal, 'journal', 'J', () => tasks(true)],
+    [journal, 'journal', 'J', () => tasks()],
   ];
   function invoke(name, action) {
     if (!available()[name] || document.querySelector('dialog[open]')) return false;
     action();
-    if (name !== 'frame') panel.showModal();
+    if (name === 'monitor') panel.showModal();
     return true;
   }
   for (const [button,name,key,action] of bindings) {
@@ -354,7 +273,7 @@ export function mountGallery(group, locale, selected, renderer) {
   };
   panel.onkeydown = e => e.stopPropagation();
   return {
-    active: () => panel.open,
+    active: () => panel.open || !!session.current?.product.active(),
     update(state) {
       if (state) {
         const [x,z] = local(state.x,state.z);

@@ -18,6 +18,9 @@
     <button id="pSky" type="button" title="Time one sky change step by step: atmosphere LUTs, cube faces, PMREM, sun shadow, ocean spectrum (SCENE-ENVIRONMENT E0). The scene pauses for a few seconds.">Measure sky</button>
     <div id="hud"></div>
   </div>
+  <script type="module">
+    document.addEventListener('lagoon:quest-panel', ({detail}) => detail.mount(import('./products/story-quest/gallery.js')));
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

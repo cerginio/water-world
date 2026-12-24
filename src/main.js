@@ -435,12 +435,12 @@ async function startWalk({ overview = true } = {}) {
 // under the sea it unfolds into the frame on the water (TileMiniatures.js).
 let minis = null;
 /** The loaded story's frames → miniatures (again, all of them); null without a story. */
-function layoutMinis() {
+function layoutMinis(origin = null) {
   if (!tiles.loaded) { minis?.clear(); return null; }
   minis ??= new TileMiniatures(tiles, { ground: storyGround, scene,
     pathClear: (from, to, radius) => vaultPreview?.pathClear(from, to, radius) ?? true,
     freeAt: (x, z, r) => deckClear(raft?.decks() ?? [], x, z, r) });
-  const spawn = walkerSpawn();
+  const spawn = origin ?? walkerSpawn();
   minis.layout(String(tiles.source), { x: spawn.x, z: spawn.z }, {
     blocked: (x, z) => map.blocked?.(x, z) || vaultPreview?.occupies(x, z),
   });
@@ -1475,7 +1475,7 @@ function tick(now) {
   fatesUpdate(dt);
   raftUpdate(dt);
   storyGallery?.update(walkerHost?.mode === 'eyes' ? walkerHost.state : null);
-  const readingMap = atlas?.update(walkerHost?.mode === 'eyes' && !tiles.loaded && !storyGallery?.active() ? walkerHost.state : null);
+  const readingMap = atlas?.update(walkerHost?.mode === 'eyes' && !storyGallery?.active() ? walkerHost.state : null);
   if (!readingMap && !castleTours?.playing && !storyGallery?.active()) walkerHost?.update(dt, now);
   raft?.pose(dt, walkerHost && walkerHost.mode !== 'off' ? walkerHost.state : null);
   minis?.update(dt, walkerHost?.mode === 'off' ? null : walkerHost?.state);
@@ -1636,7 +1636,18 @@ const castleOpening = siteV4 ? import('./scene/objects/castle/v4/index.js').then
     if (!args.has('entry')) castleSpawn = garden;
     if (args.get('entry') === 'stories') castleSpawn = stops.find(p => p.id === 'stories');
     atlas = mountAtlas(rig, () => sceneLocale);
-    storyGallery = mountGallery(castleV4.group, () => sceneLocale, args.get('selected'), renderer);
+    async function route(id,signal) {
+      const {galleryHost}=await import('./embed/index.js');
+      const source=await catalog.load(id,{signal});
+      signal.throwIfAborted();
+      await loadTiles(source);
+      if(!tiles.loaded) throw new Error(tiles.status);
+      const beach=castleV4.spawn;
+      layoutMinis(beach);
+      raftUpdate(0); fatesUpdate(0);
+      return galleryHost(window.app,()=>beach);
+    }
+    storyGallery = mountGallery(castleV4.group, () => sceneLocale, args.get('selected'), renderer, route, () => { minis?.clear(); void loadTiles('none'); });
     stations.setWalkStations(stops, () => castleV4 && !tiles.loaded && walkerHost?.mode === 'eyes' ? walkerHost.state : null,
       point => land(walkerHost.walker,point));
     if (mobile) moodPad.close();

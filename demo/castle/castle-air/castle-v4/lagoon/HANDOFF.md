@@ -4,7 +4,9 @@
 
 Архів 23.12.2026: [L1–L15](_archive/HANDOFF-phases-1-15.md) · [QA](_archive/QA-phases-1-15.md).
 
-Стан на 24.12.2026. L1–L24a, L25a, L25b, L25c, L26, L27, L28, L29, L30a і L30b закрито. Гілка `feat/terra`. [Напрям роботи](LANDSCAPE.md) — спочатку ландшафт, потім архітектура.
+Стан на 25.12.2026. L1–L24a, L25a, L25b, L25c, L26, L27, L28, L29, L30a, L30b і L31 закрито. Гілка `feat/terra`. [Напрям роботи](LANDSCAPE.md) — спочатку ландшафт, потім архітектура.
+
+~~31. L31. Story Quest у сцені.~~ — ЗАКРИТО 25.12.2026, [QA](QA.md#l31).
 
 > **Далі: L25 — спільна прогулянка (§6)**. Пройти до трьох сейфів без телепортації, перевірити перенесення речей і стики, повторити L20 з погодою та вимірами навантаження.
 
@@ -186,6 +188,7 @@ L14–L20 · [Увесь ансамбль, §9](ARCHITECTURE-SPEC.md). Пере�
 
 | Підсистема | Де | Призначення |
 |---|---|---|
+| Story Quest | `products/story-quest/gallery.js`, `src/embed/index.js`, `src/main.js`, `storyGallery.js`, `index.html` | Мініатюри на узбережжі, рюкзак, квести й картки з подій сцени |
 | Інтер’єри | `src/scene/objects/castle/v4/{architecture,interiors,pavilions,flames,index}.js` | Розміщення за ключами plan.js, колізії Walker, спільний шейдер полум’я від часу сцени |
 | Будиночок на мілині | `src/scene/lagoonDecor.js`, `src/scene/decor.js`, [карта §3](../../../../../docs/story-quest/ISLAND-MAPS-SPEC.md) | `hutPlan` задає настил і пандус для `hutWalk` у `src/main.js`. Не перекривати канал і сюжетні зони |
 | Шторм | `src/scene/objects/castle/v4/{storm,rain,lens,architecture}.js`, `src/main.js`, `src/ui/scene.css`, `src/engine/PostFX.js`, `src/water/{OceanSim,Spray}.js` | «Шторм» повертає попередній стан, «Тиша» веде прямо до A9. Укриття й оптика, пориви та дерева. `castleV4Storm.test.js`, QA-L24-1–2 |
