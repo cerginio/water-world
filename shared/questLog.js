@@ -21,7 +21,8 @@ export function createLog({ story, fingerprint = null, frames = [] }) {
  */
 export function restoreLog(saved, scene) {
   const fresh = createLog(scene);
-  if (!saved || saved.version !== QUEST_LOG_VERSION || saved.story !== scene.story) return fresh;
+  if (!saved || saved.version !== QUEST_LOG_VERSION || saved.story !== scene.story ||
+      (saved.fingerprint ?? null) !== fresh.fingerprint) return fresh;
   const tasks = { ...fresh.tasks };
   for (const id of TASK_IDS) if (saved.tasks?.[id]) tasks[id] = { ...fresh.tasks[id], ...saved.tasks[id] };
   return freeze({ ...fresh, found: [...(saved.found ?? [])], water: [...(saved.water ?? [])], sea: !!saved.sea,

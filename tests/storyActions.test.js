@@ -13,10 +13,10 @@ it('keeps only the journal away from the screen, including upstairs', () => {
     expect(a).toMatchObject({journal:false,monitor:false,frame:false,inspect:false});
   }
 });
-it('offers frame search only for the current search step on a multi-frame screen', () => {
+it('keeps frame browsing independent of task progress', () => {
   expect(storyActions(screen,story)).toMatchObject({step:'find',inspect:true,progress:'0/5'});
   expect(storyActions(screen,{...story,root:{children:[{}]}}).inspect).toBe(false);
   const log = tick(story.log,'find');
-  expect(storyActions(screen,{...story,log})).toMatchObject({inspect:false,frame:true,step:'water',progress:'1/5'});
+  expect(storyActions(screen,{...story,log})).toMatchObject({inspect:true,frame:true,step:'water',progress:'1/5'});
   expect(storyActions(screen,{...story,log:tick(log,'find',false)}).inspect).toBe(true);
 });

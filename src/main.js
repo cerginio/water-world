@@ -1627,7 +1627,7 @@ const castleOpening = siteV4 ? import('./scene/objects/castle/v4/index.js').then
     if (disposed || !castleV4) return;
     if (!args.has('entry')) castleSpawn = garden;
     if (args.get('entry') === 'stories') castleSpawn = stops.find(p => p.id === 'stories');
-    storyGallery = mountGallery(castleV4.group, () => sceneLocale, args.get('selected'));
+    storyGallery = mountGallery(castleV4.group, () => sceneLocale, args.get('selected'), renderer);
     stations.setWalkStations(stops, () => castleV4 && !tiles.loaded && walkerHost?.mode === 'eyes' ? walkerHost.state : null,
       point => land(walkerHost.walker,point));
     if (mobile) moodPad.close();

@@ -9,6 +9,6 @@ export function storyActions(position, story, busy = false) {
   const frame = monitor && journal && story.root.children.length > 1;
   const done = id => story.log.tasks[id].manual || story.log.tasks[id].auto;
   const step = story && TASK_IDS.find(id => story.log.tasks[id].status === 'open' && !done(id));
-  return { monitor, journal, frame, step, inspect: frame && step === 'find',
+  return { monitor, journal, frame, step, inspect: frame,
     progress: story ? `${TASK_IDS.filter(done).length}/${TASK_IDS.length}` : '' };
 }

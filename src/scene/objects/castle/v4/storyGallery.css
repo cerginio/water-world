@@ -1,10 +1,17 @@
-#galleryFrame, #galleryOpen, #storyGallery button {
-  min-height: 48px; padding: 10px 18px; border: 1px solid #efc687; border-radius: 16px;
-  background: #103c44; color: #fff2d6; font: 600 17px system-ui; cursor: pointer;
+#galleryBar:not([hidden]) {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px;
+  position:fixed; z-index:45; top:60%; left:50%; transform:translateX(-50%);
+  width:max-content; max-width:94vw; color:white; font:600 16px system-ui;
 }
-#galleryFrame, #galleryOpen { max-width:80vw; overflow:hidden; text-overflow:ellipsis; position: fixed; top: 57%; left: 50%; transform: translateX(-50%); z-index: 45; white-space: nowrap; }
-#galleryFrame { top:calc(57% + 54px); }
-#galleryFrame[hidden], #galleryOpen[hidden] { display: none; }
+#galleryBar strong { width:100%; text-align:center; font:bold 21px Georgia; text-shadow:0 1px 3px black,0 0 6px black; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#galleryBar span { padding:6px; background:#061824d9; border-radius:8px; font-variant-numeric:tabular-nums; }
+#galleryBar button, #storyGallery button {
+  min-height:46px; min-width:46px; padding:8px 12px; border:1px solid #efc687; border-radius:14px;
+  background:#103c44; color:#fff2d6; font:600 16px system-ui; cursor:pointer;
+}
+#galleryBar button:not(#galleryOpen) { border-radius:50%; background:#fff; color:#103c44; border:none; }
+#galleryOpen { margin-left:6px; }
+#storyGallery button.primary { background:#ffcf77; color:#102734; font-weight:800; }
 #storyGallery { width: min(74vw, 360px); max-height: 77dvh; margin: auto; padding: 20px; color: #ffe2aa;
   border: 2px solid #d5ab70; border-radius: 22px; background: linear-gradient(#10424b,#071929); text-align: center; overflow-wrap: anywhere; }
 #storyGallery::backdrop { background: #01101bc9; }
@@ -15,7 +22,7 @@
 
 #storyJournal {
   position:fixed; z-index:45; left:50%; transform:translateX(-50%); top:calc(env(safe-area-inset-top) + 60px);
-  min-height:44px; max-width:76vw; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+  min-height:44px; max-width:90vw; white-space:pre-line; text-overflow:ellipsis; overflow:hidden;
   background:#092d38ed; color:#ffe2aa; border:1px solid #efc687; border-radius:24px;
   padding:8px 16px; font:600 15px system-ui; cursor:pointer;
 }
@@ -25,6 +32,27 @@
 #storyGallery .story-grid button[aria-pressed=true] { background:#ffe2aa; color:#092d38; }
 @media (max-height:500px) {
   #storyJournal { top:calc(env(safe-area-inset-top) + 6px); }
-  #galleryOpen { top:38%; }
-  #galleryFrame { top:calc(38% + 52px); }
+  #galleryBar:not([hidden]) { top:auto; bottom:6px; }
 }
+
+#storyGallery textarea { box-sizing:border-box; width:100%; padding:10px; font:16px system-ui; border-radius:10px; background:white; color:#102734; }
+#storyGallery button:disabled { opacity:.55; }
+#storyGallery blockquote { white-space:pre-wrap; text-align:left; margin:14px 0; border-left:3px solid #ffcf77; padding-left:12px; }
+
+#storyGallery .quest-row { display:flex; align-items:center; gap:12px; min-height:46px; text-align:left; color:white; font:16px system-ui; border-bottom:1px solid #ffffff24; }
+#storyGallery .quest-row input { width:21px; height:21px; accent-color:#ffcf77; }
+#storyGallery button.stories { background:#ffcf77; color:#152837; min-height:58px; font-size:19px; }
+#storyGallery button.stories::before { content:'📚  '; }
+#storyGallery button.quests { background:#a1ead5; color:#083833; border:0; border-radius:8px; }
+#storyGallery button.quests::before { content:'☑  '; }
+#storyGallery button.progress { background:none; color:#bfe1ff; border:1px dashed #91c6fa; border-radius:24px; }
+#storyGallery button.progress::before { content:'▂▅▇  '; }
+#storyGallery button.back, #storyGallery button.end { border:none; background:none; color:#d5e0e7; }
+#storyGallery button.back::before { content:'←  '; }
+#storyGallery button.end { color:#ffb6a7; text-decoration:underline; }
+#storyGallery button.next { width:auto; color:white; border:none; background:none; }
+#storyGallery button.next::after { content:'  →'; }
+#storyGallery button.notes { background:#f6dfa9; color:#342513; margin-top:14px; }
+#storyGallery button.notes::before { content:'✎  '; }
+#storyGallery button.frames::before { content:'▦  '; }
+#storyGallery button.switch::before { content:'⇄  '; }

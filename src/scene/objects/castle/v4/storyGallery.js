@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { reflect } from './storyReflection.js';
 import { local } from './plan.js';
 import { storyActions } from './storyActions.js';
 import { createStoryCatalog } from '../../../../catalog/index.js';
@@ -74,10 +75,10 @@ const labels = {
   es: ['Galería de historias','Historias','Misiones','Progreso','Siguiente','Elegir','Atrás','Empezar','Continuar','Sin partida','Abrir','Catálogo vacío','Error al cargar','Tarjetas'],
 };
 
-export function mountGallery(group, locale, selected) {
+export function mountGallery(group, locale, selected, renderer) {
   const words = () => labels[locale()] ?? labels.en;
   const face = monitor(group, words()[0]);
-  const cover = face.material.map;
+
   const actions = () => ({
     uk:['Наступний кадр','Змінити','Завершити','Скасувати','Завдання','Вийти'],
     en:['Next frame','Switch','End story','Cancel','Tasks','Exit'],
@@ -94,46 +95,104 @@ export function mountGallery(group, locale, selected) {
     const log = restoreLog(saved, {story:item.id, fingerprint:payload.fingerprint, frames});
     return {...relief, item, key, log};
   }, next => {
-    face.material.map = next ? null : cover;
-    face.material.color.set(next ? 0x092331 : 0xffffff);
-    face.material.needsUpdate = true;
-    if (next) face.add(next.root);
+    face.material = next ? paper : original;
+    if (next) { next.root.position.z = -2; draw(next); }
   });
+  // Resolve fine strokes before the world pass; boost only uncovered paper, not the ink.
+  const original = face.material;
+  const target = new THREE.WebGLRenderTarget(1536,768, {samples:4, generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter});
+  const camera = new THREE.OrthographicCamera(-4,4,2,-2,.1,4);
+
+  const paper = new THREE.ShaderMaterial({
+    uniforms:{ sheet:{value:target.texture} },
+    vertexShader:`varying vec2 v; void main(){v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform sampler2D sheet; varying vec2 v;
+      void main(){vec4 ink=texture2D(sheet,v); float bg=pow(max(0.,1.-ink.a),12.);
+        gl_FragColor=vec4(ink.rgb/max(.001,ink.a)*3.+vec3(32.*bg),1.);}`,
+  });
+  function draw(story) {
+    const old = renderer.getRenderTarget(), color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+    try {
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(0,0);
+      renderer.clear();
+      renderer.render(story.root,camera);
+    } finally {
+      renderer.setRenderTarget(old);
+      renderer.setClearColor(color,alpha);
+    }
+  }
+  const reflection = () => ({
+    uk:['Що відгукнулося в цій історії?', 'Зберегти думку', 'Мої думки'],
+    en:['What stayed with you from this story?', 'Save thought', 'My thoughts'],
+    es:['¿Qué te dejó esta historia?', 'Guardar reflexión', 'Mis reflexiones'],
+  }[locale()]);
   function controls() {
     const current = session.current;
     if (!current) return home();
     const {item,root,index} = current;
     const [,change,end] = actions();
     show(item.title || item.slug, `${index+1} / ${root.children.length}`,
-      [change, home], [words()[2], () => tasks()], [end, () => { session.end(); panel.close(); }]);
+      [change, home, "switch"], [2, () => tasks()], [end, () => { session.end(); panel.close(); }, "end"]);
   }
   function tasks(portable = false) {
     const current = session.current;
     const context = storyActions(position,current);
     const back = portable ? [actions()[5], () => panel.close()] : [6,controls];
     const extra = context.inspect ? [[searchLabel(),inspect]] : [];
-    show(words()[2], `${current.item.title} · ${context.progress}`, ...extra, back);
+    const heading = () => `${words()[2]} · ${storyActions(position,current).progress}`;
+    show(heading(),current.item.title,[reflection()[2], () => notes(portable),'notes'],...extra,back);
+    const first = panel.querySelector('button');
     for (const id of TASK_IDS) {
       const task = current.log.tasks[id];
       if (task.status !== 'open') continue;
-      const button = document.createElement('label');
+      const row = document.createElement('label');
+      row.className = 'quest-row';
       const box = document.createElement('input');
       box.type = 'checkbox';
       box.checked = task.auto || task.manual;
       box.disabled = task.auto;
-      button.style.cssText = 'display:flex;align-items:center;gap:12px;min-height:44px;font:16px system-ui';
-      button.append(box, taskNames[id][locale()] ?? taskNames[id].en);
-      panel.insertBefore(button,panel.lastChild);
+      row.append(box, taskNames[id][locale()] ?? taskNames[id].en);
+      first.before(row);
       box.onchange = async () => {
-        const next = tick(current.log,id,box.checked);
         panel.inert = true;
         try {
+          const next = tick(current.log,id,box.checked);
           await (await store).put(current.key,next);
           current.log = next;
-          if (panel.open) tasks(portable);
+          panel.querySelector('h2').textContent = heading();
         } catch { box.checked = task.manual; panel.querySelector('p').textContent = words()[12]; }
         finally { panel.inert = false; }
       };
+    }
+  }
+  function notes(portable) {
+    const current = session.current;
+    const [prompt,save,label] = reflection();
+    const input = document.createElement('textarea');
+    input.rows = 3;
+    input.setAttribute('aria-label',prompt);
+    async function record() {
+      if (panel.inert || current !== session.current || !input.value.trim()) return;
+      panel.inert = true;
+      try {
+        const next = reflect(current.log,input.value);
+        await (await store).put(current.key,next);
+        current.log = next;
+        notes(portable);
+      } catch { panel.querySelector('p').textContent = words()[12]; }
+      finally { panel.inert = false; }
+    }
+    show(`${label} · ${current.item.title}`,prompt,[save,record,'primary'],[6,()=>tasks(portable)]);
+    const button = panel.querySelector('button');
+    button.className = 'primary';
+    button.disabled = true;
+    input.oninput = () => { button.disabled = !input.value.trim(); };
+    button.before(input);
+    for (const card of [...current.log.cards].reverse()) {
+      const note = document.createElement('blockquote');
+      note.textContent = card.text;
+      panel.append(note);
     }
   }
 
@@ -145,7 +204,7 @@ export function mountGallery(group, locale, selected) {
   panel.id = 'storyGallery';
   document.body.append(launch, panel);
   let stories = [], index = 0, request, store;
-  function show(title, info, ...actions) {
+  function show(title, info, ...items) {
     request?.abort();
     const heading = document.createElement('h2');
     heading.textContent = title;
@@ -156,9 +215,11 @@ export function mountGallery(group, locale, selected) {
       text.textContent = [info, hint[locale()] ?? hint.en].filter(Boolean).join(' · ');
     }
     panel.replaceChildren(heading, text);
-    for (const [label, action] of actions) {
+    for (const [label, action, style] of items) {
       const button = document.createElement('button');
       button.textContent = typeof label === 'string' ? label : words()[label];
+      const kinds = {1:'stories',2:'quests',3:'progress',4:'next',5:'primary',6:'back',7:'primary',8:'primary',10:'primary'};
+      button.className = style ?? kinds[label] ?? (label === searchLabel() ? 'frames' : 'back');
       button.onclick = action;
       panel.append(button);
     }
@@ -220,7 +281,16 @@ export function mountGallery(group, locale, selected) {
   const advance = document.createElement('button');
   advance.id = 'galleryFrame';
   advance.hidden = true;
-  document.body.append(advance);
+  const bar = document.createElement('section');
+  bar.id = 'galleryBar';
+  const title = document.createElement('strong');
+  const previous = document.createElement('button');
+  const count = document.createElement('span');
+  previous.textContent = '◀';
+  advance.textContent = '▶';
+  bar.append(title, previous, count, advance, launch);
+  document.body.append(bar);
+  previous.onclick = () => invoke('frame', () => select(session.current.index-1));
   const journal = document.createElement('button');
   journal.id = 'storyJournal';
   journal.hidden = true;
@@ -232,8 +302,9 @@ export function mountGallery(group, locale, selected) {
     const story = session.current;
     const frames = story.root.children;
     frames[story.index].visible = false;
-    story.index = index % frames.length;
+    story.index = (index + frames.length) % frames.length;
     frames[story.index].visible = true;
+    draw(story);
   }
   function inspect() {
     const story = session.current;
@@ -290,22 +361,37 @@ export function mountGallery(group, locale, selected) {
         position = {x,z,y:state.y};
       } else position = null;
       const a = available(), story = session.current;
+
       const stick = document.getElementById('walkerControls');
       if (stick && journal.parentElement !== stick) stick.append(journal);
+      bar.hidden = !a.monitor;
+      title.hidden = !story;
+      previous.hidden = !a.frame;
+      count.hidden = !a.frame;
+      const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+      if (a.monitor && story) {
+        set(title, story.item.title || story.item.slug);
+        set(count, `${story.index+1}/${story.root.children.length}`);
+        const prev = {uk:'Попередній кадр',en:'Previous frame',es:'Cuadro anterior'}[locale()];
+        if (previous.ariaLabel !== prev) previous.ariaLabel = prev;
+        if (advance.ariaLabel !== actions()[0]) advance.ariaLabel = actions()[0];
+      }
       for (const [button,name,key] of bindings) {
         if (button.hidden !== !a[name]) button.hidden = !a[name];
-        if (!a[name]) continue;
+        if (!a[name] || name === 'frame') continue;
         let text;
-        if (name === 'monitor') text = story ? story.item.title || story.item.slug : words()[0];
-        else if (name === 'frame') text = `${actions()[0]} · ${story.index+1}/${story.root.children.length}`;
-        else text = `${a.progress} · ${a.step ? taskNames[a.step][locale()] : words()[3] + ' ✓'}`;
+        if (name === 'monitor') text = story ? `☰ ${words()[1]}` : words()[0];
+        else {
+          text = `📖 ${actions()[4]} · ${a.progress}`;
+        }
         if (!stick) text = `${key} · ${text}`;
         if (button.textContent !== text) button.textContent = text;
       }
     },
     dispose() {
       window.removeEventListener('keydown',keydown);
-      request?.abort(); session.end(); journal.remove(); advance.remove(); panel.remove(); launch.remove();
+
+      request?.abort(); session.end(); target.dispose(); paper.dispose(); original.map.dispose(); original.dispose(); face.geometry.dispose(); face.removeFromParent(); journal.remove(); bar.remove(); panel.remove();
     },
   };
 }
