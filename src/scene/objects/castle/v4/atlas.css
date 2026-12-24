@@ -1,0 +1,19 @@
+#atlasOpen {position:fixed;right:12px;top:calc(60px + env(safe-area-inset-top));z-index:46;border:1px solid #88dfca;background:#0a2939ed;color:#b9ffeb;border-radius:22px;min-height:44px;padding:0 12px;font:600 16px system-ui}
+#atlas {margin:auto;width:min(88vw,360px);max-height:88dvh;overflow:auto;background:#092335;color:#fff;border:1px solid #6bbeb1;border-radius:20px;padding:12px;text-align:center}
+#atlas::backdrop {background:#00131eb8}
+#atlas div {display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+#atlas button {border:none;background:#193f50;color:white;min-height:44px;padding:6px 9px;font:600 14px system-ui;border-radius:10px}
+#atlas .chosen {background:#ffcf77;color:#122535}
+#atlas section {position:relative;margin:10px auto 0;width:min(100%,42dvh);background:#10364c;border-radius:14px}
+#atlas canvas {width:100%;display:block}
+#atlas section button,#atlas i {position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:30px;min-height:30px;padding:0;border:1px solid white}
+#atlas i {width:10px;min-height:10px;background:#67ffeb;border:2px solid #052833;pointer-events:none;box-shadow:0 0 0 2px white}
+#atlas p {margin:6px;color:#67ffeb;font:14px system-ui}
+#atlas .go {width:100%;background:#ffcf77;color:#102537;margin-top:10px;font-size:16px}
+#atlas .return {margin-top:5px;background:#071e2f;color:white}
+#atlas.flying {margin:auto auto 6dvh;background:none;border:none}
+#atlas.flying::backdrop {background:transparent}
+#atlas.flying > :not(.return) {display:none}
+#atlas section button.current {outline:3px solid #67ffeb;outline-offset:2px}
+body:has(#atlas.flying[open]) > :not(canvas, #atlas, :has(canvas:not(#pGraph))) {visibility:hidden}
+#atlas.flying .return {border:1px solid #ffcf77;padding-inline:24px}
