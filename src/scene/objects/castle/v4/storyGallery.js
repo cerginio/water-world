@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { local } from './plan.js';
 import { createStoryCatalog } from '../../../../catalog/index.js';
-import { openQuestStore, storyProgress } from '../../../../../shared/questStore.js';
+import { storyRelief } from './storyRelief.js';
+import { storySession } from './storySession.js';
+import { restoreLog, tick } from '../../../../../shared/questLog.js';
+import { openQuestStore, storyProgress, logKey, TASK_IDS } from '../../../../../shared/questStore.js';
 
 
 function monitor(group, title) {
@@ -33,7 +36,36 @@ function monitor(group, title) {
   const face = new THREE.Mesh(new THREE.PlaneGeometry(8,4), new THREE.MeshBasicMaterial({map, toneMapped:false}));
   face.position.set(-39,4.7,-29.3);
   group.add(face);
+  return face;
 }
+
+const taskNames = {
+  "find": {
+    "uk": "Знайти частини",
+    "en": "Find the parts",
+    "es": "Encontrar las partes"
+  },
+  "water": {
+    "uk": "Повернути воді",
+    "en": "Return them to the water",
+    "es": "Devolverlas al agua"
+  },
+  "sea": {
+    "uk": "Вийти в море",
+    "en": "Go out to sea",
+    "es": "Salir al mar"
+  },
+  "fate": {
+    "uk": "Вирішити долю кадру",
+    "en": "Decide a frame's fate",
+    "es": "Decidir el destino de un cuadro"
+  },
+  "note": {
+    "uk": "Записати думку",
+    "en": "Write a thought down",
+    "es": "Anotar un pensamiento"
+  }
+};
 
 const labels = {
   uk: ['Галерея історій','Історії','Квести','Прогрес','Далі','Вибрати','Назад','Почати','Продовжити','Ще немає збереження','Відкрити','Каталог порожній','Не вдалося завантажити','Картки'],
@@ -43,7 +75,63 @@ const labels = {
 
 export function mountGallery(group, locale, selected) {
   const words = () => labels[locale()] ?? labels.en;
-  monitor(group, words()[0]);
+  const face = monitor(group, words()[0]);
+  const cover = face.material.map;
+  const actions = () => ({
+    uk:['Наступний кадр','Змінити','Завершити','Скасувати','Завдання','Вийти'],
+    en:['Next frame','Switch','End story','Cancel','Tasks','Exit'],
+    es:['Siguiente cuadro','Cambiar','Terminar','Cancelar','Tareas','Salir'],
+  }[locale()] ?? []);
+  const session = storySession(async (item, signal) => {
+    const payload = await catalog.load(item.id, {signal});
+    const key = logKey(item.id, payload.fingerprint);
+    store ??= openQuestStore('story-quest');
+    const saved = await (await store).get(key);
+    signal.throwIfAborted();
+    const relief = await storyRelief(payload, signal);
+    const frames = relief.source.model.frames.map(({id},index) => ({id, index}));
+    const log = restoreLog(saved, {story:item.id, fingerprint:payload.fingerprint, frames});
+    return {...relief, item, key, log};
+  }, next => {
+    face.material.map = next ? null : cover;
+    face.material.color.set(next ? 0x092331 : 0xffffff);
+    face.material.needsUpdate = true;
+    if (next) face.add(next.root);
+  });
+  function controls() {
+    const current = session.current;
+    if (!current) return home();
+    const {item,root,index} = current;
+    const [,change,end] = actions();
+    show(item.title || item.slug, `${index+1} / ${root.children.length}`,
+      [change, home], [words()[2], tasks], [end, () => { session.end(); panel.close(); }]);
+  }
+  function tasks() {
+    const current = session.current;
+    show(words()[2], current.item.title, [6,controls]);
+    for (const id of TASK_IDS) {
+      const task = current.log.tasks[id];
+      if (task.status !== 'open') continue;
+      const button = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = task.auto || task.manual;
+      box.disabled = task.auto;
+      button.style.cssText = 'display:flex;align-items:center;gap:12px;min-height:44px;font:16px system-ui';
+      button.append(box, taskNames[id][locale()] ?? taskNames[id].en);
+      panel.insertBefore(button,panel.lastChild);
+      box.onchange = async () => {
+        const next = tick(current.log,id,box.checked);
+        panel.inert = true;
+        try {
+          await (await store).put(current.key,next);
+          current.log = next;
+        } catch { box.checked = task.manual; panel.querySelector('p').textContent = words()[12]; }
+        finally { panel.inert = false; }
+      };
+    }
+  }
+
   const catalog = createStoryCatalog({}); // never replace the scene’s active story
   const launch = document.createElement('button');
   launch.id = 'galleryOpen';
@@ -65,7 +153,7 @@ export function mountGallery(group, locale, selected) {
     panel.replaceChildren(heading, text);
     for (const [label, action] of actions) {
       const button = document.createElement('button');
-      button.textContent = words()[label];
+      button.textContent = typeof label === 'string' ? label : words()[label];
       button.onclick = action;
       panel.append(button);
     }
@@ -101,9 +189,16 @@ export function mountGallery(group, locale, selected) {
     selected = item.id;
     const w = words(), title = item.title || item.slug;
     const back = [6, () => card(mode)];
-    function enter(kind) {
-      const query = new URLSearchParams({story:item.id, gallery:kind, lang:locale()});
-      location.assign(`/products/story-quest/?${query}`);
+    async function enter(kind) {
+      show(title, '…', [actions()[3], () => session.current ? controls() : card(mode)]);
+      const {signal} = request = new AbortController();
+      try {
+        if (!await session.start(item,signal)) return;
+        if (kind === 'quests') tasks();
+        else panel.close();
+      } catch {
+        if (!signal.aborted) show(title,w[12],[6, () => session.current ? controls() : card(mode)]);
+      }
     }
     if (mode === 1) return show(title, w[1], [10, () => enter('story')], [2, () => choose(2,item)], back);
     show(title, '…', back);
@@ -117,11 +212,23 @@ export function mountGallery(group, locale, selected) {
       show(title, info, [progress ? 8 : 7, () => enter('quests')], [6, home]);
     } catch { if (!signal.aborted) show(title, w[12], back); }
   }
-  launch.onclick = () => { home(); panel.showModal(); };
-  panel.onclose = () => request?.abort();
-  panel.onclick = e => {
+  const advance = document.createElement('button');
+  advance.id = 'galleryFrame';
+  advance.hidden = true;
+  document.body.append(advance);
+  advance.onclick = () => {
+    const story = session.current;
+    if (!story) return;
+    const frames = story.root.children;
+    frames[story.index].visible = false;
+    story.index = (story.index+1)%frames.length;
+    frames[story.index].visible = true;
+  };
+  launch.onclick = () => { controls(); panel.showModal(); };
+  panel.oncancel = () => request?.abort();
+  panel.onclose = () => { if (!panel.open) request?.abort(); };  panel.onclick = e => {
     const b = panel.getBoundingClientRect();
-    if (e.target === panel && (e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom)) panel.close();
+    if (e.target === panel && (e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom)) { request?.abort(); panel.close(); }
   };
   panel.onkeydown = e => e.stopPropagation();
   return {
@@ -130,8 +237,16 @@ export function mountGallery(group, locale, selected) {
       const [x,z] = state ? local(state.x,state.z) : [0,0];
       const near = state && state.y < 6 && Math.abs(x+39)<5 && z>=-29.3 && z < -16;
       if (launch.hidden !== !near) launch.hidden = !near;
-      if (near && launch.textContent !== words()[0]) launch.textContent = words()[0];
+      const story = session.current;
+      const caption = story ? story.item.title || story.item.slug : words()[0];
+      if (near && launch.textContent !== caption) launch.textContent = caption;
+      const visible = near && story && story.root.children.length > 1;
+      if (advance.hidden !== !visible) advance.hidden = !visible;
+      if (visible) {
+        const label = `${actions()[0]} · ${story.index+1}/${story.root.children.length}`;
+        if (advance.textContent !== label) advance.textContent = label;
+      }
     },
-    dispose() { request?.abort(); panel.remove(); launch.remove(); },
+    dispose() { request?.abort(); session.end(); advance.remove(); panel.remove(); launch.remove(); },
   };
 }

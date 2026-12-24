@@ -26,39 +26,8 @@ const uniq = (list, id) => (list.includes(id) ? list : [...list, id]);
  *   tasks: Record<string, TaskMark>, cards: Card[] }} QuestLog
  */
 
-/** The store's key: the story's slug + the model's fingerprint (spec §3.3). */
-
-
-/**
- * @param {{ story: string, fingerprint?: string | null, frames?: { id: any, index: number }[] }} scene
- * @returns {QuestLog}
- */
-export function createLog({ story, fingerprint = null, frames = [] }) {
-  return freeze({
-    version: QUEST_LOG_VERSION, story, fingerprint,
-    frames: frames.map((f) => ({ id: String(f.id), index: f.index })),
-    found: [], water: [], sea: false, fates: {},
-    tasks: Object.fromEntries(TASK_IDS.map((id) => [id, { manual: false, auto: false, status: 'open' }])),
-    cards: [],
-  });
-}
-
-/**
- * A saved log back, or a fresh one when it is not ours (another version, another story).
- * The frames come from the scene each time: the model is the same (the key has its fingerprint).
- * @param {any} saved @param {{ story: string, fingerprint?: string | null, frames?: { id: any, index: number }[] }} scene
- */
-export function restoreLog(saved, scene) {
-  const fresh = createLog(scene);
-  if (!saved || saved.version !== QUEST_LOG_VERSION || saved.story !== scene.story) return fresh;
-  const tasks = { ...fresh.tasks };
-  for (const id of TASK_IDS) if (saved.tasks?.[id]) tasks[id] = { ...fresh.tasks[id], ...saved.tasks[id] };
-  return freeze({ ...fresh, found: [...(saved.found ?? [])], water: [...(saved.water ?? [])], sea: !!saved.sea,
-    fates: { ...(saved.fates ?? {}) }, tasks, cards: [...(saved.cards ?? [])],
-    frames: fresh.frames.length ? fresh.frames : [...(saved.frames ?? [])] });
-}
-
-const mark = (log, id, patch) => ({ ...log.tasks, [id]: { ...log.tasks[id], ...patch } });
+import { createLog, restoreLog, tick, mark } from '../../shared/questLog.js';
+export { createLog, restoreLog, tick };
 const auto = (log, id, done) => (done && !log.tasks[id].auto ? mark(log, id, { auto: true }) : log.tasks);
 
 /**
@@ -93,12 +62,6 @@ export function applyEvent(log, name, detail) {
     return freeze({ ...next, tasks: auto(next, 'fate', Object.keys(fates).length > 0) });
   }
   return log;
-}
-
-/** The person's own tick (or untick): weighs the same as the fact (§3.2). @param {QuestLog} log @param {string} task @param {boolean} [on] */
-export function tick(log, task, on = true) {
-  if (!TASK_IDS.includes(task)) return log;
-  return freeze({ ...log, tasks: mark(log, task, { manual: on }) });
 }
 
 /** Put aside, take off the list, or bring back. Nothing reminds of it afterwards. @param {QuestLog} log @param {string} task @param {'open' | 'deferred' | 'removed'} status */
