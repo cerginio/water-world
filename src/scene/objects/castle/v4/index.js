@@ -1,4 +1,5 @@
-import { bays } from './underground.js'
+import { bays, links } from './underground.js'
+import { karstAt, slideBank } from './karst.js'
 import { traversal } from './traverse.js'
 import { reefWater } from './reefWater.js'
 import { marine } from './marine.js'
@@ -66,6 +67,10 @@ export function buildCastleV4(terrain, dunes = false, underground = true) {
   })
   const bendsAt = byStrip(bends, 0, p => [p.z, p.d/2+1])
   function floorAt(x,z,feet) {
+    if(underground && feet<6){
+      const cave=karstAt(x,z)
+      if(cave&&!cave.edge)return cave.floor
+    }
     let best
     if (z >= 79 && Math.hypot(x,z-79) < 4.54) best = 6
     for (const [X,Y,Z,w,d,kx=0,kz=0] of floorsAt(z)) {
@@ -82,9 +87,38 @@ export function buildCastleV4(terrain, dunes = false, underground = true) {
 
   /** @type {import('../../../../walker/groundWalk.js').WalkSupport} */
   function resolveWalk(from,to,radius) {
-    const [x,z] = local(to.x,to.z)
+    const result=stepOnCastle(from,to,radius)
+    if(result!==null || !underground || from.y<1.7 || from.y>10.1)return result
+    const [u,v]=local(from.x,from.z)
+    if(v< -31 || v>67 || u< -67 || u> -13 || !dry.dryAt(from))return null
+    // Skewed masonry and rectangular jambs: retry only along the wall.
+    // Each projected step must still pass every solid and vault check.
+    const [x,z]=local(to.x,to.z),dx=x-u,dz=z-v
+    const k=links.find(link=>Math.abs(v-link.z)<=link.d/2)?.k
+    const directions=k?[[k,1]]:Math.abs(dx)>Math.abs(dz)?[[1,0],[0,1]]:[[0,1],[1,0]]
+    for(const [a,b] of directions){
+      const t=(dx*a+dz*b)/(a*a+b*b)
+      if(Math.abs(t)<1e-7)continue
+      const [X,Z]=world(u+t*a,v+t*b)
+      const slide=stepOnCastle(from,{...to,x:X,z:Z},radius)
+      if(slide)return slide
+    }
+    return null
+  }
+
+  function stepOnCastle(from,to,radius) {
+    let [x,z] = local(to.x,to.z)
     if (x > 110 || x < -85 || z < -95 || z > 185) return
     if(from.y>=1.7 && from.y<6){
+      if(underground && z<=12 && z>=-31 && x>=-57.4 && x<=-22.6){
+        const slide=slideBank(x,z,radius)
+        if(!slide)return null
+        if(slide[0]!==x || slide[1]!==z){
+          x=slide[0];z=slide[1]
+          const [X,Z]=world(x,z)
+          to={...to,x:X,z:Z}
+        }
+      }
       const surface=vaultGround(x,z,to,radius,from)
       if(surface===null)return null
       if(surface)return {x:to.x,z:to.z,y:surface.height,normal:surface.normal}
@@ -98,10 +132,13 @@ export function buildCastleV4(terrain, dunes = false, underground = true) {
     const next = floorAt(x,z,from.y)
     // Один підкрок walker може охопити кілька вузьких проступів.
     const supported = next !== undefined && Math.abs(next-from.y) <= .72 && (aboard || entry)
-    if (aboard && !supported && !entry) return null
+    // Never delegate lost underground support to the island high above.
+    if (!supported && !entry && (aboard || (underground && from.y<6 && from.y>=1.7 &&
+      v>=-31 && v<=40 && u>=-67 && u<=-13 && dry.dryAt(from)))) return null
     const y = supported ? next : from.y
     if (wallsAt(z).some(([X,Y,Z,w,h,d,kx=0,kz=0]) => Y < y+1.85 && Y+h > y+.31 &&
-      Math.abs(X-x-kx*(Z-z)) < w/2+radius && Math.abs(Z-z-kz*(X-x)) < d/2+radius)) return null
+      Math.abs(X-x-kx*(Z-z)) < w/2+radius*(underground && z>=12 && z<=24 && y<6 ? Math.hypot(1,kx) : 1) &&
+      Math.abs(Z-z-kz*(X-x)) < d/2+radius)) return null
     for(const {cell,bottom,top} of supportsAt(z)){
       if(bottom>=y+1.85 || top<=y+.31) continue
       if(contains(cell,x,z) || cell.some((p,i)=>nearSegment(p,cell[(i+1)%4],x,z,radius))) return null
@@ -132,6 +169,11 @@ export function buildCastleV4(terrain, dunes = false, underground = true) {
   }
   function intervals(X,Z,r){
     const [x,z]=local(X,Z), result=[]
+    const cave=underground && karstAt(x,z,r)
+    if(cave){
+      if(cave.edge)result.push([1,11.1])
+      else result.push([cave.floor-.38,cave.floor],[cave.roof,11.1])
+    }
     const touches=cell=>contains(cell,x,z)||cell.some((p,j)=>nearSegment(p,cell[(j+1)%4],x,z,r))
     const hit=(u,v,w,d,kx=0,kz=0)=>Math.abs(u-x-kx*(v-z))<w/2+r*Math.hypot(1,kx) &&
       Math.abs(v-z-kz*(u-x))<d/2+r*Math.hypot(1,kz)

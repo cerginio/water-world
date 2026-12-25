@@ -1,3 +1,4 @@
+import { carve } from './karst.js'
 import { world } from './plan.js'
 
 // Palace coordinates. The two cave wings share the central return aisle.
@@ -48,35 +49,29 @@ export function survey(castle, ground) {
 }
 
 // Matching mitres for the floor, walls, collision strips and dry volumes.
-export const links = [[24,22],[22,15],[15,12],[-8,-9]].map(([a,b])=>({
+export const passage=6.4
+export const links = [[24,22],[22,15],[15,12]].map(([a,b])=>({
   x:axis((a+b)/2).x,z:(a+b)/2,d:a-b,k:(axis(a).x-axis(b).x)/(a-b)
 }))
 
-export function galleries({box,arch,cone,gem,block,crag}){
+export function galleries({box,arch,cone,gem,block,add}){
   const slate=0x455362, ochre=0xc48b53, brass=0xe6a24e
   for(const {x,z,d,k} of links){
-    block(slate,x,1.62,z,4,.38,d,k,true)
-    block(slate,x,6,z,4,.45,d,k)
-    for(const sign of [-1,1])block(slate,x+sign*1.8,2,z,.4,4,d,k)
+    block(slate,x,1.62,z,passage+.8,.38,d,k,true)
+    block(slate,x,7,z,passage+.8,.45,d,k)
+    for(const sign of [-1,1])block(slate,x+sign*(passage/2+.2),2,z,.4,5,d,k)
     block(brass,x,2,z,.09,.014,d,k,false,false)
   }
   function gate(left,right,x,z,top){
-    for(const [a,b] of [[left,x-1.6],[x+1.6,right]])box(slate,(a+b)/2,2,z,b-a,top-2,.4,true)
-    box(slate,x,6,z,3.2,top-6,.4,true)
-    arch(x,2,z,3.2,4,false)
+    for(const [a,b] of [[left,x-passage/2],[x+passage/2,right]])box(slate,(a+b)/2,2,z,b-a,top-2,.4,true)
+    box(slate,x,7,z,passage,top-7,.4,true)
+    arch(x,2,z,passage,5,false)
   }
   gate(-49,-31,-42,24.2,9.8)
   gate(-41,-27,-34,11.8,10)
-  gate(-41,-27,-34,-7.8,10)
-  gate(-59,-21,-34,-9.2,11)
-  for(const {x,z,w,d,id} of halls.slice(1)){
-    const cave=id==='cave', top=cave?11:10
-    block(cave?0x67594c:0x968670,x,1.62,z,w,.38,d,0,true)
-    box(slate,x,top,z,w,.5,d,true)
-    if(!cave)for(const sign of [-1,1])box(slate,x+sign*(w/2-.2),2,z,.4,top-2,d,true)
-  }
-  box(brass,-34,2,2,.09,.014,20)
-  for(let i=0;i<5;i++){
+  carve(add)
+  box(brass,-34,2,8.5,.09,.014,7)
+  for(let i=0;i<2;i++){
     const z=10-4*i
     arch(-34,2,z,11,8,false)
     for(const sign of [-1,1]){
@@ -86,14 +81,8 @@ export function galleries({box,arch,cone,gem,block,crag}){
       gem(0x389b98,x,5,z+.28,.23,.39,.2)
     }
   }
-  box(slate,-40,2,-30.8,38,9,.4,true)
-  for(const sign of [-1,1]){
-    // Align the rock face with the room-side edge of the vault surround.
-    const x=-40+sign*17
-    for(const side of [-1,1])crag(x,-20+side*8.3,4.6,-sign*Math.PI/2,sign+3)
-  }
   for(const {x,z,front,id} of bays){
-    const royal=id==='royal', half=royal?8:11, top=royal?9.8:11
+    const royal=id==='royal', half=royal?8:4, top=royal?9.8:9.2
     const stone=royal?ochre:front>0?0x39716f:0x914f37
     for(const side of [-1,1]){
       box(stone,x+front*.21,2,z+side*(half+3.4)/2,.4,top-2,half-3.4,true)
@@ -101,25 +90,6 @@ export function galleries({box,arch,cone,gem,block,crag}){
     }
     box(stone,x+front*.21,7.6,z,.4,top-7.6,6.8,true)
     box(brass,x+front*.45,7.6,z,.08,.18,7.14)
-  }
-  crag(-40,-30.6,37.2,0,3)
-  box(brass,-34,2,-14.5,.09,.014,11)
-  // Two rock screens frame the side chambers; leave the cross aisle open.
-  for(const x of [-46,-30]){
-    const vein=x===-46?0x399b99:0xcd7744
-    for(const z of [-28,-25,-15,-12]){
-      box(slate,x,2,z,2.9,9,3,true)
-      for(let j=0;j<5;j++){
-        const t=Math.sin(x+z*2+j*3.7)
-        gem(j===2?vein:0x514951,x,2.7+j*1.9+t*.3,z,1.98,2.15+t*.4,2.08)
-      }
-    }
-  }
-  for(let i=0;i<54;i++){
-    const x=-56+4*(i%9),z=-29+3.5*Math.floor(i/9)
-    const length=1.5+1.2*Math.sin(i*7.31)
-    gem(i%2?0x534950:0x696267,x,10.9,z,3.7,length,3.7)
-    if(i%3)cone(0x66585a,x,10-length*1.6,z,.04,.84,1+length*1.6,7)
   }
 }
 
@@ -162,7 +132,7 @@ export function treasury({floor,box,arch,candle,cone,gem}) {
   }
   for(let i=0;i<8;i++){
     const X=-47+i*2
-    if(Math.abs(X+42)<2)continue
+    if(Math.abs(X+42)<passage/2+.5)continue
     box(brass,X,2.01,24.48,.08,6,.08)
     gem(0x288a88,X,6,24.6,.48,.8,.24)
   }

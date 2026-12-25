@@ -556,9 +556,40 @@ test('L25b: walk the dogleg, both rock chambers and back without a second drop',
       expect(w.state.y).toBeCloseTo(v===69?10:2)
       if(v<24)expect(castle.dryAt({x:X,y:4.13,z:Z})).toBe(true)
     }
-    for(const [u,v] of [[-46,-15],[-30,-25],[-40,-30.8],[-36.2,18.5]]){
+    for(const [u,v] of [[-46,-15],[-30,-25],[-40,-30.8],[-34.6,18.5]]){
       const [X,Z]=plan.world(u,v)
       expect(motion.clear(X,2,Z,1.7,.255)).toBe(false)
+    }
+  } finally {castle.dispose()}
+})
+
+test('L32: both banks slide under continuous diagonal input without leaving the cave',async()=>{
+  const {karstAt}=await import('../src/scene/objects/castle/v4/karst.js')
+  const castle=buildCastleV4(ground)
+  try {
+    for(const side of [-1,1]){
+      const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+      const motion=castle.traversal()
+      w.setTraversal(motion)
+      const [x,z]=plan.world(-34,1),[X,Z]=plan.world(-34+side*.8,0)
+      expect(w.dropAt({x,y:3.6,z},{x:X-x,y:0,z:Z-z},0)).toBe(true)
+      for(let i=0;i<110;i++){
+        w.ride(1/60);w.step(1/60,{forward:1,run:true})
+        const [u,v]=plan.local(w.state.x,w.state.z)
+        const p=karstAt(u,v,.2549)
+        expect(p?.edge,`${side} at ${u},${v}`).toBe(false)
+        expect(w.state.y).toBeCloseTo(p.floor,5)
+        expect(castle.dryAt(w.eyes().position)).toBe(true)
+      }
+      expect(plan.local(w.state.x,w.state.z)[1]).toBeLessThan(-11)
+      for(let z=1;z>=-20;z-=.25){
+        const p=karstAt(-34+side*2.7,z,.255)
+        expect(p?.edge,`lane ${side},${z}`).toBe(false)
+      }
+      for(let z=15;z<=22;z+=.25){
+        const [u,v]=plan.world(-34-(z-15)*8/7+side*2,z)
+        expect(motion.clear(u,2,v,1.7,.255)).toBe(true)
+      }
     }
   } finally {castle.dispose()}
 })

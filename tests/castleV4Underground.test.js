@@ -7,6 +7,33 @@ import { TerrainContact } from '../src/scene/TerrainContact.js'
 import { expect, test } from 'vitest'
 import { survey, treasury } from '../src/scene/objects/castle/v4/underground.js'
 import { vaultScale, vaultShell } from '../src/scene/objects/vault/layout.js'
+import { karstAt, pillars } from '../src/scene/objects/castle/v4/karst.js'
+import { bays } from '../src/scene/objects/castle/v4/underground.js'
+import { local } from '../src/scene/objects/castle/v4/plan.js'
+import { stops } from '../src/scene/objects/castle/v4/stations.js'
+
+test('L32: atlas columns exclude feet, all stops and door sweeps retain support',()=>{
+  for(const ring of pillars){
+    const [x,z]=ring[0]
+    expect(karstAt(x,z,.255)?.edge).toBe(true)
+  }
+  for(const s of stops.filter(s=>['gallery','stories','west','east'].includes(s.id))){
+    const [x,z]=local(s.x,s.z)
+    expect(karstAt(x,z,.255)?.floor).toBeCloseTo(s.y)
+  }
+  for(const bay of bays.slice(1))for(let depth=.1;depth<=3.35;depth+=.25){
+    for(let side=-2.2;side<=2.2;side+=.2){
+      const p=karstAt(bay.x+depth*bay.front,bay.z+side,.255)
+      expect(p?.edge).toBe(false)
+      expect(p.floor).toBeCloseTo(2)
+      expect(p.roof).toBeGreaterThan(7.6)
+    }
+  }
+  const path=Array.from({length:128},(_,i)=>karstAt(-34,2-i*.2,.255))
+  expect(path.every(p=>p&&!p.edge&&p.roof-p.floor>2.2)).toBe(true)
+  expect(Math.min(...path.map(p=>p.roof))).toBeLessThan(6)
+  expect(Math.max(...path.map(p=>p.floor))).toBeGreaterThan(2.3)
+})
 
 test('L25: reserve the return aisle, vault envelopes and roof below the actual terrain',()=>{
   const {map}=prepareSite(MAPS.lagoon)

@@ -1062,27 +1062,7 @@ export function architecture(ground, underground=true){
       if(floor)floors.push([x,y+h,z,w,d,k,0])
       else if(solid)walls.push([x,y,z,w,h,d,k,0])
     }
-    function crag(x,z,width,angle,seed){
-      // Continuous edges at each seam, irregular facets within the wall slab.
-      const g=new T.PlaneGeometry(width,9,Math.ceil(width/1.35),10).toNonIndexed()
-      const p=g.attributes.position
-      for(let i=0;i<p.count;i++){
-        const u=p.getX(i),v=p.getY(i)
-        const wave=Math.sin(u*13.73+v*27.13+seed+u*v*4.83)
-        const edge=Math.abs(Math.abs(u)-width/2)<.001
-        const rim=Math.abs(v)>4.49
-        const ridge=Math.sin(u*.87+seed+v*.45)
-        if(!edge && !rim){
-          p.setX(i,u+.21*wave)
-          p.setY(i,v+.19*Math.sin(u*7.9+v*3.1))
-        }
-        p.setZ(i,edge ? .36 : .48+.24*wave+.17*ridge)
-      }
-      g.computeVertexNormals()
-      add(g,seed%2?0x514951:0x514e59,x,6.5,z,angle)
-      walls.push([x,2,z,angle?1.8:width,9,angle?width:1.8])
-    }
-    galleries({box,arch,cone,gem,block,crag})
+    galleries({box,arch,cone,gem,block,add})
     detailed=false
   }
   const updateBasins=basins(model,add,stone)
