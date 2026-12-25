@@ -1057,12 +1057,7 @@ export function architecture(ground, underground=true){
   if(underground){
     detailed=true
     treasury({floor,box,arch,candle,cone,gem})
-    function block(c,x,y,z,w,h,d,k,floor=false,solid=true){
-      add(skew(new T.BoxGeometry(w,h,d),k,0),c,x,y+h/2,z)
-      if(floor)floors.push([x,y+h,z,w,d,k,0])
-      else if(solid)walls.push([x,y,z,w,h,d,k,0])
-    }
-    galleries({box,arch,cone,gem,block,add})
+    galleries({box,arch,add})
     detailed=false
   }
   const updateBasins=basins(model,add,stone)

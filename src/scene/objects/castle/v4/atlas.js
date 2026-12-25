@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { stops } from './stations.js';
 import { local, world, places, paths } from './plan.js';
-import { halls, axis, passage } from './underground.js';
+import { halls, axis } from './underground.js';
 import { rim, pillars } from './karst.js';
 import { lagoonLand } from '../../../lagoonHeight.js';
 
@@ -55,7 +55,7 @@ function plan(layer) {
      for(const [a,b,w] of paths) line(pos(a),pos(b),w);
      for(const [,x,,z,w,d] of Object.values(places)) room(x,z,w,d);
    } else {
-     for(let z=12;z<48;z++) line(point(axis(z).x,z),point(axis(z+1).x,z+1),z<24?passage:3.2);
+     for(let z=24;z<48;z++) line(point(axis(z).x,z),point(axis(z+1).x,z+1),3.2);
      const h=halls[0]; room(h.x,h.z,h.w,h.d);
      c.beginPath();
      for(const ring of [rim,...pillars]) {

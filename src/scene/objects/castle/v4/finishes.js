@@ -150,9 +150,64 @@ function weather(shader){
       roughnessFactor *= 1.0 - 0.4 * wear - 0.22 * wet;`)
 }
 
+// Один об'єм породи для склепіння, стін, натікань і дна. Координати в метрах.
+function limestone(shader){
+  shader.vertexShader='varying vec3 rockP;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n rockP=position;')
+  shader.fragmentShader=`
+    varying vec3 rockP;
+    float mineral(vec3 p){
+      vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+      vec4 a=i.xxyy+vec4(0.,1.,0.,1.);
+      vec4 h=a.xyxy+113.*a.zzww+47.*i.z;
+      vec4 n=mix(fract(sin(h)*4375.13),fract(sin(h+47.)*4375.13),f.z);
+      return mix(mix(n.x,n.y,f.x),mix(n.z,n.w,f.x),f.y);
+    }
+  `+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    vec3 q=rockP;
+    float west=1.-smoothstep(-44.,-35.,q.x);
+    float cloud=mineral(q*.76), chip=mineral(q*6.8), grit=mineral(q*71.);
+    float fine=1.-smoothstep(.012,.065,length(fwidth(q)));
+    float split=q.x+31.7+.23*(q.z+20.)-.18*q.y+.32*(cloud-.5)+.07*(chip-.5);
+    float bed=q.y+.19*q.x-.08*q.z+.39*smoothstep(-.045,.045,split)+.24*cloud+.055*chip;
+    float rind=abs(fract(bed*.83)-.5);
+    float crack=1.-smoothstep(.008,.045+fwidth(bed),rind);
+    float seam=1.-smoothstep(.014,.085,abs(split));
+    float iron=1.-smoothstep(.015,.09,abs(rind-.095));
+    float drip=mineral(q*vec3(2.6,.15,2.6)+cloud*.36);
+    float flow=smoothstep(.57,.84,drip+.11*cloud);
+    float channel=abs(q.z+20.+1.6*sin(.56*q.x)+.25*(chip-.5));
+    float mud=(1.-smoothstep(.38,1.42,channel))*(1.-smoothstep(2.08,2.41,q.y));
+    float pool=(1.-smoothstep(1.85,1.918,q.y+.013*chip))*(1.-smoothstep(.72,1.42,channel));
+    float wet=max(pool,max(.55*mud,flow*(1.-smoothstep(5.,8.,q.y))));
+    vec3 marl=mix(vec3(.135,.119,.105),vec3(.39,.31,.225),cloud+.14*sin(16.*bed));
+    marl=mix(marl,vec3(.55,.225,.067),iron*(.28+.58*cloud));
+    vec3 chalk=mix(vec3(.32,.23,.157),vec3(.84,.725,.51),smoothstep(.22,.85,drip+.16*chip));
+    vec3 stone=mix(marl,chalk,west)*mix(.73,1.23,chip);
+    stone*=1.-(.66*crack+.24*seam)*(1.-.76*west);
+    stone=mix(stone,vec3(.19,.103,.057),mud*.68);
+    stone*=1.+fine*(.44*(grit-.5)-.38*smoothstep(.8,.96,grit));
+    diffuseColor.rgb=mix(stone*(1.-.43*wet),vec3(.044,.064,.061),pool*.9);
+    roughnessFactor=mix(.96-.14*chip,.13,wet);
+    float relief=(.009*chip+.0018*grit*fine-.013*crack-.019*seam+.018*drip)*(1.-pool);
+  `).replace('#include <normal_fragment_maps>',`
+    #include <normal_fragment_maps>
+    vec3 dxRock=dFdx(-vViewPosition), dzRock=dFdy(-vViewPosition);
+    vec3 rx=cross(dzRock,normal),rz=cross(normal,dxRock);
+    float detRock=dot(dxRock,rx);
+    normal=normalize(normal-sign(detRock)*(rx*dFdx(relief)+rz*dFdy(relief))/max(abs(detRock),1.e-9));
+  `)
+}
+
 export function palette(){
   const cache=new Map()
   return (color,kind)=>{
+    if(kind==='karst'){
+      const stone=new T.MeshStandardMaterial({name:kind,roughness:.9})
+      stone.onBeforeCompile=limestone
+      return stone
+    }
     if(!kind)return new T.MeshStandardMaterial({color,roughness:.88})
     if(!cache.has(kind))cache.set(kind,maps(kind))
     const [roughness,bumpScale]=finishes[kind]

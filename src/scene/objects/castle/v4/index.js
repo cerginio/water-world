@@ -110,7 +110,7 @@ export function buildCastleV4(terrain, dunes = false, underground = true) {
     let [x,z] = local(to.x,to.z)
     if (x > 110 || x < -85 || z < -95 || z > 185) return
     if(from.y>=1.7 && from.y<6){
-      if(underground && z<=12 && z>=-31 && x>=-57.4 && x<=-22.6){
+      if(underground && z<24 && z>=-31 && x>=-57.4 && x<=-22.6){
         const slide=slideBank(x,z,radius)
         if(!slide)return null
         if(slide[0]!==x || slide[1]!==z){

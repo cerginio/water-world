@@ -8,6 +8,7 @@ const { moveOnSheet } = await import(pathToFileURL(`${root}/viewer/engines/three
 
 import { MAPS } from '../src/scene/maps.js'
 import { prepareSite } from '../src/scene/objects/castle/v4/profile.js'
+import { section, slideBank, karstAt } from '../src/scene/objects/castle/v4/karst.js'
 import { buildCastleV4 } from '../src/scene/objects/castle/v4/index.js'
 import { buildTerrain } from '../src/scene/terrainGeometry.js'
 import { TerrainContact } from '../src/scene/TerrainContact.js'
@@ -553,18 +554,36 @@ test('L25b: walk the dogleg, both rock chambers and back without a second drop',
         w.step(1/60,{forward:1,run:true,look:{yaw:Math.atan2(dx,dz)-w.state.yaw,pitch:0}})
       }
       expect(Math.hypot(X-w.state.x,Z-w.state.z),`target ${u},${v} at ${plan.local(w.state.x,w.state.z)}`).toBeLessThan(.1)
-      expect(w.state.y).toBeCloseTo(v===69?10:2)
+      if(v>12 && v<24){
+        const [a,b]=plan.local(w.state.x,w.state.z)
+        expect(w.state.y).toBeCloseTo(section(a,b)[0],5)
+      }else expect(w.state.y).toBeCloseTo(v===69?10:2)
       if(v<24)expect(castle.dryAt({x:X,y:4.13,z:Z})).toBe(true)
     }
-    for(const [u,v] of [[-46,-15],[-30,-25],[-40,-30.8],[-34.6,18.5]]){
+    for(const [u,v] of [[-46,-15],[-30,-25],[-40,-30.8],[-32.5,18.5],[-43,18.5]]){
       const [X,Z]=plan.world(u,v)
       expect(motion.clear(X,2,Z,1.7,.255)).toBe(false)
     }
   } finally {castle.dispose()}
 })
 
-test('L32: both banks slide under continuous diagonal input without leaving the cave',async()=>{
-  const {karstAt}=await import('../src/scene/objects/castle/v4/karst.js')
+test('L33: both gallery banks allow tangential movement through the bend',()=>{
+  for(const side of [-1,1]){
+    let x=-42+side*2.9,z=23.8,contacts=0
+    for(let i=0;i<320 && z>12;i++){
+      const dx=(z>22||z<15?0:.09)+side*.065
+      const next=slideBank(x+dx,z-.1,.255)
+      expect(next).toBeTruthy()
+      if(Math.abs(next[0]-x-dx)>.0001)contacts++
+      ;[x,z]=next
+      expect(karstAt(x,z,.2549)?.edge).toBe(false)
+    }
+    expect(contacts).toBeGreaterThan(5)
+    expect(z).toBeLessThanOrEqual(12)
+  }
+})
+
+test('L32: both banks slide under continuous diagonal input without leaving the cave',()=>{
   const castle=buildCastleV4(ground)
   try {
     for(const side of [-1,1]){
@@ -587,8 +606,11 @@ test('L32: both banks slide under continuous diagonal input without leaving the 
         expect(p?.edge,`lane ${side},${z}`).toBe(false)
       }
       for(let z=15;z<=22;z+=.25){
-        const [u,v]=plan.world(-34-(z-15)*8/7+side*2,z)
-        expect(motion.clear(u,2,v,1.7,.255)).toBe(true)
+        const x=-34-(z-15)*8/7+side*2
+        const [u,v]=plan.world(x,z), [floor]=section(x,z)
+        expect(Math.abs(floor-2)).toBeLessThan(.07)
+        expect(motion.clear(u,floor,v,1.7,.255)).toBe(true)
+        expect(castle.dryAt({x:u,y:floor+1.62,z:v})).toBe(true)
       }
     }
   } finally {castle.dispose()}

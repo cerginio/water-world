@@ -54,33 +54,15 @@ export const links = [[24,22],[22,15],[15,12]].map(([a,b])=>({
   x:axis((a+b)/2).x,z:(a+b)/2,d:a-b,k:(axis(a).x-axis(b).x)/(a-b)
 }))
 
-export function galleries({box,arch,cone,gem,block,add}){
+export function galleries({box,arch,add}){
   const slate=0x455362, ochre=0xc48b53, brass=0xe6a24e
-  for(const {x,z,d,k} of links){
-    block(slate,x,1.62,z,passage+.8,.38,d,k,true)
-    block(slate,x,7,z,passage+.8,.45,d,k)
-    for(const sign of [-1,1])block(slate,x+sign*(passage/2+.2),2,z,.4,5,d,k)
-    block(brass,x,2,z,.09,.014,d,k,false,false)
+  // The final dressed stone belongs to the treasury, not the grotto.
+  for(const [a,b] of [[-49,-42-passage/2],[-42+passage/2,-31]]){
+    box(slate,(a+b)/2,2,24.2,b-a,7.8,.4,true)
   }
-  function gate(left,right,x,z,top){
-    for(const [a,b] of [[left,x-passage/2],[x+passage/2,right]])box(slate,(a+b)/2,2,z,b-a,top-2,.4,true)
-    box(slate,x,7,z,passage,top-7,.4,true)
-    arch(x,2,z,passage,5,false)
-  }
-  gate(-49,-31,-42,24.2,9.8)
-  gate(-41,-27,-34,11.8,10)
+  box(slate,-42,7,24.2,passage,2.8,.4,true)
+  arch(-42,2,24.2,passage,5,false)
   carve(add)
-  box(brass,-34,2,8.5,.09,.014,7)
-  for(let i=0;i<2;i++){
-    const z=10-4*i
-    arch(-34,2,z,11,8,false)
-    for(const sign of [-1,1]){
-      const x=-34+sign*5.38
-      box(ochre,x,2,z,.64,2.4,.64,true)
-      cone(brass,x,4.4,z,.51,.45,.2)
-      gem(0x389b98,x,5,z+.28,.23,.39,.2)
-    }
-  }
   for(const {x,z,front,id} of bays){
     const royal=id==='royal', half=royal?8:4, top=royal?9.8:9.2
     const stone=royal?ochre:front>0?0x39716f:0x914f37

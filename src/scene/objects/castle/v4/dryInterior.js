@@ -29,7 +29,7 @@ export function dryInterior(model,underground=true) {
   // Below the surveyed rock cover: clip water, not the mountain surface.
   if(underground){
     for(const {x,z,front} of bays)boxes.push(volume(x-front*4.7,1.8,z,9.6,10.8,0,0,7.5))
-    for(const {x,z,d,k} of links)boxes.push(volume(x,1.8,z,passage+.8,d+.02,0,0,5.4,k))
+    for(const {x,z,d,k} of links)boxes.push(volume(x,1.8,z,passage+7.6,d+.02,0,0,8.8,k))
     // Conservative shader envelopes also cover the eroded bed and throat.
     for(const {x,z,w,d} of halls.slice(1))boxes.push(volume(x,1.4,z,w,d+.04,0,0,9.7))
     boxes.push(volume(-34,1.4,-8.5,14,1.1,0,0,9.7))

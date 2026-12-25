@@ -1,3 +1,10 @@
+import { pathToFileURL } from 'node:url';
+import { resolveTilecraft } from '../build/tilecraft-config.js';
+import { createWalker } from '../src/walker/walker.js';
+
+const root = resolveTilecraft('development');
+const { moveOnSheet } = await import(pathToFileURL(`${root}/viewer/engines/three/core/gamifier/sheet-motion.js`).href);
+
 import { MAPS } from '../src/scene/maps.js'
 import { prepareSite } from '../src/scene/objects/castle/v4/profile.js'
 import { buildCastleV4 } from '../src/scene/objects/castle/v4/index.js'
@@ -11,6 +18,30 @@ import { karstAt, pillars } from '../src/scene/objects/castle/v4/karst.js'
 import { bays } from '../src/scene/objects/castle/v4/underground.js'
 import { local } from '../src/scene/objects/castle/v4/plan.js'
 import { stops } from '../src/scene/objects/castle/v4/stations.js'
+
+test('L33: wet hollows retain dry foot support without swimming',async()=>{
+  const {map,plan}=prepareSite(MAPS.lagoon)
+  const {geometry}=buildTerrain(map.heightAt)
+  const mesh=new TerrainContact(geometry,geometry.parameters.width)
+  const ground=(x,z)=>mesh.at(x,z), castle=buildCastleV4(ground)
+  try {
+    expect(castle.group.children.filter(o=>o.material?.name==='karst')).toHaveLength(1)
+    for(const u of [-41,-31]){
+      const w=createWalker({moveOnSheet,ground,resolveWalk:castle.resolveWalk})
+      w.setTraversal(castle.traversal())
+      const [x,z]=plan.world(u,-21.5),[X,Z]=plan.world(u,-21)
+      expect(w.dropAt({x,y:3.45,z},{x:X-x,y:0,z:Z-z},0)).toBe(true)
+      for(let i=0;i<10;i++){
+        w.ride(1/60); w.step(1/60,{forward:1})
+        const [a,b]=plan.local(w.state.x,w.state.z)
+        expect(w.state.y).toBeCloseTo(karstAt(a,b,.255).floor,5)
+        expect(w.state.swim).toBeFalsy()
+        expect(castle.dryAt(w.eyes().position)).toBe(true)
+      }
+      expect(plan.local(w.state.x,w.state.z)[1]).toBeGreaterThan(-21.3)
+    }
+  } finally {castle.dispose();geometry.dispose()}
+})
 
 test('L32: atlas columns exclude feet, all stops and door sweeps retain support',()=>{
   for(const ring of pillars){
