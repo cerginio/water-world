@@ -85,16 +85,19 @@ test('L25: reserve the return aisle, vault envelopes and roof below the actual t
   } finally {castle.dispose();geometry.dispose()}
 })
 
-test('L25: candle bases clear the masonry and sit on their brackets',()=>{
-  const lights=[],arches=[],ledges=[]
-  treasury({floor(){},gem(){},arch:(x,y,z)=>arches.push(z),
-    box(c,x,y,z,w,h,d){if(h!==.12)return;ledges.push([x,y+h,z,w/2,d/2])},
-    cone(c,x,y,z,r,R,h){ledges.push([x,y+h,z,R,R])},
-    candle:(x,y,z)=>lights.push([x,y,z])})
-  expect(lights).toHaveLength(26)
-  for(const [x,y,z] of lights){
-    expect(arches.every(Z=>Math.abs(z-Z)>.265+.135)).toBe(true)
-    expect(ledges.some(([X,Y,Z,w,d])=>Math.abs(y-Y)<1e-6 &&
-      Math.abs(x-X)+.135<w && Math.abs(z-Z)+.135<d)).toBe(true)
+test('L34: mounted burners clear arches and pendants leave the walk open',()=>{
+  const sources=[],arches=[],ledges=[]
+  treasury({floor(){},gem(){},arch:(x,y,z)=>arches.push(z),glass:1,sources,
+    box(c,x,y,z,w,h,d){if(h===.12)ledges.push([x,y+h,z,w/2,d/2])},
+    cone(c,x,y,z,r,R,h){if(R===.65||R===.19)ledges.push([x,y+h,z,R,R])}})
+  expect(sources.filter(s=>s[5]==='torch')).toHaveLength(11)
+  expect(sources.filter(s=>s[5]==='gas')).toHaveLength(26)
+  for(const [x,y,z,,,kind] of sources){
+    const base=y-(kind==='gas'?.164:.53)
+    expect(arches.every(Z=>Math.abs(z-Z)>.265+.16)).toBe(true)
+    if(z<24||z===59.5){
+      expect(base).toBeGreaterThan(z===59.5?9.8:4.3)
+    }else expect(ledges.some(([X,Y,Z,w,d])=>Math.abs(base-Y)<1e-6 &&
+      Math.abs(x-X)+.16<w && Math.abs(z-Z)+.16<d)).toBe(true)
   }
 })

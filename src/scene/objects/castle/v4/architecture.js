@@ -1056,7 +1056,7 @@ export function architecture(ground, underground=true){
   for(const [x,y,z,s] of [[-11,24,9,1.8],[1,24,0,1.5],[50,30,-32,1.2],[-52,10,80,1.45],[-44,10,72,1.4],[-44,10,80,1.15],[-51,10,72,1.1],[81,7,43.55,.86]])tree(x,y,z,s)
   if(underground){
     detailed=true
-    treasury({floor,box,arch,candle,cone,gem})
+    treasury({floor,box,arch,cone,gem,glass,sources})
     galleries({box,arch,add})
     detailed=false
   }

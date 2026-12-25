@@ -201,7 +201,7 @@ export function buildCastleV4(terrain, dunes = false, underground = true) {
   return {
     vaults, group:model, resolveWalk, updateBasins, ...dry, traversal:()=>traversal(intervals,dry.dryAt),
     updateMarine({x,y,z},time,frame=null) {
-      updateFlames(time)
+      updateFlames(time,local(x,z),y,frame?.wind)
       const distance=Math.hypot(x-reefX,y,z-reefZ)
       if(distance<65 && frame){
         water??=reefWater(model,frame.surface)

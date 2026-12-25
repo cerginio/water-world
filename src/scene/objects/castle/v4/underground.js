@@ -1,4 +1,4 @@
-import { carve } from './karst.js'
+import { carve, section } from './karst.js'
 import { world } from './plan.js'
 
 // Palace coordinates. The two cave wings share the central return aisle.
@@ -75,7 +75,32 @@ export function galleries({box,arch,add}){
   }
 }
 
-export function treasury({floor,box,arch,candle,cone,gem}) {
+export function treasury({floor,box,arch,cone,gem,glass,sources}) {
+  const iron=0x43333a, rim=0xc48039
+  function lamp(x,y,z,ceiling=0){
+    const ring=(r,R,h,H,c=rim)=>cone(c,x,y+h,z,r,R,H,16)
+    ring(.152,.128,0,.065,iron)
+    ring(.124,.124,.065,.044)
+    ring(.055,.032,.109,.055,iron)
+    ring(.109,.13,.109,.33,glass)
+    for(const dx of [-.092,.092])for(const dz of [-.092,.092])
+      box(iron,x+dx,y+.102,z+dz,.018,.34,.018)
+    ring(.16,.16,.439,.026)
+    ring(.16,.066,.465,.104,iron)
+    ring(.072,.072,.569,.045)
+    if(ceiling){
+      ring(.021,.021,.614,ceiling-y-.614,iron)
+      cone(rim,x,ceiling-.12,z,.068,.21,.15)
+    }
+    sources.push([x,y+.164,z,.085,.224,'gas'])
+  }
+  function torch(x,y,z){
+    cone(iron,x,y,z,.055,.076,.31)
+    cone(rim,x,y+.31,z,.08,.134,.12)
+    cone(iron,x,y+.43,z,.14,.14,.046)
+    cone(0x612c1e,x,y+.476,z,.11,.088,.062)
+    sources.push([x,y+.53,z,.224,.56,'torch'])
+  }
   const rock=0x725046, ash=0xaa8064, brass=0xe6a24e
   floor(-42,10,66.5,3.2,1,ash)
   for(let i=0;i<50;i++){
@@ -90,7 +115,14 @@ export function treasury({floor,box,arch,candle,cone,gem}) {
       box(rock,-42+side*1.78,y-1,z,.4,5.4,1,true)
       if(i%4===1){
         box(brass,-42+side*1.34,y+1,z,.5,.12,.4)
-        candle(-42+side*1.29,y+1.12,z)
+        const x=-42+side*1.29
+        if(i<6)lamp(x,y+1.12,z)
+        else{
+          box(iron,-42+side*1.55,y+.74,z,.08,1.68,.56)
+          for(const dz of [-.29,.29])box(rock,-42+side*1.46,y+1.12,z+dz,.24,1.3,.09)
+          box(rock,-42+side*1.39,y+2.42,z,.39,.11,.68)
+          torch(x,y+1.12,z)
+        }
       }
     }
     box(ash,-42,y+3.9,z,3.24,.5,1,true)
@@ -109,8 +141,18 @@ export function treasury({floor,box,arch,candle,cone,gem}) {
     for(const X of [-46,-36.5]){
       box(rock,X,2,Z,.84,3,.84,true)
       cone(brass,X,5,Z,.68,.65,.18)
-      for(const dz of [-.48,.48])candle(X,5.18,Z+dz)
+      for(const dz of [-.48,.48])lamp(X,5.18,Z+dz)
     }
+  }
+  // Stand clear of the royal door and the path down the centre.
+  cone(iron,-45,2,32,.34,.16,.21)
+  cone(rim,-45,2.21,32,.105,.065,1.67)
+  cone(iron,-45,3.88,32,.09,.19,.09)
+  torch(-45,3.97,32)
+  lamp(-42,axis(59.5).y+2.53,59.5,axis(59.5).y+3.65)
+  for(const [x,z] of [[-42,21],[-37,17],[-31,11],[-37,2],[-33,-7],[-36,-20],[-43,-21],[-53,-19],[-27,-20]]){
+    const [ground,roof]=section(x,z)
+    lamp(x,ground+2.68,z,roof+.1)
   }
   for(let i=0;i<8;i++){
     const X=-47+i*2
